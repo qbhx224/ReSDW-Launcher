@@ -1,0 +1,33 @@
+# Raw APKs & binary analysis dumps (large local artifacts)
+*.apk
+*.apks
+analysis/
+
+# Signing keystores (keep local, never wipe on git checkout)
+*.keystore
+*.jks
+
+# .NET build outputs
+**/bin/
+**/obj/
+.vs/
+
+# Rust build outputs
+src/rust-core/target/
+
+# Web UI dependencies
+src/web-ui/node_modules/
+
+# Flutter / Gradle build caches
+src/flutter-ui/.dart_tool/
+src/flutter-ui/build/
+src/flutter-ui/.android/
+src/flutter-ui/.ios/
+src/flutter-ui/.flutter-plugins
+src/flutter-ui/.flutter-plugins-dependencies
+src/ReSDW.Launcher/ThirdParty/flutter/
+
+# OS / IDE noise
+.DS_Store
+Thumbs.db
+*.user

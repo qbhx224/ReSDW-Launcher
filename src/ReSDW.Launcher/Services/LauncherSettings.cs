@@ -1,0 +1,63 @@
+using Newtonsoft.Json;
+using ReSDW.Launcher.Core;
+
+namespace ReSDW.Launcher.Services;
+
+public sealed class LauncherSettings
+{
+    [JsonProperty("theme")]
+    public string Theme { get; set; } = "md3"; // md3 | bay | lava
+
+    [JsonProperty("darkMode")]
+    public string DarkMode { get; set; } = "system"; // system | light | dark
+
+    [JsonProperty("navStyle")]
+    public string NavStyle { get; set; } = "liquid"; // liquid | classic
+
+    [JsonProperty("enable8msBudgetPatch")]
+    public bool Enable8msBudgetPatch { get; set; } = true;
+
+    [JsonProperty("enableAdbLogThrottle")]
+    public bool EnableAdbLogThrottle { get; set; } = true;
+
+    [JsonProperty("enableMemoryOverlay")]
+    public bool EnableMemoryOverlay { get; set; } = false;
+
+    [JsonProperty("enableDroitongFix")]
+    public bool EnableDroitongFix { get; set; } = true;
+
+    [JsonProperty("enableGameThreadOrientation")]
+    public bool EnableGameThreadOrientation { get; set; } = true;
+
+    [JsonProperty("enableLaunchPreflight")]
+    public bool EnableLaunchPreflight { get; set; } = true;
+
+    [JsonProperty("activeProfile")]
+    public string ActiveProfile { get; set; } = "默认配置";
+
+    [JsonProperty("useSharedStorage")]
+    public bool UseSharedStorage { get; set; } = false;
+
+    public static LauncherSettings Load()
+    {
+        try
+        {
+            if (File.Exists(PathsConfig.SettingsPath))
+            {
+                var loaded = JsonConvert.DeserializeObject<LauncherSettings>(File.ReadAllText(PathsConfig.SettingsPath));
+                if (loaded != null) return loaded;
+            }
+        }
+        catch
+        {
+            // Return defaults if corrupt
+        }
+        return new LauncherSettings();
+    }
+
+    public void Save()
+    {
+        AtomicFile.WriteAllText(PathsConfig.SettingsPath, JsonConvert.SerializeObject(this, Formatting.Indented));
+        PathsConfig.InvalidateStorageModeCache();
+    }
+}
