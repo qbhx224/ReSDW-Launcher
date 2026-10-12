@@ -5,12 +5,12 @@ ReSDW Launcher is built on top of open-source libraries for the Android Stardew 
 ## Upstream Credits & Open-Source Components
 
 1. **SMAPI (`StardewModdingAPI`)** — Pathoschild & contributors (`LGPL-3.0`)
-2. **MonoGame (`MonoGame.Framework.dll`)** — MonoGame Team (`Ms-PL` / `MIT`)
-3. **Harmony (`0Harmony.dll`) & MonoMod (`MonoMod.*.dll`)** — Andreas Pardeike & MonoMod Contributors (`MIT`)
-4. **Mono.Cecil** — Jb Evain (`MIT`)
-5. **OpenAL Soft (`libopenal32.so`)** — Chris Robinson (`LGPL-2.0+`)
-6. **LWJGL LZ4 (`liblwjgl_lz4.so`)** — LWJGL & Yann Collet (`BSD-3-Clause` / `BSD-2-Clause`)
-7. **stb_image_write (`libstb_png_writer.so`)** — Sean Barrett (`MIT` / Public Domain)
-8. **SkiaSharp (`SkiaSharp.dll`, `libSkiaSharp.so`)** — Microsoft / Skia (`MIT` / `BSD-3-Clause`)
-9. **Rust crates** (`zip`, `lz4_flex`, `rayon`, `serde`, `serde_json`, `sevenz-rust2`) — `MIT` / `Apache-2.0`
-10. **Web UI packages** (`React`, `Vite`, `Tailwind CSS`, `Lucide`) — `MIT`
+2. **Flutter** — Google & Flutter contributors (`BSD-3-Clause`)
+3. **MonoGame (`MonoGame.Framework.dll`)** — MonoGame Team (`Ms-PL` / `MIT`)
+4. **Harmony (`0Harmony.dll`) & MonoMod (`MonoMod.*.dll`)** — Andreas Pardeike & MonoMod Contributors (`MIT`)
+5. **Mono.Cecil** — Jb Evain (`MIT`)
+6. **OpenAL Soft (`libopenal32.so`)** — Chris Robinson (`LGPL-2.0+`)
+7. **LWJGL LZ4 (`liblwjgl_lz4.so`)** — LWJGL & Yann Collet (`BSD-3-Clause` / `BSD-2-Clause`)
+8. **stb_image_write (`libstb_png_writer.so`)** — Sean Barrett (`MIT` / Public Domain)
+9. **SkiaSharp** — Microsoft / Skia (`MIT` / `BSD-3-Clause`)
+10. **Rust crates** (`zip`, `lz4_flex`, `rayon`, `serde`, `serde_json`, `sevenz-rust2`) — `MIT` / `Apache-2.0`

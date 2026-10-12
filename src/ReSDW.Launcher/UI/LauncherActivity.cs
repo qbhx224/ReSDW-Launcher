@@ -18,8 +18,8 @@ namespace ReSDW.Launcher.UI;
 /// </summary>
 [Activity(
     Name = "com.resdw.launcher.LauncherActivity",
-    MainLauncher = true,
-    Exported = true,
+    MainLauncher = false,
+    Exported = false,
     LaunchMode = Android.Content.PM.LaunchMode.SingleTop,
     Theme = "@style/AppTheme",
     WindowSoftInputMode = Android.Views.SoftInput.AdjustResize,

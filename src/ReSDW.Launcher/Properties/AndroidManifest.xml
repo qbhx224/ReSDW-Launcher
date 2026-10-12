@@ -34,19 +34,32 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
 
-        <!-- Process 1 (Main): Lightweight modern WebView UI Process -->
+        <!-- Process 1 (Main): Native Flutter Impeller + Liquid Glass UI Host -->
         <activity
-            android:name="com.resdw.launcher.LauncherActivity"
+            android:name="com.resdw.launcher.FlutterLauncherActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode"
+            android:hardwareAccelerated="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/AppTheme">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/AppTheme" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Legacy WebView UI Host (kept dormant as fallback) -->
+        <activity
+            android:name="com.resdw.launcher.LauncherActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/AppTheme" />
 
         <!-- External share/open handler for .zip / .7z mod or save archives -->
         <activity

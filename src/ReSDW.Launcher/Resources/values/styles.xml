@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:windowBackground">#0F1218</item>
-        <item name="android:statusBarColor">#0F1218</item>
-        <item name="android:navigationBarColor">#0F1218</item>
+        <item name="android:windowBackground">#121411</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
     <style name="Theme.Splash" parent="android:Theme.NoTitleBar.Fullscreen">

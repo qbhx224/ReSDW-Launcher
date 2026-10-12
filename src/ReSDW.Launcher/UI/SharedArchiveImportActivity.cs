@@ -26,7 +26,8 @@ public class SharedArchiveImportActivity : Activity
             uri = Intent.GetParcelableExtra(Intent.ExtraStream) as Android.Net.Uri;
         }
 
-        var forward = new Intent(this, typeof(LauncherActivity));
+        var forward = new Intent();
+        forward.SetClassName(PackageName!, "com.resdw.launcher.FlutterLauncherActivity");
         forward.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ClearTop);
         if (uri != null)
         {

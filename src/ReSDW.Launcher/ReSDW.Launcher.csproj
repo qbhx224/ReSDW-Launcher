@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>com.resdw.launcher</ApplicationId>
-    <ApplicationVersion>1</ApplicationVersion>
-    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationDisplayVersion>0.2.0</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>28</SupportedOSPlatformVersion>
     <TargetPlatformVersion>35.0</TargetPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
@@ -66,14 +66,22 @@
     </Reference>
   </ItemGroup>
 
-  <!-- Native ARM64 libraries: Stardew/MonoGame runtime libs + Rust libresdw_core.so -->
+  <!-- Native ARM64 libraries: Stardew/MonoGame runtime libs + Rust libresdw_core.so + Flutter Impeller libflutter.so -->
   <ItemGroup>
     <AndroidNativeLibrary Include="ThirdParty\native\arm64-v8a\*.so" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="ThirdParty\flutter\native\arm64-v8a\*.so" Abi="arm64-v8a" Condition="Exists('ThirdParty\flutter\native\arm64-v8a\libflutter.so')" />
   </ItemGroup>
 
-  <!-- Embedded native Java input guard compiled into classes.dex -->
+  <!-- Flutter Add-to-App Release AAR + Engine JAR + Transitive AndroidX libs (pure Java/DEX, zero C# binding) -->
   <ItemGroup>
-    <AndroidJavaSource Include="Java\NativeInputGuard.java" />
+    <AndroidLibrary Update="ThirdParty\flutter\*.aar" Bind="false" />
+    <AndroidLibrary Update="ThirdParty\flutter\*.jar" Bind="false" />
+  </ItemGroup>
+
+  <!-- Embedded native Java sources compiled into classes.dex (Update auto-imported items to Bind=false) -->
+  <ItemGroup>
+    <AndroidJavaSource Update="Java\NativeInputGuard.java" Bind="false" />
+    <AndroidJavaSource Update="Java\FlutterLauncherActivity.java" Bind="false" />
   </ItemGroup>
 
   <!-- Bundled SMAPI 4.5.2 core + built Vite/React Web UI -->
