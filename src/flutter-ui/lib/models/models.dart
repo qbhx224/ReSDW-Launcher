@@ -15,8 +15,6 @@ class GameStatus {
   final int modFixEnabledCount;
   final int modFixTotalCount;
   final int saveCount;
-  final String storageMode;
-  final bool hasAllFilesAccess;
   final String activeDataRoot;
   final String launcherVersion;
 
@@ -37,8 +35,6 @@ class GameStatus {
     required this.modFixEnabledCount,
     required this.modFixTotalCount,
     required this.saveCount,
-    required this.storageMode,
-    required this.hasAllFilesAccess,
     required this.activeDataRoot,
     required this.launcherVersion,
   });
@@ -60,8 +56,6 @@ class GameStatus {
         modFixEnabledCount: (j['modFixEnabledCount'] as num?)?.toInt() ?? 0,
         modFixTotalCount: (j['modFixTotalCount'] as num?)?.toInt() ?? 0,
         saveCount: (j['saveCount'] as num?)?.toInt() ?? 0,
-        storageMode: (j['storageMode'] ?? 'private').toString(),
-        hasAllFilesAccess: j['hasAllFilesAccess'] == true,
         activeDataRoot: (j['activeDataRoot'] ?? '').toString(),
         launcherVersion: (j['launcherVersion'] ?? '0.2.0').toString(),
       );
@@ -223,7 +217,6 @@ class LauncherSettings {
   final bool enableGameThreadOrientation;
   final bool enableLaunchPreflight;
   final String activeProfile;
-  final bool useSharedStorage;
 
   const LauncherSettings({
     this.theme = 'md3',
@@ -236,7 +229,6 @@ class LauncherSettings {
     this.enableGameThreadOrientation = true,
     this.enableLaunchPreflight = true,
     this.activeProfile = '默认配置',
-    this.useSharedStorage = false,
   });
 
   factory LauncherSettings.fromJson(Map<String, dynamic> j) {
@@ -253,7 +245,6 @@ class LauncherSettings {
       enableGameThreadOrientation: j['enableGameThreadOrientation'] != false,
       enableLaunchPreflight: j['enableLaunchPreflight'] != false,
       activeProfile: (j['activeProfile'] ?? '默认配置').toString(),
-      useSharedStorage: j['useSharedStorage'] == true,
     );
   }
 
@@ -268,7 +259,6 @@ class LauncherSettings {
         'enableGameThreadOrientation': enableGameThreadOrientation,
         'enableLaunchPreflight': enableLaunchPreflight,
         'activeProfile': activeProfile,
-        'useSharedStorage': useSharedStorage,
       };
 
   LauncherSettings copyWith({
@@ -281,7 +271,6 @@ class LauncherSettings {
     bool? enableDroitongFix,
     bool? enableGameThreadOrientation,
     bool? enableLaunchPreflight,
-    bool? useSharedStorage,
   }) =>
       LauncherSettings(
         theme: theme ?? this.theme,
@@ -294,7 +283,6 @@ class LauncherSettings {
         enableGameThreadOrientation: enableGameThreadOrientation ?? this.enableGameThreadOrientation,
         enableLaunchPreflight: enableLaunchPreflight ?? this.enableLaunchPreflight,
         activeProfile: activeProfile,
-        useSharedStorage: useSharedStorage ?? this.useSharedStorage,
       );
 }
 
@@ -308,8 +296,6 @@ class StorageInfo {
   final int cacheBytes;
   final String externalDir;
   final String activeDataRoot;
-  final String storageMode;
-  final bool hasAllFilesAccess;
 
   const StorageInfo({
     required this.assembliesBytes,
@@ -321,8 +307,6 @@ class StorageInfo {
     required this.cacheBytes,
     required this.externalDir,
     required this.activeDataRoot,
-    required this.storageMode,
-    required this.hasAllFilesAccess,
   });
 
   factory StorageInfo.fromJson(Map<String, dynamic> j) => StorageInfo(
@@ -335,8 +319,6 @@ class StorageInfo {
         cacheBytes: (j['cacheBytes'] as num?)?.toInt() ?? 0,
         externalDir: (j['externalDir'] ?? '').toString(),
         activeDataRoot: (j['activeDataRoot'] ?? '').toString(),
-        storageMode: (j['storageMode'] ?? 'private').toString(),
-        hasAllFilesAccess: j['hasAllFilesAccess'] == true,
       );
 }
 

@@ -8,7 +8,7 @@ class SmapiPage extends StatelessWidget {
   final List<ModFixPlugin> modFixes;
   final LauncherSettings settings;
   final DiagnosticsSnapshot? diag;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   final Future<void> Function(LauncherSettings updated) onSaveSettings;
   final void Function(String msg) onToast;
 
@@ -42,7 +42,7 @@ class SmapiPage extends StatelessWidget {
     try {
       await NativeBridge.instance.call('resetCloneState');
       onToast('已重置游戏克隆状态，下次启动将自动重新提取');
-      onRefresh();
+      await onRefresh();
     } catch (e) {
       onToast('操作失败：$e');
     }
@@ -54,27 +54,20 @@ class SmapiPage extends StatelessWidget {
     final enabledFixes = modFixes.where((f) => f.enabled).length;
     final errCount = diag?.errorCount ?? 0;
     final warnCount = diag?.warnCount ?? 0;
+    final topPad = MediaQuery.of(context).padding.top;
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+    const headerContentHeight = 82.0;
 
-    return ListView(
-      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-      padding: EdgeInsets.fromLTRB(
-        20,
-        MediaQuery.of(context).padding.top + 16,
-        20,
-        MediaQuery.of(context).padding.bottom + 116,
-      ),
+    return Stack(
       children: [
-        ScreenHeader(
-          title: 'SMAPI',
-          subtitle: '核心运行时、兼容插件与诊断',
-          onRefresh: onRefresh,
-        ),
-        const SizedBox(height: 16),
-
-        // Core status hero card
-        Card(
-          child: Padding(
+        ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: EdgeInsets.fromLTRB(20, topPad + headerContentHeight + 6, 20, bottomPad + 44),
+          children: [
+            // Core status hero glass card
+          GlassSurfaceCard(
             padding: const EdgeInsets.all(18),
+            borderRadius: 24,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -159,71 +152,82 @@ class SmapiPage extends StatelessWidget {
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 14),
 
-        // Subpage navigation hub
-        _HubTile(
-          icon: Icons.build_circle_outlined,
-          iconBg: cs.primaryContainer,
-          iconFg: cs.onPrimaryContainer,
-          title: 'SDWModFixes 兼容插件',
-          subtitle: '$enabledFixes / ${modFixes.length} 个热插拔修复已启用',
-          onTap: () {
-            NativeBridge.instance.haptic();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _ModFixesSubPage(
-                  initialFixes: modFixes,
-                  onRefresh: onRefresh,
-                  onToast: onToast,
+          _HubTile(
+            icon: Icons.build_circle_outlined,
+            iconBg: cs.primaryContainer,
+            iconFg: cs.onPrimaryContainer,
+            title: 'SDWModFixes 兼容插件',
+            subtitle: '$enabledFixes / ${modFixes.length} 个热插拔修复已启用',
+            onTap: () {
+              NativeBridge.instance.haptic();
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => _ModFixesSubPage(
+                    initialFixes: modFixes,
+                    onRefresh: onRefresh,
+                    onToast: onToast,
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 10),
-        _HubTile(
-          icon: Icons.tune_rounded,
-          iconBg: cs.secondaryContainer,
-          iconFg: cs.onSecondaryContainer,
-          title: '运行时补丁与预检',
-          subtitle: '管理 8ms 预算、ADB 限流、内存悬浮与兼容补丁',
-          onTap: () {
-            NativeBridge.instance.haptic();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _RuntimePatchesSubPage(
-                  initialSettings: settings,
-                  onSaveSettings: onSaveSettings,
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          _HubTile(
+            icon: Icons.tune_rounded,
+            iconBg: cs.secondaryContainer,
+            iconFg: cs.onSecondaryContainer,
+            title: '运行时补丁与预检',
+            subtitle: '管理 8ms 预算、ADB 限流、内存悬浮与兼容补丁',
+            onTap: () {
+              NativeBridge.instance.haptic();
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => _RuntimePatchesSubPage(
+                    initialSettings: settings,
+                    onSaveSettings: onSaveSettings,
+                  ),
                 ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 10),
-        _HubTile(
-          icon: Icons.article_outlined,
-          iconBg: errCount > 0 ? cs.errorContainer : cs.tertiaryContainer,
-          iconFg: errCount > 0 ? cs.onErrorContainer : cs.onTertiaryContainer,
-          title: 'SMAPI 日志与崩溃诊断',
-          subtitle: errCount > 0 || warnCount > 0
-              ? '$errCount 条错误 · $warnCount 条警告'
-              : '查看 120KB 实时日志、退出原因或上传 smapi.io',
-          onTap: () {
-            NativeBridge.instance.haptic();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _LogsSubPage(
-                  initialDiag: diag,
-                  onToast: onToast,
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          _HubTile(
+            icon: Icons.article_outlined,
+            iconBg: errCount > 0 ? cs.errorContainer : cs.tertiaryContainer,
+            iconFg: errCount > 0 ? cs.onErrorContainer : cs.onTertiaryContainer,
+            title: 'SMAPI 日志与崩溃诊断',
+            subtitle: errCount > 0 || warnCount > 0
+                ? '$errCount 条错误 · $warnCount 条警告'
+                : '彩色高亮查看 120KB 实时日志、退出原因或上传 smapi.io',
+            onTap: () {
+              NativeBridge.instance.haptic();
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => _LogsSubPage(
+                    initialDiag: diag,
+                    onToast: onToast,
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
+        ],
+      ),
+      Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: PinnedBlurHeader(
+          child: const ScreenHeader(
+            title: 'SMAPI',
+            subtitle: '核心运行时、兼容插件与诊断',
+          ),
         ),
-      ],
-    );
+      ),
+    ],
+  );
   }
 }
 
@@ -247,43 +251,38 @@ class _HubTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: iconFg, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            ],
+    return GlassSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: iconFg, size: 22),
           ),
-        ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+        ],
       ),
     );
   }
@@ -291,7 +290,7 @@ class _HubTile extends StatelessWidget {
 
 class _ModFixesSubPage extends StatefulWidget {
   final List<ModFixPlugin> initialFixes;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
 
   const _ModFixesSubPage({
@@ -306,7 +305,6 @@ class _ModFixesSubPage extends StatefulWidget {
 
 class _ModFixesSubPageState extends State<_ModFixesSubPage> {
   late List<ModFixPlugin> _fixes;
-  bool _loading = false;
 
   @override
   void initState() {
@@ -315,21 +313,16 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
   }
 
   Future<void> _reload() async {
-    setState(() => _loading = true);
-    try {
-      final raw = await NativeBridge.instance.call('getModFixes');
-      if (raw is List) {
-        setState(() {
-          _fixes = raw
-              .whereType<Map>()
-              .map((e) => ModFixPlugin.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-        });
-      }
-      widget.onRefresh();
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    final raw = await NativeBridge.instance.call('getModFixes');
+    if (raw is List && mounted) {
+      setState(() {
+        _fixes = raw
+            .whereType<Map>()
+            .map((e) => ModFixPlugin.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      });
     }
+    await widget.onRefresh();
   }
 
   Future<void> _toggle(ModFixPlugin item, bool val) async {
@@ -350,7 +343,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     });
     try {
       await NativeBridge.instance.call('toggleModFix', {'id': item.id, 'enable': val});
-      widget.onRefresh();
+      await widget.onRefresh();
     } catch (e) {
       widget.onToast('切换插件失败：$e');
       await _reload();
@@ -369,90 +362,91 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('SDWModFixes 插件', style: TextStyle(fontWeight: FontWeight.w700)),
-        actions: [
-          IconButton(
-            onPressed: _loading ? null : _reload,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: '刷新',
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _importPlugin,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('导入插件'),
-      ),
-      body: _fixes.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.all(20),
-              child: EmptyStateCard(
-                icon: Icons.build_circle_outlined,
-                title: '暂无兼容修复插件',
-                subtitle: '点击右下角导入额外的 SDWModFixes (.zip / .dll) 插件包。',
-              ),
-            )
-          : ListView.separated(
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
-              itemCount: _fixes.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, i) {
-                final f = _fixes[i];
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        LetterAvatar(letter: f.name.isNotEmpty ? f.name : f.id, active: f.enabled),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                f.name,
-                                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'v${f.version}${f.targetModId.isNotEmpty ? ' · 目标 ${f.targetModId}' : ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: cs.onSurfaceVariant,
-                                  fontFamily: 'monospace',
-                                ),
-                              ),
-                              if (f.description.isNotEmpty) ...[
-                                const SizedBox(height: 4),
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('SDWModFixes 插件', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        floatingActionButton: GlassFab(
+          icon: Icons.add_rounded,
+          tooltip: '导入兼容插件',
+          onPressed: _importPlugin,
+        ),
+        body: _fixes.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.all(20),
+                child: EmptyStateCard(
+                  icon: Icons.build_circle_outlined,
+                  title: '暂无兼容修复插件',
+                  subtitle: '点击右下角导入额外的 SDWModFixes (.zip / .dll) 插件包。',
+                ),
+              )
+            : RefreshIndicator(
+                onRefresh: _reload,
+                child: ListView.separated(
+                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
+                  itemCount: _fixes.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, i) {
+                    final f = _fixes[i];
+                    return GlassSurfaceCard(
+                      lightweight: true,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          LetterAvatar(letter: f.name.isNotEmpty ? f.name : f.id, active: f.enabled),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
                                 Text(
-                                  f.description,
+                                  f.name,
+                                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'v${f.version}${f.targetModId.isNotEmpty ? ' · 目标 ${f.targetModId}' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11.5,
                                     color: cs.onSurfaceVariant,
-                                    height: 1.4,
+                                    fontFamily: 'monospace',
                                   ),
                                 ),
+                                if (f.description.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    f.description,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: cs.onSurfaceVariant,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Switch(
-                          value: f.enabled,
-                          onChanged: (v) => _toggle(f, v),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
+                          const SizedBox(width: 6),
+                          Transform.scale(
+                            scale: 0.86,
+                            child: Switch(
+                              value: f.enabled,
+                              onChanged: (v) => _toggle(f, v),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+      ),
     );
   }
 }
@@ -487,70 +481,73 @@ class _RuntimePatchesSubPageState extends State<_RuntimePatchesSubPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('运行时补丁与预检', style: TextStyle(fontWeight: FontWeight.w700)),
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-        children: [
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('8ms 纹理队列帧预算', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('控制大型 Mod 纹理加载卡顿，保持 60/120fps 流畅帧率'),
-                  value: _s.enable8msBudgetPatch,
-                  onChanged: (v) => _update(_s.copyWith(enable8msBudgetPatch: v)),
-                ),
-                const Divider(),
-                SwitchListTile(
-                  title: const Text('ADB 日志节流保护', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('抑制高频 TRACE/DEBUG 输出，减少 JNI 与 I/O 抖动'),
-                  value: _s.enableAdbLogThrottle,
-                  onChanged: (v) => _update(_s.copyWith(enableAdbLogThrottle: v)),
-                ),
-                const Divider(),
-                SwitchListTile(
-                  title: const Text('启动前 Mod 冲突预检', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('启动游戏前自动检查重复 UniqueID 与缺失前置依赖'),
-                  value: _s.enableLaunchPreflight,
-                  onChanged: (v) => _update(_s.copyWith(enableLaunchPreflight: v)),
-                ),
-              ],
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('运行时补丁与预检', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        body: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          children: [
+            GlassSurfaceCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    title: const Text('8ms 纹理队列帧预算', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('控制大型 Mod 纹理加载卡顿，保持 60/120fps 流畅帧率'),
+                    value: _s.enable8msBudgetPatch,
+                    onChanged: (v) => _update(_s.copyWith(enable8msBudgetPatch: v)),
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    title: const Text('ADB 日志节流保护', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('抑制高频 TRACE/DEBUG 输出，减少 JNI 与 I/O 抖动'),
+                    value: _s.enableAdbLogThrottle,
+                    onChanged: (v) => _update(_s.copyWith(enableAdbLogThrottle: v)),
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    title: const Text('启动前 Mod 冲突预检', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('启动游戏前自动检查重复 UniqueID 与缺失前置依赖'),
+                    value: _s.enableLaunchPreflight,
+                    onChanged: (v) => _update(_s.copyWith(enableLaunchPreflight: v)),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('游戏线程方向兼容修复', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('修复高版本 Android 下横屏切换与渲染线程死锁'),
-                  value: _s.enableGameThreadOrientation,
-                  onChanged: (v) => _update(_s.copyWith(enableGameThreadOrientation: v)),
-                ),
-                const Divider(),
-                SwitchListTile(
-                  title: const Text('卓易通 / 鸿蒙兼容层修复', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('检测非标准容器环境并自动启用输入与路径兼容补丁'),
-                  value: _s.enableDroitongFix,
-                  onChanged: (v) => _update(_s.copyWith(enableDroitongFix: v)),
-                ),
-                const Divider(),
-                SwitchListTile(
-                  title: const Text('游戏内实时内存悬浮监控', style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('在 :game 进程角落显示 Native/Managed 堆内存占用'),
-                  value: _s.enableMemoryOverlay,
-                  onChanged: (v) => _update(_s.copyWith(enableMemoryOverlay: v)),
-                ),
-              ],
+            const SizedBox(height: 14),
+            GlassSurfaceCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    title: const Text('游戏线程方向兼容修复', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('修复高版本 Android 下横屏切换与渲染线程死锁'),
+                    value: _s.enableGameThreadOrientation,
+                    onChanged: (v) => _update(_s.copyWith(enableGameThreadOrientation: v)),
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    title: const Text('卓易通 / 鸿蒙兼容层修复', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('检测非标准容器环境并自动启用输入与路径兼容补丁'),
+                    value: _s.enableDroitongFix,
+                    onChanged: (v) => _update(_s.copyWith(enableDroitongFix: v)),
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    title: const Text('游戏内实时内存悬浮监控', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('在 :game 进程角落显示 Native/Managed 堆内存占用'),
+                    value: _s.enableMemoryOverlay,
+                    onChanged: (v) => _update(_s.copyWith(enableMemoryOverlay: v)),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -573,7 +570,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   final _searchCtrl = TextEditingController();
   DiagnosticsSnapshot? _diag;
   String _level = 'all';
-  String _logText = '';
+  List<String> _lines = const [];
   int _errorCount = 0;
   int _warnCount = 0;
   int _matchedLines = 0;
@@ -585,7 +582,8 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   void initState() {
     super.initState();
     _diag = widget.initialDiag;
-    _logText = widget.initialDiag?.latestLog ?? '正在读取 SMAPI 日志...';
+    final initialText = widget.initialDiag?.latestLog ?? '正在读取 SMAPI 日志...';
+    _lines = initialText.split('\n');
     _errorCount = widget.initialDiag?.errorCount ?? 0;
     _warnCount = widget.initialDiag?.warnCount ?? 0;
     _refreshLogs();
@@ -615,11 +613,12 @@ class _LogsSubPageState extends State<_LogsSubPage> {
           _diag = DiagnosticsSnapshot.fromJson(Map<String, dynamic>.from(diagRaw));
         }
         if (logRaw is Map) {
-          _logText = (logRaw['filteredText'] ?? '').toString();
+          final text = (logRaw['filteredText'] ?? '').toString();
+          _lines = text.isEmpty ? const ['(无匹配日志行)'] : text.split('\n');
           _errorCount = (logRaw['errorCount'] as num?)?.toInt() ?? _diag?.errorCount ?? 0;
           _warnCount = (logRaw['warnCount'] as num?)?.toInt() ?? _diag?.warnCount ?? 0;
-          _matchedLines = (logRaw['matchedLines'] as num?)?.toInt() ?? 0;
-          _totalLines = (logRaw['totalLines'] as num?)?.toInt() ?? 0;
+          _matchedLines = (logRaw['matchedLines'] as num?)?.toInt() ?? _lines.length;
+          _totalLines = (logRaw['totalLines'] as num?)?.toInt() ?? _lines.length;
         }
       });
     } catch (e) {
@@ -631,13 +630,21 @@ class _LogsSubPageState extends State<_LogsSubPage> {
 
   Future<void> _copyReport() async {
     NativeBridge.instance.haptic('confirm');
-    final report = _diag?.redactedReport ?? _logText;
+    final report = _diag?.redactedReport ?? _lines.join('\n');
     try {
       await NativeBridge.instance.call('copyText', {'text': report});
       widget.onToast('已复制脱敏诊断报告到剪贴板');
     } catch (e) {
       widget.onToast('复制失败：$e');
     }
+  }
+
+  Future<void> _copyLine(String line) async {
+    NativeBridge.instance.haptic();
+    try {
+      await NativeBridge.instance.call('copyText', {'text': line});
+      widget.onToast('已复制该行日志');
+    } catch (_) {}
   }
 
   Future<void> _uploadSmapiIo() async {
@@ -654,156 +661,244 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     }
   }
 
+  static ({Color fg, Color? bg, FontWeight weight}) _classifyLine(
+    String line,
+    ColorScheme cs,
+    bool isDark,
+  ) {
+    final upper = line.toUpperCase();
+    if (upper.contains(' ERROR ') ||
+        upper.contains(' ALERT ') ||
+        upper.contains(' CRITICAL ') ||
+        line.contains('Exception:')) {
+      return (
+        fg: cs.error,
+        bg: cs.errorContainer.withValues(alpha: isDark ? 0.34 : 0.48),
+        weight: FontWeight.w600,
+      );
+    }
+    if (upper.contains(' WARN ')) {
+      final amber = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+      return (
+        fg: amber,
+        bg: amber.withValues(alpha: isDark ? 0.14 : 0.12),
+        weight: FontWeight.w600,
+      );
+    }
+    if (upper.contains(' TRACE ') || upper.contains(' DEBUG ')) {
+      return (
+        fg: cs.onSurfaceVariant.withValues(alpha: 0.72),
+        bg: null,
+        weight: FontWeight.w400,
+      );
+    }
+    return (
+      fg: cs.onSurface,
+      bg: null,
+      weight: FontWeight.w500,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('SMAPI 日志与诊断', style: TextStyle(fontWeight: FontWeight.w700)),
-        actions: [
-          IconButton(
-            onPressed: _loading ? null : _refreshLogs,
-            icon: const Icon(Icons.refresh_rounded),
-            tooltip: '刷新日志',
-          ),
-        ],
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-        children: [
-          // Stats & quick actions
-          Row(
-            children: [
-              _Pill(
-                label: 'ERR $_errorCount',
-                bg: _errorCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
-                fg: _errorCount > 0 ? cs.onErrorContainer : cs.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              _Pill(
-                label: 'WARN $_warnCount',
-                bg: _warnCount > 0 ? cs.secondaryContainer : cs.surfaceContainerHighest,
-                fg: _warnCount > 0 ? cs.onSecondaryContainer : cs.onSurfaceVariant,
-              ),
-              const Spacer(),
-              if (_totalLines > 0)
-                Text(
-                  '$_matchedLines / $_totalLines 行',
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _copyReport,
-                  icon: const Icon(Icons.copy_rounded, size: 17),
-                  label: const Text('复制脱敏报告'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: _uploading ? null : _uploadSmapiIo,
-                  icon: _uploading
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.cloud_upload_outlined, size: 17),
-                  label: Text(_uploading ? '上传中...' : '上传 smapi.io'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-
-          TextField(
-            controller: _searchCtrl,
-            onSubmitted: (_) => _refreshLogs(),
-            decoration: InputDecoration(
-              hintText: '搜索 Mod 名称、关键字或异常...',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(
-                onPressed: () {
-                  _searchCtrl.clear();
-                  _refreshLogs();
-                },
-                icon: const Icon(Icons.clear_rounded),
-              ),
-              filled: true,
-              fillColor: cs.surfaceContainerLow,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('SMAPI 日志与诊断', style: TextStyle(fontWeight: FontWeight.w700)),
+          actions: [
+            IconButton(
+              onPressed: _loading ? null : _refreshLogs,
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: '刷新日志',
             ),
-          ),
-          const SizedBox(height: 10),
-
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+          ],
+        ),
+        body: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          children: [
+            Row(
               children: [
-                for (final entry in const [
-                  ('all', '全部'),
-                  ('problems', '仅错误与警告'),
-                  ('error', '仅 ERROR'),
-                  ('warn', '仅 WARN'),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(entry.$2),
-                      selected: _level == entry.$1,
-                      onSelected: (_) {
-                        NativeBridge.instance.haptic();
-                        setState(() => _level = entry.$1);
-                        _refreshLogs();
-                      },
-                    ),
+                _Pill(
+                  label: 'ERR $_errorCount',
+                  bg: _errorCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
+                  fg: _errorCount > 0 ? cs.onErrorContainer : cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                _Pill(
+                  label: 'WARN $_warnCount',
+                  bg: _warnCount > 0
+                      ? (isDark ? const Color(0xFF4D3800) : const Color(0xFFFFEDC2))
+                      : cs.surfaceContainerHighest,
+                  fg: _warnCount > 0
+                      ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E))
+                      : cs.onSurfaceVariant,
+                ),
+                const Spacer(),
+                if (_totalLines > 0)
+                  Text(
+                    '$_matchedLines / $_totalLines 行',
+                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                   ),
               ],
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
 
-          // Monospace log box
-          Card(
-            color: cs.surfaceContainerLowest,
-            child: Container(
-              height: 360,
-              padding: const EdgeInsets.all(14),
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : SingleChildScrollView(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: SelectableText(
-                          _logText.isEmpty ? '(无日志内容)' : _logText,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 11.2,
-                            height: 1.45,
-                            color: cs.onSurface,
-                          ),
-                        ),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: _copyReport,
+                    icon: const Icon(Icons.copy_rounded, size: 17),
+                    label: const Text('复制脱敏报告'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _uploading ? null : _uploadSmapiIo,
+                    icon: _uploading
+                        ? const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.cloud_upload_outlined, size: 17),
+                    label: Text(_uploading ? '上传中...' : '上传 smapi.io'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            GlassSurfaceCard(
+              borderRadius: 24,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: TextField(
+                controller: _searchCtrl,
+                onSubmitted: (_) => _refreshLogs(),
+                style: const TextStyle(fontSize: 13.5),
+                decoration: InputDecoration(
+                  hintText: '搜索 Mod 名称、关键字或异常...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  suffixIcon: IconButton(
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      _refreshLogs();
+                    },
+                    icon: const Icon(Icons.clear_rounded, size: 19),
+                  ),
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in const [
+                    ('all', '全部'),
+                    ('problems', '仅错误与警告'),
+                    ('error', '仅 ERROR'),
+                    ('warn', '仅 WARN'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: Text(entry.$2),
+                        selected: _level == entry.$1,
+                        onSelected: (_) {
+                          NativeBridge.instance.haptic();
+                          setState(() => _level = entry.$1);
+                          _refreshLogs();
+                        },
                       ),
                     ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-          if (_diag != null) ...[
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
+            // Virtualized color-coded monospace log viewer (120Hz silky even at 120KB)
+            GlassSurfaceCard(
+              padding: const EdgeInsets.all(10),
+              borderRadius: 20,
+              tintColor: isDark
+                  ? cs.surfaceContainerLowest.withValues(alpha: 0.78)
+                  : Colors.white.withValues(alpha: 0.78),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
+                    child: Row(
+                      children: [
+                        Text(
+                          'SMAPI-latest.txt',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '长按任意行可复制',
+                          style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 360,
+                    child: _loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : ListView.builder(
+                            itemCount: _lines.length,
+                            itemBuilder: (context, idx) {
+                              final line = _lines[idx];
+                              final style = _classifyLine(line, cs, isDark);
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onLongPress: () => _copyLine(line),
+                                child: Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
+                                  decoration: style.bg != null
+                                      ? BoxDecoration(
+                                          color: style.bg,
+                                          borderRadius: BorderRadius.circular(5),
+                                        )
+                                      : null,
+                                  child: Text(
+                                    line,
+                                    style: TextStyle(
+                                      fontFamily: 'monospace',
+                                      fontSize: 11.2,
+                                      height: 1.42,
+                                      fontWeight: style.weight,
+                                      color: style.fg,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            if (_diag != null) ...[
+              GlassSurfaceCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -820,11 +915,8 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
+              const SizedBox(height: 10),
+              GlassSurfaceCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -842,9 +934,9 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   ],
                 ),
               ),
-            ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

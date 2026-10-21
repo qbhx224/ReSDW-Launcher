@@ -128,25 +128,6 @@ public sealed class ReSdwApplication : Application
             });
         }
 
-        public void RequestAllFilesPermission()
-        {
-            _activity.RunOnUiThread(() =>
-            {
-                if (Build.VERSION.SdkInt < BuildVersionCodes.R) return;
-                try
-                {
-                    var uri = Android.Net.Uri.Parse($"package:{_activity.PackageName}");
-                    var intent = new Intent(Android.Provider.Settings.ActionManageAppAllFilesAccessPermission, uri);
-                    _activity.StartActivity(intent);
-                }
-                catch
-                {
-                    var fallback = new Intent(Android.Provider.Settings.ActionManageAllFilesAccessPermission);
-                    _activity.StartActivity(fallback);
-                }
-            });
-        }
-
         public void ApplySystemBarStyle(bool isDark, string backgroundHex)
         {
             _activity.RunOnUiThread(() =>

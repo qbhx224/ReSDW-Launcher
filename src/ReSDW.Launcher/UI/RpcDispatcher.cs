@@ -13,17 +13,20 @@ public interface ILauncherUiHost
 {
     Activity HostActivity { get; }
     void StartSafPicker(int requestCode);
-    void RequestAllFilesPermission();
     void ApplySystemBarStyle(bool isDark, string backgroundHex);
     void PerformHaptic(string kind);
     void EmitEvent(string eventName, string payloadJson);
 }
 
 /// <summary>
-/// Shared asynchronous JSON-RPC dispatcher powering both the Flutter UI host and legacy WebView host.
+/// Asynchronous JSON-RPC dispatcher powering the Flutter UI host.
 /// </summary>
 public sealed class RpcDispatcher
 {
+    public const int RequestPickModArchive = 4001;
+    public const int RequestPickSaveArchive = 4002;
+    public const int RequestPickModFixArchive = 4003;
+
     private readonly ILauncherUiHost _host;
 
     public RpcDispatcher(ILauncherUiHost host)
@@ -64,8 +67,6 @@ public sealed class RpcDispatcher
                     modFixEnabledCount = modFixes.Count(f => f.Enabled),
                     modFixTotalCount = modFixes.Count,
                     saveCount = saves.Count,
-                    storageMode = PathsConfig.IsSharedStorageActive ? "shared" : "private",
-                    hasAllFilesAccess = PathsConfig.HasAllFilesAccess(),
                     activeDataRoot = PathsConfig.ActiveDataRoot,
                     launcherVersion = "0.2.0",
                     activeProfile = settings.ActiveProfile,
@@ -102,7 +103,7 @@ public sealed class RpcDispatcher
             }
 
             case "pickAndImportMod":
-                _host.StartSafPicker(LauncherActivity.RequestPickModArchive);
+                _host.StartSafPicker(RequestPickModArchive);
                 return new { ok = true };
 
             case "readModConfig":
@@ -131,7 +132,7 @@ public sealed class RpcDispatcher
                 return new { ok = true };
 
             case "pickAndImportModFix":
-                _host.StartSafPicker(LauncherActivity.RequestPickModFixArchive);
+                _host.StartSafPicker(RequestPickModFixArchive);
                 return new { ok = true };
 
             case "getSaves":
@@ -160,8 +161,12 @@ public sealed class RpcDispatcher
                 return new { ok = true, restoredCount = count };
             }
 
+            case "deleteBackup":
+                SaveService.DeleteBackup(payload["fileName"]?.ToString() ?? "");
+                return new { ok = true };
+
             case "pickAndImportSave":
-                _host.StartSafPicker(LauncherActivity.RequestPickSaveArchive);
+                _host.StartSafPicker(RequestPickSaveArchive);
                 return new { ok = true };
 
             case "getSettings":
@@ -171,14 +176,8 @@ public sealed class RpcDispatcher
             {
                 var settings = payload.ToObject<LauncherSettings>() ?? new LauncherSettings();
                 settings.Save();
-                if (settings.UseSharedStorage && PathsConfig.HasAllFilesAccess())
-                    PathsConfig.EnsureCoreDirectories();
                 return settings;
             }
-
-            case "requestAllFilesPermission":
-                _host.RequestAllFilesPermission();
-                return new { ok = true };
 
             case "getStorageInfo":
                 return new
@@ -191,10 +190,7 @@ public sealed class RpcDispatcher
                     backupsBytes = AtomicFile.ComputeDirectorySize(PathsConfig.BackupsDir),
                     cacheBytes = AtomicFile.ComputeDirectorySize(PathsConfig.CacheDir),
                     externalDir = PathsConfig.ExternalFilesDir,
-                    activeDataRoot = PathsConfig.ActiveDataRoot,
-                    sharedStorageRoot = PathsConfig.SharedStorageRoot,
-                    storageMode = PathsConfig.IsSharedStorageActive ? "shared" : "private",
-                    hasAllFilesAccess = PathsConfig.HasAllFilesAccess()
+                    activeDataRoot = PathsConfig.ActiveDataRoot
                 };
 
             case "clearCache":

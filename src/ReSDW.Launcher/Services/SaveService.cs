@@ -242,4 +242,14 @@ public static class SaveService
 
         Directory.Delete(saveDir, recursive: true);
     }
+
+    public static void DeleteBackup(string backupFileName)
+    {
+        if (string.IsNullOrWhiteSpace(backupFileName))
+            throw new ArgumentException("无效的备份文件名");
+        string zipPath = PathsConfig.ResolveSafeChild(PathsConfig.BackupsDir, backupFileName);
+        if (!File.Exists(zipPath))
+            throw new FileNotFoundException($"找不到备份文件: {backupFileName}");
+        File.Delete(zipPath);
+    }
 }

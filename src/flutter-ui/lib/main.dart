@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import 'bridge/native_bridge.dart';
@@ -11,6 +12,7 @@ import 'pages/settings_page.dart';
 import 'pages/smapi_page.dart';
 import 'pages/start_page.dart';
 import 'theme/palettes.dart';
+import 'widgets/md3_components.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +35,7 @@ class ReSdwApp extends StatefulWidget {
 
 class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final GlobalKey<ModsPageState> _modsKey = GlobalKey<ModsPageState>();
   StreamSubscription<NativeEvent>? _eventSub;
 
   GameStatus? _status;
@@ -50,6 +53,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   bool _launching = false;
   LaunchProgress? _progress;
   String? _lastSyncedBarKey;
+  DateTime? _lastBackAt;
 
   @override
   void initState() {
@@ -212,6 +216,28 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     }
   }
 
+  void _handleRootBack() {
+    // Priority 1: Cancel Mod multi-select mode if active
+    if (_tabIndex == 0 && (_modsKey.currentState?.handleBack() ?? false)) {
+      return;
+    }
+    // Priority 2: Return to Start tab (index 2) from any other root tab
+    if (_tabIndex != 2) {
+      NativeBridge.instance.haptic();
+      setState(() => _tabIndex = 2);
+      return;
+    }
+    // Priority 3: Double-back within 2s on Start tab to exit cleanly
+    final now = DateTime.now();
+    if (_lastBackAt == null || now.difference(_lastBackAt!) > const Duration(seconds: 2)) {
+      _lastBackAt = now;
+      NativeBridge.instance.haptic();
+      _showToast('再返回一次退出 ReSDW Launcher');
+    } else {
+      SystemNavigator.pop();
+    }
+  }
+
   void _showToast(String msg) {
     final messenger = _messengerKey.currentState;
     if (messenger == null) return;
@@ -220,9 +246,9 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       SnackBar(
         content: Text(msg),
         behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 98),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        duration: const Duration(seconds: 3),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 114),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        duration: const Duration(seconds: 2),
       ),
     );
   }
@@ -255,82 +281,103 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     );
     _syncSystemBars(scheme);
 
+    final isLiquid = _settings.navStyle != 'classic';
     final issueCount = _mods.where((m) => m.hasIssue).length;
 
-    return MaterialApp(
-      title: 'ReSDW Launcher',
-      debugShowCheckedModeBanner: false,
-      scaffoldMessengerKey: _messengerKey,
-      theme: buildMd3Theme(scheme),
-      home: _LauncherShell(
-        tabIndex: _tabIndex,
-        navStyle: _settings.navStyle,
-        issueCount: issueCount,
-        onTabSelected: (idx) {
-          NativeBridge.instance.haptic();
-          setState(() => _tabIndex = idx);
-        },
-        pages: [
-          ModsPage(
-            mods: _mods,
-            initialFilter: _modFilter,
-            onRefresh: _refreshAll,
-            onToast: _showToast,
-          ),
-          SavesPage(
-            saves: _saves,
-            backups: _backups,
-            onRefresh: _refreshAll,
-            onToast: _showToast,
-          ),
-          StartPage(
-            status: _status,
-            mods: _mods,
-            launching: _launching,
-            progress: _progress,
-            onLaunch: _launchGame,
-            onRefresh: _refreshAll,
-            onNavigate: (tab, {modFilter}) {
-              setState(() {
-                if (modFilter != null) _modFilter = modFilter;
-                _tabIndex = tab;
-              });
+    return LiquidStyleScope(
+      isLiquid: isLiquid,
+      child: MaterialApp(
+        title: 'ReSDW Launcher',
+        debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: _messengerKey,
+        theme: buildMd3Theme(scheme),
+        home: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _handleRootBack();
+          },
+          child: _LauncherShell(
+            tabIndex: _tabIndex,
+            isLiquid: isLiquid,
+            issueCount: issueCount,
+            onTabSelected: (idx) {
+              NativeBridge.instance.haptic();
+              setState(() => _tabIndex = idx);
             },
+            pages: [
+              ModsPage(
+                key: _modsKey,
+                mods: _mods,
+                initialFilter: _modFilter,
+                onRefresh: _refreshAll,
+                onToast: _showToast,
+              ),
+              SavesPage(
+                saves: _saves,
+                onRefresh: _refreshAll,
+                onToast: _showToast,
+              ),
+              StartPage(
+                status: _status,
+                mods: _mods,
+                launching: _launching,
+                progress: _progress,
+                onLaunch: _launchGame,
+                onRefresh: _refreshAll,
+                onNavigate: (tab, {modFilter}) {
+                  setState(() {
+                    if (modFilter != null) _modFilter = modFilter;
+                    _tabIndex = tab;
+                  });
+                },
+              ),
+              SmapiPage(
+                status: _status,
+                modFixes: _modFixes,
+                settings: _settings,
+                diag: _diag,
+                onRefresh: _refreshAll,
+                onSaveSettings: _saveSettings,
+                onToast: _showToast,
+              ),
+              SettingsPage(
+                status: _status,
+                settings: _settings,
+                storage: _storage,
+                backups: _backups,
+                systemTheme: _systemTheme,
+                onSaveSettings: _saveSettings,
+                onRefresh: _refreshAll,
+                onToast: _showToast,
+              ),
+            ],
           ),
-          SmapiPage(
-            status: _status,
-            modFixes: _modFixes,
-            settings: _settings,
-            diag: _diag,
-            onRefresh: _refreshAll,
-            onSaveSettings: _saveSettings,
-            onToast: _showToast,
-          ),
-          SettingsPage(
-            status: _status,
-            settings: _settings,
-            storage: _storage,
-            systemTheme: _systemTheme,
-            onSaveSettings: _saveSettings,
-            onRefresh: _refreshAll,
-            onToast: _showToast,
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
+/// Adapts floating bottom navigation bar elevation to the device's physical navigation mode:
+/// - Classic 3-button nav bar (>=36dp): clears system bar + 8dp
+/// - Edge-to-edge gesture indicator pill ("小白条", 1..35dp): clears indicator pill + 12dp
+/// - Fullscreen hidden indicator (0dp): comfortable 16dp bottom float
+double adaptiveNavBottomMargin(double sysBottomInset) {
+  if (sysBottomInset >= 36) return sysBottomInset + 8;
+  if (sysBottomInset > 0) return sysBottomInset + 12;
+  return 16;
+}
+
 class _LauncherShell extends StatelessWidget {
   final int tabIndex;
-  final String navStyle;
+  final bool isLiquid;
   final int issueCount;
   final ValueChanged<int> onTabSelected;
   final List<Widget> pages;
 
   const _LauncherShell({
     required this.tabIndex,
-    required this.navStyle,
+    required this.isLiquid,
     required this.issueCount,
     required this.onTabSelected,
     required this.pages,
@@ -349,60 +396,119 @@ class _LauncherShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sysBottom = MediaQuery.of(context).padding.bottom;
+    final navBottom = adaptiveNavBottomMargin(sysBottom);
 
     return Scaffold(
       extendBody: true,
-      body: IndexedStack(
-        index: tabIndex,
-        children: pages,
+      backgroundColor: Colors.transparent,
+      body: AmbientGlassBackdrop(
+        forceLiquid: isLiquid,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            _AnimatedTabStack(index: tabIndex, children: pages),
+            // Bottom progressive GPU blur behind floating GlassTabBar
+            if (isLiquid)
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: navBottom + 66,
+                child: const IgnorePointer(
+                  child: ProgressiveBlur(
+                    maxSigma: 14,
+                    direction: ProgressiveBlurDirection.bottomToTop,
+                    falloff: 1.5,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-      bottomNavigationBar: navStyle == 'classic'
+      bottomNavigationBar: !isLiquid
           ? _ClassicCapsuleBar(
               selectedIndex: tabIndex,
               issueCount: issueCount,
+              bottomMargin: navBottom,
               onSelected: onTabSelected,
             )
-          : GlassTabBar.bottom(
-              tabs: [
-                GlassTab(
-                  icon: _modIcon(Icons.extension_outlined),
-                  activeIcon: _modIcon(Icons.extension_rounded),
-                  label: 'Mod',
-                ),
-                const GlassTab(
-                  icon: Icon(Icons.archive_outlined),
-                  activeIcon: Icon(Icons.archive_rounded),
-                  label: '存档',
-                ),
-                const GlassTab(
-                  icon: Icon(Icons.play_arrow_outlined),
-                  activeIcon: Icon(Icons.play_arrow_rounded),
-                  label: '启动',
-                ),
-                const GlassTab(
-                  icon: Icon(Icons.memory_outlined),
-                  activeIcon: Icon(Icons.memory_rounded),
-                  label: 'SMAPI',
-                ),
-                const GlassTab(
-                  icon: Icon(Icons.tune_outlined),
-                  activeIcon: Icon(Icons.tune_rounded),
-                  label: '设置',
-                ),
-              ],
-              selectedIndex: tabIndex,
-              onTabSelected: onTabSelected,
-              barHeight: 64,
-              horizontalPadding: 14,
-              verticalPadding: 10,
-              iconSize: 22,
-              labelFontSize: 11,
-              selectedIconColor: cs.primary,
-              unselectedIconColor: cs.onSurfaceVariant,
-              selectedLabelColor: cs.primary,
-              unselectedLabelColor: cs.onSurfaceVariant,
-              indicatorColor: cs.primaryContainer.withValues(alpha: isDark ? 0.55 : 0.72),
+          : Padding(
+              padding: EdgeInsets.only(bottom: navBottom),
+              child: GlassTabBar.bottom(
+                tabs: [
+                  GlassTab(
+                    icon: _modIcon(Icons.extension_outlined),
+                    activeIcon: _modIcon(Icons.extension_rounded),
+                    label: 'Mod',
+                  ),
+                  const GlassTab(
+                    icon: Icon(Icons.archive_outlined),
+                    activeIcon: Icon(Icons.archive_rounded),
+                    label: '存档',
+                  ),
+                  const GlassTab(
+                    icon: Icon(Icons.play_arrow_outlined),
+                    activeIcon: Icon(Icons.play_arrow_rounded),
+                    label: '启动',
+                  ),
+                  const GlassTab(
+                    icon: Icon(Icons.memory_outlined),
+                    activeIcon: Icon(Icons.memory_rounded),
+                    label: 'SMAPI',
+                  ),
+                  const GlassTab(
+                    icon: Icon(Icons.tune_outlined),
+                    activeIcon: Icon(Icons.tune_rounded),
+                    label: '设置',
+                  ),
+                ],
+                selectedIndex: tabIndex,
+                onTabSelected: onTabSelected,
+                barHeight: 64,
+                horizontalPadding: 14,
+                verticalPadding: 0,
+                iconSize: 22,
+                labelFontSize: 11,
+                selectedIconColor: cs.primary,
+                unselectedIconColor: cs.onSurfaceVariant,
+                selectedLabelColor: cs.primary,
+                unselectedLabelColor: cs.onSurfaceVariant,
+                indicatorColor: cs.primaryContainer.withValues(alpha: isDark ? 0.58 : 0.74),
+              ),
             ),
+    );
+  }
+}
+
+/// Smooth 120Hz entrance transition on tab switch while IndexedStack keeps
+/// every tab's scroll state alive and 100% offstages inactive glass surfaces.
+class _AnimatedTabStack extends StatelessWidget {
+  final int index;
+  final List<Widget> children;
+
+  const _AnimatedTabStack({required this.index, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(index),
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 190),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) {
+        return Opacity(
+          opacity: 0.45 + 0.55 * t,
+          child: Transform.scale(
+            scale: 0.985 + 0.015 * t,
+            child: child,
+          ),
+        );
+      },
+      child: IndexedStack(
+        index: index,
+        children: children,
+      ),
     );
   }
 }
@@ -410,11 +516,13 @@ class _LauncherShell extends StatelessWidget {
 class _ClassicCapsuleBar extends StatelessWidget {
   final int selectedIndex;
   final int issueCount;
+  final double bottomMargin;
   final ValueChanged<int> onSelected;
 
   const _ClassicCapsuleBar({
     required this.selectedIndex,
     required this.issueCount,
+    required this.bottomMargin,
     required this.onSelected,
   });
 
@@ -429,10 +537,9 @@ class _ClassicCapsuleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomInset + 12),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(32),
         child: BackdropFilter(

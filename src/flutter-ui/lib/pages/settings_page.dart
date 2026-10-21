@@ -8,9 +8,10 @@ class SettingsPage extends StatelessWidget {
   final GameStatus? status;
   final LauncherSettings settings;
   final StorageInfo? storage;
+  final List<BackupListItem> backups;
   final SystemThemeData? systemTheme;
   final Future<void> Function(LauncherSettings updated) onSaveSettings;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
 
   const SettingsPage({
@@ -18,6 +19,7 @@ class SettingsPage extends StatelessWidget {
     required this.status,
     required this.settings,
     required this.storage,
+    required this.backups,
     required this.systemTheme,
     required this.onSaveSettings,
     required this.onRefresh,
@@ -49,84 +51,109 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final navLabel = settings.navStyle == 'classic' ? '经典毛玻璃' : '液态玻璃';
+    final navLabel = settings.navStyle == 'classic' ? '经典 MD3' : '高浓度液态玻璃';
+    final topPad = MediaQuery.of(context).padding.top;
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+    const headerContentHeight = 82.0;
 
-    return ListView(
-      physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-      padding: EdgeInsets.fromLTRB(
-        20,
-        MediaQuery.of(context).padding.top + 16,
-        20,
-        MediaQuery.of(context).padding.bottom + 116,
-      ),
+    return Stack(
       children: [
-        ScreenHeader(
-          title: '设置',
-          subtitle: '外观主题、数据存储与版本信息',
-          onRefresh: onRefresh,
-        ),
-        const SizedBox(height: 16),
+        ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: EdgeInsets.fromLTRB(20, topPad + headerContentHeight + 6, 20, bottomPad + 44),
+          children: [
+            _SettingsHubTile(
+              icon: Icons.palette_outlined,
+              iconBg: cs.primaryContainer,
+              iconFg: cs.onPrimaryContainer,
+              title: '外观与液态玻璃',
+              subtitle: '$_darkModeName · $_themeName · $navLabel',
+              onTap: () {
+                NativeBridge.instance.haptic();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _AppearanceSubPage(
+                      initialSettings: settings,
+                      systemTheme: systemTheme,
+                      onSaveSettings: onSaveSettings,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
 
-        _SettingsHubTile(
-          icon: Icons.palette_outlined,
-          iconBg: cs.primaryContainer,
-          iconFg: cs.onPrimaryContainer,
-          title: '外观与导航栏',
-          subtitle: '$_darkModeName · $_themeName · $navLabel',
-          onTap: () {
-            NativeBridge.instance.haptic();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _AppearanceSubPage(
-                  initialSettings: settings,
-                  systemTheme: systemTheme,
-                  onSaveSettings: onSaveSettings,
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 10),
+            _SettingsHubTile(
+              icon: Icons.backup_outlined,
+              iconBg: cs.tertiaryContainer,
+              iconFg: cs.onTertiaryContainer,
+              title: '备份快照管理',
+              subtitle: backups.isEmpty
+                  ? '暂无快照 · 集中管理 Mod 与存档归档备份'
+                  : '共 ${backups.length} 份快照 · 支持恢复与删除',
+              onTap: () {
+                NativeBridge.instance.haptic();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _BackupsSubPage(
+                      initialBackups: backups,
+                      onRefresh: onRefresh,
+                      onToast: onToast,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
 
-        _SettingsHubTile(
-          icon: Icons.folder_outlined,
-          iconBg: cs.secondaryContainer,
-          iconFg: cs.onSecondaryContainer,
-          title: '存储空间与数据目录',
-          subtitle: storage?.storageMode == 'shared'
-              ? '共享模式 (/sdcard/ReSDW)'
-              : 'App 私有目录 (免额外存储权限)',
-          onTap: () {
-            NativeBridge.instance.haptic();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _StorageSubPage(
-                  initialSettings: settings,
-                  initialStorage: storage,
-                  onSaveSettings: onSaveSettings,
-                  onRefresh: onRefresh,
-                  onToast: onToast,
-                ),
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 10),
+            _SettingsHubTile(
+              icon: Icons.folder_outlined,
+              iconBg: cs.secondaryContainer,
+              iconFg: cs.onSecondaryContainer,
+              title: '存储空间与清理',
+              subtitle: 'App 私有沙盒存储 · 查看空间占用、清缓存与重置克隆',
+              onTap: () {
+                NativeBridge.instance.haptic();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _StorageSubPage(
+                      initialStorage: storage,
+                      onRefresh: onRefresh,
+                      onToast: onToast,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
 
-        _SettingsHubTile(
-          icon: Icons.info_outline_rounded,
-          iconBg: cs.tertiaryContainer,
-          iconFg: cs.onTertiaryContainer,
-          title: '关于 ReSDW Launcher',
-          subtitle: 'v${status?.launcherVersion ?? '0.2.0'} · Flutter Impeller + .NET 9 + Rust',
-          onTap: () {
-            NativeBridge.instance.haptic();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _AboutSubPage(status: status),
-              ),
-            );
-          },
+            _SettingsHubTile(
+              icon: Icons.info_outline_rounded,
+              iconBg: cs.surfaceContainerHighest,
+              iconFg: cs.onSurface,
+              title: '关于 ReSDW Launcher',
+              subtitle: 'v${status?.launcherVersion ?? '0.2.0'} · Flutter Impeller + .NET 9 + Rust',
+              onTap: () {
+                NativeBridge.instance.haptic();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => _AboutSubPage(status: status),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: const PinnedBlurHeader(
+            child: ScreenHeader(
+              title: '设置',
+              subtitle: '外观主题、备份快照、存储清理与版本信息',
+            ),
+          ),
         ),
       ],
     );
@@ -153,43 +180,38 @@ class _SettingsHubTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: Icon(icon, color: iconFg, size: 22),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-            ],
+    return GlassSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, color: iconFg, size: 22),
           ),
-        ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+        ],
       ),
     );
   }
@@ -238,72 +260,75 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
     final bayPreview = isDark ? bayDark : bayLight;
     final lavaPreview = isDark ? lavaDark : lavaLight;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('外观与导航栏', style: TextStyle(fontWeight: FontWeight.w700)),
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-        children: [
-          Text('深浅色模式', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-          const SizedBox(height: 10),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'system', label: Text('跟随系统'), icon: Icon(Icons.brightness_auto_rounded, size: 17)),
-              ButtonSegment(value: 'light', label: Text('浅色'), icon: Icon(Icons.light_mode_outlined, size: 17)),
-              ButtonSegment(value: 'dark', label: Text('深色'), icon: Icon(Icons.dark_mode_outlined, size: 17)),
-            ],
-            selected: {_s.darkMode},
-            onSelectionChanged: (set) => _update(_s.copyWith(darkMode: set.first)),
-          ),
-          const SizedBox(height: 22),
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('外观与液态玻璃', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        body: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          children: [
+            Text('深浅色模式', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+            const SizedBox(height: 10),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'system', label: Text('跟随系统'), icon: Icon(Icons.brightness_auto_rounded, size: 17)),
+                ButtonSegment(value: 'light', label: Text('浅色'), icon: Icon(Icons.light_mode_outlined, size: 17)),
+                ButtonSegment(value: 'dark', label: Text('深色'), icon: Icon(Icons.dark_mode_outlined, size: 17)),
+              ],
+              selected: {_s.darkMode},
+              onSelectionChanged: (set) => _update(_s.copyWith(darkMode: set.first)),
+            ),
+            const SizedBox(height: 22),
 
-          Text('Material 3 配色方案', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-          const SizedBox(height: 10),
-          _PaletteCard(
-            title: dynamicSupported ? 'Material You 动态取色' : '晨光鼠尾草 (MD3)',
-            subtitle: dynamicSupported ? '自动跟随 Android 12+ 系统壁纸莫奈色板' : '低饱和暖灰绿，贴合星露谷田园氛围',
-            selected: _s.theme == 'md3',
-            swatches: [md3Preview.primary, md3Preview.primaryContainer, md3Preview.tertiary],
-            onTap: () => _update(_s.copyWith(theme: 'md3')),
-          ),
-          const SizedBox(height: 10),
-          _PaletteCard(
-            title: '蔚蓝海湾',
-            subtitle: '清透海蓝主色配冷灰表面层级',
-            selected: _s.theme == 'bay',
-            swatches: [bayPreview.primary, bayPreview.primaryContainer, bayPreview.tertiary],
-            onTap: () => _update(_s.copyWith(theme: 'bay')),
-          ),
-          const SizedBox(height: 10),
-          _PaletteCard(
-            title: '熔岩晚霞',
-            subtitle: '赤陶橙红主色配暖白/炭棕背景',
-            selected: _s.theme == 'lava',
-            swatches: [lavaPreview.primary, lavaPreview.primaryContainer, lavaPreview.tertiary],
-            onTap: () => _update(_s.copyWith(theme: 'lava')),
-          ),
-          const SizedBox(height: 22),
+            Text('Material 3 配色方案', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+            const SizedBox(height: 10),
+            _PaletteCard(
+              title: dynamicSupported ? 'Material You 动态取色' : '晨光鼠尾草 (MD3)',
+              subtitle: dynamicSupported ? '自动跟随 Android 12+ 系统壁纸莫奈色板' : '低饱和暖灰绿，贴合星露谷田园氛围',
+              selected: _s.theme == 'md3',
+              swatches: [md3Preview.primary, md3Preview.primaryContainer, md3Preview.tertiary],
+              onTap: () => _update(_s.copyWith(theme: 'md3')),
+            ),
+            const SizedBox(height: 10),
+            _PaletteCard(
+              title: '蔚蓝海湾',
+              subtitle: '清透海蓝主色配冷灰表面层级',
+              selected: _s.theme == 'bay',
+              swatches: [bayPreview.primary, bayPreview.primaryContainer, bayPreview.tertiary],
+              onTap: () => _update(_s.copyWith(theme: 'bay')),
+            ),
+            const SizedBox(height: 10),
+            _PaletteCard(
+              title: '熔岩晚霞',
+              subtitle: '赤陶橙红主色配暖白/炭棕背景',
+              selected: _s.theme == 'lava',
+              swatches: [lavaPreview.primary, lavaPreview.primaryContainer, lavaPreview.tertiary],
+              onTap: () => _update(_s.copyWith(theme: 'lava')),
+            ),
+            const SizedBox(height: 22),
 
-          Text('底部悬浮导航栏材质', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-          const SizedBox(height: 10),
-          _NavStyleCard(
-            icon: Icons.water_drop_outlined,
-            title: '液态玻璃 (Liquid Glass)',
-            subtitle: 'Impeller GPU 实时光学折射、菲涅尔高光与果冻拖拽物理',
-            selected: _s.navStyle != 'classic',
-            onTap: () => _update(_s.copyWith(navStyle: 'liquid')),
-          ),
-          const SizedBox(height: 10),
-          _NavStyleCard(
-            icon: Icons.blur_on_rounded,
-            title: '经典悬浮毛玻璃',
-            subtitle: '轻量 BackdropFilter 磨砂胶囊与 Material 3 滑块',
-            selected: _s.navStyle == 'classic',
-            onTap: () => _update(_s.copyWith(navStyle: 'classic')),
-          ),
-        ],
+            Text('界面材质风格', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+            const SizedBox(height: 10),
+            _NavStyleCard(
+              icon: Icons.water_drop_outlined,
+              title: '高浓度液态玻璃 (Liquid Glass)',
+              subtitle: '柔光环境画布、Impeller 玻璃卡片、渐进模糊边缘与果冻导航栏',
+              selected: _s.navStyle != 'classic',
+              onTap: () => _update(_s.copyWith(navStyle: 'liquid')),
+            ),
+            const SizedBox(height: 10),
+            _NavStyleCard(
+              icon: Icons.blur_on_rounded,
+              title: '经典纯净 Material 3',
+              subtitle: '无背景光晕的纯净 M3 实色卡片搭配轻量悬浮毛玻璃胶囊',
+              selected: _s.navStyle == 'classic',
+              onTap: () => _update(_s.copyWith(navStyle: 'classic')),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -327,52 +352,42 @@ class _PaletteCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: selected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.4),
-          width: selected ? 2 : 1,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
+    return GlassSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      borderColor: selected ? cs.primary : null,
+      borderWidth: selected ? 2.0 : 1.0,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final c in swatches)
-                    Container(
-                      width: 16,
-                      height: 16,
-                      margin: const EdgeInsets.only(right: 4),
-                      decoration: BoxDecoration(
-                        color: c,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4), width: 0.8),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  ],
+              for (final c in swatches)
+                Container(
+                  width: 16,
+                  height: 16,
+                  margin: const EdgeInsets.only(right: 4),
+                  decoration: BoxDecoration(
+                    color: c,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.4), width: 0.8),
+                  ),
                 ),
-              ),
-              if (selected) Icon(Icons.check_circle_rounded, color: cs.primary, size: 22),
             ],
           ),
-        ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          if (selected) Icon(Icons.check_circle_rounded, color: cs.primary, size: 22),
+        ],
       ),
     );
   }
@@ -396,61 +411,47 @@ class _NavStyleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: selected ? cs.primary : cs.outlineVariant.withValues(alpha: 0.4),
-          width: selected ? 2 : 1,
-        ),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: selected ? cs.primaryContainer : cs.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: selected ? cs.primary : cs.onSurfaceVariant),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  ],
-                ),
-              ),
-              if (selected) Icon(Icons.check_circle_rounded, color: cs.primary, size: 22),
-            ],
+    return GlassSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      borderColor: selected ? cs.primary : null,
+      borderWidth: selected ? 2.0 : 1.0,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: selected ? cs.primaryContainer : cs.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, color: selected ? cs.primary : cs.onSurfaceVariant),
           ),
-        ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              ],
+            ),
+          ),
+          if (selected) Icon(Icons.check_circle_rounded, color: cs.primary, size: 22),
+        ],
       ),
     );
   }
 }
 
 class _StorageSubPage extends StatefulWidget {
-  final LauncherSettings initialSettings;
   final StorageInfo? initialStorage;
-  final Future<void> Function(LauncherSettings updated) onSaveSettings;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
 
   const _StorageSubPage({
-    required this.initialSettings,
     required this.initialStorage,
-    required this.onSaveSettings,
     required this.onRefresh,
     required this.onToast,
   });
@@ -460,14 +461,12 @@ class _StorageSubPage extends StatefulWidget {
 }
 
 class _StorageSubPageState extends State<_StorageSubPage> {
-  late LauncherSettings _s;
   StorageInfo? _storage;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _s = widget.initialSettings;
     _storage = widget.initialStorage;
     _reloadStorage();
   }
@@ -488,28 +487,13 @@ class _StorageSubPageState extends State<_StorageSubPage> {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
-  Future<void> _toggleShared(bool val) async {
-    NativeBridge.instance.haptic();
-    if (val && _storage?.hasAllFilesAccess != true) {
-      await NativeBridge.instance.call('requestAllFilesPermission');
-      widget.onToast('请授予“所有文件访问权限”后再切换共享目录');
-      return;
-    }
-    final next = _s.copyWith(useSharedStorage: val);
-    setState(() => _s = next);
-    await widget.onSaveSettings(next);
-    await _reloadStorage();
-    widget.onRefresh();
-    widget.onToast(val ? '已切换至共享目录 /sdcard/ReSDW/' : '已切换回 App 私有目录');
-  }
-
   Future<void> _clearCache() async {
     setState(() => _busy = true);
     NativeBridge.instance.haptic('confirm');
     try {
       await NativeBridge.instance.call('clearCache');
       await _reloadStorage();
-      widget.onRefresh();
+      await widget.onRefresh();
       widget.onToast('已清理临时缓存与解压暂存区');
     } catch (e) {
       widget.onToast('清理失败：$e');
@@ -524,7 +508,7 @@ class _StorageSubPageState extends State<_StorageSubPage> {
     try {
       await NativeBridge.instance.call('resetCloneState');
       await _reloadStorage();
-      widget.onRefresh();
+      await widget.onRefresh();
       widget.onToast('已重置游戏克隆状态，下次启动将自动重新提取');
     } catch (e) {
       widget.onToast('操作失败：$e');
@@ -536,57 +520,21 @@ class _StorageSubPageState extends State<_StorageSubPage> {
   @override
   Widget build(BuildContext context) {
     final s = _storage;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('存储空间与数据目录', style: TextStyle(fontWeight: FontWeight.w700)),
-        actions: [
-          IconButton(onPressed: _reloadStorage, icon: const Icon(Icons.refresh_rounded)),
-        ],
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-        children: [
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                SwitchListTile(
-                  title: const Text('使用共享目录 (/sdcard/ReSDW/)',
-                      style: TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: const Text('开启后可直接用第三方文件管理器访问 Mods、存档与日志'),
-                  value: _s.useSharedStorage,
-                  onChanged: _toggleShared,
-                ),
-                if (s != null && !s.hasAllFilesAccess) ...[
-                  const Divider(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () async {
-                          NativeBridge.instance.haptic();
-                          await NativeBridge.instance.call('requestAllFilesPermission');
-                        },
-                        icon: const Icon(Icons.security_rounded, size: 18),
-                        label: const Text('申请所有文件访问权限'),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('存储空间与清理', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        body: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          children: [
+            GlassSurfaceCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('目录空间占用', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  const Text('App 私有沙盒空间占用', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   InfoLine(label: '游戏程序集 (Assemblies)', value: _fmtBytes(s?.assembliesBytes ?? 0)),
                   InfoLine(label: '游戏资源 (Content)', value: _fmtBytes(s?.assetsBytes ?? 0)),
@@ -596,33 +544,33 @@ class _StorageSubPageState extends State<_StorageSubPage> {
                   InfoLine(label: '归档备份 (Backups)', value: _fmtBytes(s?.backupsBytes ?? 0)),
                   InfoLine(label: '临时缓存 (Cache)', value: _fmtBytes(s?.cacheBytes ?? 0)),
                   const Divider(height: 18),
-                  InfoLine(label: '活跃数据根目录', value: s?.activeDataRoot ?? '-', mono: true),
+                  InfoLine(label: '数据根目录', value: s?.activeDataRoot ?? '-', mono: true),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 14),
 
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _clearCache,
-                  icon: const Icon(Icons.cleaning_services_outlined, size: 18),
-                  label: const Text('清理缓存'),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: _busy ? null : _clearCache,
+                    icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                    label: const Text('清理缓存'),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _resetClone,
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('重置克隆'),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _resetClone,
+                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                    label: const Text('重置克隆'),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -636,16 +584,17 @@ class _AboutSubPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('关于 ReSDW Launcher', style: TextStyle(fontWeight: FontWeight.w700)),
-      ),
-      body: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-        children: [
-          Card(
-            child: Padding(
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('关于 ReSDW Launcher', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        body: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
+          children: [
+            GlassSurfaceCard(
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
@@ -665,7 +614,7 @@ class _AboutSubPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'v${status?.launcherVersion ?? '0.2.0'} · Flutter Liquid Glass Edition',
+                    'v${status?.launcherVersion ?? '0.2.0'} · Flutter Rich Liquid Glass',
                     style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(height: 14),
@@ -679,11 +628,8 @@ class _AboutSubPage extends StatelessWidget {
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
+            const SizedBox(height: 14),
+            GlassSurfaceCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -699,8 +645,254 @@ class _AboutSubPage extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BackupsSubPage extends StatefulWidget {
+  final List<BackupListItem> initialBackups;
+  final Future<void> Function() onRefresh;
+  final void Function(String msg) onToast;
+
+  const _BackupsSubPage({
+    required this.initialBackups,
+    required this.onRefresh,
+    required this.onToast,
+  });
+
+  @override
+  State<_BackupsSubPage> createState() => _BackupsSubPageState();
+}
+
+class _BackupsSubPageState extends State<_BackupsSubPage> {
+  late List<BackupListItem> _backups;
+  String _typeFilter = 'all'; // all | save | mod
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _backups = List.of(widget.initialBackups);
+  }
+
+  static String _fmtSize(int bytes) {
+    if (bytes <= 0) return '0 KB';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+
+  Future<void> _reload() async {
+    try {
+      final raw = await NativeBridge.instance.call('listBackups');
+      if (raw is List && mounted) {
+        setState(() {
+          _backups = raw
+              .whereType<Map>()
+              .map((e) => BackupListItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        });
+      }
+      await widget.onRefresh();
+    } catch (_) {}
+  }
+
+  Future<void> _restore(BackupListItem bk) async {
+    if (_busy) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('恢复归档快照'),
+        content: Text('将把「${bk.name}」（${bk.type == 'mod' ? '模组' : '存档'}）恢复到本地目录，是否继续？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('立即恢复')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    NativeBridge.instance.haptic('confirm');
+    try {
+      final res = await NativeBridge.instance.call('restoreBackup', {
+        'fileName': bk.fileName,
+        'type': bk.type,
+      });
+      final n = res is Map ? (res['restoredCount'] ?? 1) : 1;
+      widget.onToast('已恢复 $n 项内容');
+      await _reload();
+    } catch (e) {
+      widget.onToast('恢复失败：$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _delete(BackupListItem bk) async {
+    if (_busy) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除备份快照'),
+        content: Text('将永久删除归档文件「${bk.name}」(${_fmtSize(bk.sizeBytes)})，此操作不可撤销。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('永久删除'),
           ),
         ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => _busy = true);
+    NativeBridge.instance.haptic('confirm');
+    try {
+      await NativeBridge.instance.call('deleteBackup', {'fileName': bk.fileName});
+      widget.onToast('已删除快照 ${bk.name}');
+      await _reload();
+    } catch (e) {
+      widget.onToast('删除失败：$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final saveCount = _backups.where((b) => b.type != 'mod').length;
+    final modCount = _backups.where((b) => b.type == 'mod').length;
+    final filtered = _backups.where((b) {
+      if (_typeFilter == 'save') return b.type != 'mod';
+      if (_typeFilter == 'mod') return b.type == 'mod';
+      return true;
+    }).toList();
+
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: const Text('备份快照管理', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+        body: RefreshIndicator(
+          onRefresh: _reload,
+          child: ListView(
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final chip in [
+                      ('all', '全部 (${_backups.length})'),
+                      ('save', '存档 ($saveCount)'),
+                      ('mod', '模组 ($modCount)'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: FilterChip(
+                          label: Text(chip.$2),
+                          selected: _typeFilter == chip.$1,
+                          onSelected: (_) {
+                            NativeBridge.instance.haptic();
+                            setState(() => _typeFilter = chip.$1);
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (filtered.isEmpty)
+                const EmptyStateCard(
+                  icon: Icons.backup_outlined,
+                  title: '暂无匹配的备份快照',
+                  subtitle: '在「Mod 管理」或「存档管理」中点击一键备份后，归档文件会集中保存在这里。',
+                )
+              else
+                for (final bk in filtered) ...[
+                  GlassSurfaceCard(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: bk.type == 'mod'
+                                    ? cs.tertiaryContainer
+                                    : cs.primaryContainer,
+                                borderRadius: BorderRadius.circular(7),
+                              ),
+                              child: Text(
+                                bk.type == 'mod' ? '模组' : '存档',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: bk.type == 'mod'
+                                      ? cs.onTertiaryContainer
+                                      : cs.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                bk.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${_fmtSize(bk.sizeBytes)}${bk.gameVersion.isNotEmpty ? ' · v${bk.gameVersion}' : ''} · ${bk.fileName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontFamily: 'monospace'),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                onPressed: _busy ? null : () => _restore(bk),
+                                icon: const Icon(Icons.restore_rounded, size: 17),
+                                label: const Text('恢复'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : () => _delete(bk),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: cs.error,
+                                side: BorderSide(color: cs.error.withValues(alpha: 0.45)),
+                              ),
+                              icon: const Icon(Icons.delete_outline_rounded, size: 17),
+                              label: const Text('删除'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+            ],
+          ),
+        ),
       ),
     );
   }

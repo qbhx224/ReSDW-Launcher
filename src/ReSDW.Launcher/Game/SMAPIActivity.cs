@@ -122,12 +122,6 @@ public class SMAPIActivity : AndroidGameActivity
             harmony.Patch(checkMig, prefix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PrefixSkipMigration)));
         }
 
-        // 3b. Optional Shared Storage (/sdcard/ReSDW/) save path redirection (must patch before Game1 static init)
-        if (PathsConfig.IsSharedStorageActive)
-        {
-            PatchSharedSavePaths(_gameAssembly, harmony);
-        }
-
         // 4. Verify native libs & configure immersive fullscreen display
         NativeLibManager.VerifyNativeLibraries();
         ConfigureGameWindow();
@@ -155,7 +149,7 @@ public class SMAPIActivity : AndroidGameActivity
 
         string modsPath = Intent?.GetStringExtra("mods-path") ?? PathsConfig.ModsDir;
         PathsConfig.AppendLauncherLog(
-            $"Handing off to StardewModdingAPI.Program.Main(--mods-path {modsPath}) [Storage={(PathsConfig.IsSharedStorageActive ? "Shared" : "Private")}]");
+            $"Handing off to StardewModdingAPI.Program.Main(--mods-path {modsPath}) [Storage=Private]");
         mainMethod.Invoke(null, new object[] { new[] { "--mods-path", modsPath } });
 
         _memoryOverlay?.Attach();
@@ -201,53 +195,6 @@ public class SMAPIActivity : AndroidGameActivity
     {
         __result = false;
         return false;
-    }
-
-    /// <summary>
-    /// Redirects Game1.savesPath and Game1.hiddenSavesPath when Shared Storage (/sdcard/ReSDW/) is active.
-    /// Verified via StardewValley.dll IL: Game1.InitializeRunner assigns both static fields once at boot.
-    /// </summary>
-    private static void PatchSharedSavePaths(Assembly gameAssembly, Harmony harmony)
-    {
-        try
-        {
-            var game1Type = gameAssembly.GetType("StardewValley.Game1");
-            var initRunner = game1Type?.GetMethod("InitializeRunner", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (initRunner != null)
-            {
-                harmony.Patch(initRunner, postfix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PostfixRedirectSavePaths)));
-                PathsConfig.AppendLauncherLog($"Installed Game1.InitializeRunner save redirect -> {PathsConfig.SavesDir}");
-            }
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"Shared save redirect patch warning: {ex.Message}");
-        }
-    }
-
-    private static void PostfixRedirectSavePaths()
-    {
-        try
-        {
-            var game1Type = Instance?._gameAssembly?.GetType("StardewValley.Game1");
-            if (game1Type == null) return;
-
-            string savesDir = PathsConfig.SavesDir;
-            string hiddenDir = PathsConfig.HiddenSavesDir;
-            Directory.CreateDirectory(savesDir);
-            Directory.CreateDirectory(hiddenDir);
-
-            game1Type.GetField("savesPath", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                ?.SetValue(null, savesDir);
-            game1Type.GetField("hiddenSavesPath", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
-                ?.SetValue(null, hiddenDir);
-
-            PathsConfig.AppendLauncherLog($"Redirected Game1.savesPath='{savesDir}', hiddenSavesPath='{hiddenDir}'");
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"Redirect save paths runtime warning: {ex.Message}");
-        }
     }
 
     /// <summary>

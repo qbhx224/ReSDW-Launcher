@@ -1,21 +1,338 @@
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import '../bridge/native_bridge.dart';
+
+/// Propagates whether the Rich Liquid Glass visual mode is active down the widget tree
+/// (including pushed secondary routes).
+class LiquidStyleScope extends InheritedWidget {
+  final bool isLiquid;
+
+  const LiquidStyleScope({
+    super.key,
+    required this.isLiquid,
+    required super.child,
+  });
+
+  static bool of(BuildContext context) {
+    final scope = context.dependOnInheritedWidgetOfExactType<LiquidStyleScope>();
+    return scope?.isLiquid ?? true;
+  }
+
+  @override
+  bool updateShouldNotify(LiquidStyleScope oldWidget) => isLiquid != oldWidget.isLiquid;
+}
+
+/// Soft organic luminous backdrop derived from the active MD3 / Material You ColorScheme.
+/// Gives Impeller Liquid Glass surfaces genuine luminance & hue variation to refract.
+class AmbientGlassBackdrop extends StatelessWidget {
+  final Widget child;
+  final bool? forceLiquid;
+
+  const AmbientGlassBackdrop({
+    super.key,
+    required this.child,
+    this.forceLiquid,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isLiquid = forceLiquid ?? LiquidStyleScope.of(context);
+    final cs = Theme.of(context).colorScheme;
+    if (!isLiquid) {
+      return ColoredBox(color: cs.surface, child: child);
+    }
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final orb1 = cs.primaryContainer.withValues(alpha: isDark ? 0.34 : 0.68);
+    final orb2 = cs.tertiaryContainer.withValues(alpha: isDark ? 0.30 : 0.60);
+    final orb3 = cs.secondaryContainer.withValues(alpha: isDark ? 0.24 : 0.52);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: cs.surface),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.85, -0.78),
+                  radius: 1.15,
+                  colors: [orb1, orb1.withValues(alpha: 0)],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0.92, -0.10),
+                  radius: 1.05,
+                  colors: [orb2, orb2.withValues(alpha: 0)],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.35, 0.92),
+                  radius: 1.1,
+                  colors: [orb3, orb3.withValues(alpha: 0)],
+                ),
+              ),
+            ),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+/// High-craft card container that renders as a real Impeller GPU Liquid Glass surface
+/// in `liquid` mode and gracefully falls back to a clean MD3 tonal Card in `classic` mode.
+///
+/// For long virtualized lists (e.g., 50+ Mods), set [lightweight] to `true` to use a
+/// specular translucent glass finish without spawning dozens of independent backdrop captures.
+class GlassSurfaceCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double borderRadius;
+  final Color? tintColor;
+  final Color? borderColor;
+  final double borderWidth;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool lightweight;
+
+  const GlassSurfaceCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.borderRadius = 22,
+    this.tintColor,
+    this.borderColor,
+    this.borderWidth = 1.0,
+    this.onTap,
+    this.onLongPress,
+    this.lightweight = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isLiquid = LiquidStyleScope.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Widget content = Padding(padding: padding, child: child);
+    if (onTap != null || onLongPress != null) {
+      content = Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(borderRadius),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: content,
+        ),
+      );
+    }
+
+    if (!isLiquid) {
+      return Material(
+        color: tintColor ?? cs.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(borderRadius),
+          side: borderColor != null
+              ? BorderSide(color: borderColor!, width: borderWidth)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
+    }
+
+    if (lightweight) {
+      final baseFill = tintColor ??
+          (isDark
+              ? cs.surfaceContainerHigh.withValues(alpha: 0.62)
+              : Colors.white.withValues(alpha: 0.68));
+      final rim = borderColor ??
+          (isDark
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.85));
+      return Container(
+        decoration: BoxDecoration(
+          color: baseFill,
+          borderRadius: BorderRadius.circular(borderRadius),
+          border: Border.all(color: rim, width: borderWidth),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.045),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
+    }
+
+    final glassTint = tintColor ??
+        (isDark
+            ? cs.surfaceContainerHigh.withValues(alpha: 0.34)
+            : Colors.white.withValues(alpha: 0.42));
+
+    Widget glass = GlassContainer.card(
+      useOwnLayer: true,
+      padding: EdgeInsets.zero,
+      shape: LiquidRoundedSuperellipse(borderRadius: borderRadius),
+      clipBehavior: Clip.antiAlias,
+      color: glassTint,
+      child: content,
+    );
+
+    if (borderColor != null) {
+      glass = Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(borderRadius),
+          border: Border.all(color: borderColor!, width: borderWidth),
+        ),
+        child: glass,
+      );
+    }
+
+    return glass;
+  }
+}
+
+/// Liquid Glass floating action button matching the bottom GlassTabBar optics.
+class GlassFab extends StatelessWidget {
+  final IconData icon;
+  final String? tooltip;
+  final VoidCallback onPressed;
+
+  const GlassFab({
+    super.key,
+    required this.icon,
+    this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isLiquid = LiquidStyleScope.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (!isLiquid) {
+      return FloatingActionButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        backgroundColor: cs.primary,
+        foregroundColor: cs.onPrimary,
+        child: Icon(icon),
+      );
+    }
+
+    return Tooltip(
+      message: tooltip ?? '',
+      child: GlassButton(
+        useOwnLayer: true,
+        width: 58,
+        height: 58,
+        shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+        tintColor: cs.primary.withValues(alpha: isDark ? 0.72 : 0.82),
+        icon: Icon(icon, color: cs.onPrimary, size: 26),
+        iconColor: cs.onPrimary,
+        onTap: onPressed,
+      ),
+    );
+  }
+}
+
+class PinnedBlurHeader extends StatelessWidget {
+  final Widget child;
+  final double bottomFade;
+
+  const PinnedBlurHeader({
+    super.key,
+    required this.child,
+    this.bottomFade = 16,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isLiquid = LiquidStyleScope.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final topPad = MediaQuery.of(context).padding.top;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (isLiquid)
+                  const ProgressiveBlur(
+                    maxSigma: 20,
+                    direction: ProgressiveBlurDirection.topToBottom,
+                    falloff: 1.5,
+                  ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.0, 0.72, 1.0],
+                      colors: [
+                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.78 : 0.80) : 0.96),
+                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.54 : 0.58) : 0.92),
+                        cs.surface.withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, topPad + 14, 20, bottomFade),
+          child: child,
+        ),
+      ],
+    );
+  }
+}
 
 class ScreenHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
   final VoidCallback? onRefresh;
+  final Widget? trailing;
 
   const ScreenHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.onRefresh,
+    this.trailing,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isLiquid = LiquidStyleScope.of(context);
     return Row(
       children: [
         Expanded(
@@ -25,9 +342,9 @@ class ScreenHeader extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 24,
+                  fontSize: 25,
                   fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
+                  letterSpacing: -0.4,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -36,7 +353,7 @@ class ScreenHeader extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle!,
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -44,15 +361,29 @@ class ScreenHeader extends StatelessWidget {
             ],
           ),
         ),
+        ?trailing,
         if (onRefresh != null)
-          IconButton(
-            onPressed: () {
-              NativeBridge.instance.haptic();
-              onRefresh!();
-            },
-            icon: Icon(Icons.refresh_rounded, color: cs.onSurfaceVariant),
-            tooltip: '刷新',
-          ),
+          isLiquid
+              ? GlassButton(
+                  useOwnLayer: true,
+                  width: 40,
+                  height: 40,
+                  iconSize: 20,
+                  stretch: 0.2,
+                  icon: Icon(Icons.refresh_rounded, color: cs.onSurface),
+                  onTap: () {
+                    NativeBridge.instance.haptic();
+                    onRefresh!();
+                  },
+                )
+              : IconButton(
+                  onPressed: () {
+                    NativeBridge.instance.haptic();
+                    onRefresh!();
+                  },
+                  icon: Icon(Icons.refresh_rounded, color: cs.onSurfaceVariant),
+                  tooltip: '刷新',
+                ),
       ],
     );
   }
@@ -78,48 +409,49 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: containerColor,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap == null
-            ? null
-            : () {
-                NativeBridge.instance.haptic();
-                onTap!();
-              },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 21, color: contentColor),
-              const SizedBox(height: 12),
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  height: 1.05,
-                  color: contentColor,
-                ),
-                maxLines: 1,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: contentColor.withValues(alpha: 0.78),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+    final isLiquid = LiquidStyleScope.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fill = isLiquid
+        ? containerColor.withValues(alpha: isDark ? 0.42 : 0.56)
+        : containerColor;
+
+    return GlassSurfaceCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.all(16),
+      tintColor: fill,
+      onTap: onTap == null
+          ? null
+          : () {
+              NativeBridge.instance.haptic();
+              onTap!();
+            },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 21, color: contentColor),
+          const SizedBox(height: 12),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 25,
+              fontWeight: FontWeight.w700,
+              height: 1.05,
+              color: contentColor,
+            ),
+            maxLines: 1,
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: contentColor.withValues(alpha: 0.8),
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
       ),
     );
   }
@@ -130,45 +462,54 @@ class LetterAvatar extends StatelessWidget {
   final double size;
   final bool active;
   final bool danger;
+  final bool selected;
 
   const LetterAvatar({
     super.key,
     required this.letter,
-    this.size = 42,
+    this.size = 40,
     this.active = true,
     this.danger = false,
+    this.selected = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final bg = danger
-        ? cs.errorContainer
-        : active
-            ? cs.primaryContainer
-            : cs.surfaceContainerHighest;
-    final fg = danger
-        ? cs.onErrorContainer
-        : active
-            ? cs.onPrimaryContainer
-            : cs.onSurfaceVariant;
+    final bg = selected
+        ? cs.primary
+        : danger
+            ? cs.errorContainer
+            : active
+                ? cs.primaryContainer
+                : cs.surfaceContainerHighest;
+    final fg = selected
+        ? cs.onPrimary
+        : danger
+            ? cs.onErrorContainer
+            : active
+                ? cs.onPrimaryContainer
+                : cs.onSurfaceVariant;
     final ch = letter.isNotEmpty ? letter.substring(0, 1).toUpperCase() : '?';
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(size >= 40 ? 14 : 10),
+        borderRadius: BorderRadius.circular(size >= 38 ? 13 : 10),
       ),
       alignment: Alignment.center,
-      child: Text(
-        ch,
-        style: TextStyle(
-          color: fg,
-          fontWeight: FontWeight.w700,
-          fontSize: size * 0.4,
-        ),
-      ),
+      child: selected
+          ? Icon(Icons.check_rounded, color: fg, size: size * 0.54)
+          : Text(
+              ch,
+              style: TextStyle(
+                color: fg,
+                fontWeight: FontWeight.w700,
+                fontSize: size * 0.4,
+              ),
+            ),
     );
   }
 }
@@ -190,12 +531,14 @@ class ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: cs.errorContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    final isLiquid = LiquidStyleScope.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return GlassSurfaceCard(
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      tintColor: isLiquid
+          ? cs.errorContainer.withValues(alpha: isDark ? 0.50 : 0.70)
+          : cs.errorContainer,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -219,7 +562,7 @@ class ErrorBanner extends StatelessWidget {
                     subtitle!,
                     style: TextStyle(
                       fontSize: 12,
-                      color: cs.onErrorContainer.withValues(alpha: 0.85),
+                      color: cs.onErrorContainer.withValues(alpha: 0.86),
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -262,30 +605,28 @@ class EmptyStateCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: Column(
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: cs.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Icon(icon, size: 30, color: cs.primary),
+    return GlassSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: cs.primaryContainer,
+              borderRadius: BorderRadius.circular(20),
             ),
-            const SizedBox(height: 14),
-            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            Text(
-              subtitle,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.5),
-            ),
-          ],
-        ),
+            child: Icon(icon, size: 30, color: cs.primary),
+          ),
+          const SizedBox(height: 14),
+          Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.5),
+          ),
+        ],
       ),
     );
   }
@@ -305,7 +646,7 @@ class InfoLine extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
-          Text(label, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          Text(label, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(

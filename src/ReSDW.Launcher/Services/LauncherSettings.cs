@@ -35,9 +35,6 @@ public sealed class LauncherSettings
     [JsonProperty("activeProfile")]
     public string ActiveProfile { get; set; } = "默认配置";
 
-    [JsonProperty("useSharedStorage")]
-    public bool UseSharedStorage { get; set; } = false;
-
     public static LauncherSettings Load()
     {
         try
@@ -58,6 +55,5 @@ public sealed class LauncherSettings
     public void Save()
     {
         AtomicFile.WriteAllText(PathsConfig.SettingsPath, JsonConvert.SerializeObject(this, Formatting.Indented));
-        PathsConfig.InvalidateStorageModeCache();
     }
 }

@@ -5,14 +5,12 @@ import '../widgets/md3_components.dart';
 
 class SavesPage extends StatefulWidget {
   final List<SaveItem> saves;
-  final List<BackupListItem> backups;
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
 
   const SavesPage({
     super.key,
     required this.saves,
-    required this.backups,
     required this.onRefresh,
     required this.onToast,
   });
@@ -22,23 +20,68 @@ class SavesPage extends StatefulWidget {
 }
 
 class _SavesPageState extends State<SavesPage> {
-  String _section = 'saves';
   final Set<String> _expanded = {};
 
-  static const _seasonCn = {
-    'spring': '春季',
-    'summer': '夏季',
-    'fall': '秋季',
-    'winter': '冬季',
-  };
+  static String _formatMoney(int value) {
+    final s = value.toString();
+    final buf = StringBuffer();
+    for (var i = 0; i < s.length; i++) {
+      final rev = s.length - i;
+      if (i > 0 && rev % 3 == 0) buf.write(',');
+      buf.write(s[i]);
+    }
+    return '${buf.toString()}g';
+  }
+
+  static String _formatSize(int bytes) {
+    if (bytes <= 0) return '0 KB';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+
+  static ({String label, IconData icon, Color bg, Color fg}) _seasonStyle(
+    String rawSeason,
+    bool isDark,
+  ) {
+    switch (rawSeason.toLowerCase()) {
+      case 'summer':
+        return (
+          label: '夏季',
+          icon: Icons.wb_sunny_rounded,
+          bg: isDark ? const Color(0xFF4D3800) : const Color(0xFFFFEDC2),
+          fg: isDark ? const Color(0xFFFFD873) : const Color(0xFF7A5200),
+        );
+      case 'fall':
+        return (
+          label: '秋季',
+          icon: Icons.park_rounded,
+          bg: isDark ? const Color(0xFF4F2414) : const Color(0xFFFFDDD0),
+          fg: isDark ? const Color(0xFFFFB59A) : const Color(0xFF8C3515),
+        );
+      case 'winter':
+        return (
+          label: '冬季',
+          icon: Icons.ac_unit_rounded,
+          bg: isDark ? const Color(0xFF10384F) : const Color(0xFFD4EEFF),
+          fg: isDark ? const Color(0xFF9CD8FF) : const Color(0xFF0A4D75),
+        );
+      default:
+        return (
+          label: '春季',
+          icon: Icons.local_florist_rounded,
+          bg: isDark ? const Color(0xFF1A4329) : const Color(0xFFCFF3D8),
+          fg: isDark ? const Color(0xFF9EE3B2) : const Color(0xFF17572C),
+        );
+    }
+  }
 
   Future<void> _backupSave(String folderName) async {
     NativeBridge.instance.haptic('confirm');
     try {
       final res = await NativeBridge.instance.call('backupSave', {'folderName': folderName});
       final path = res is Map ? res['backupPath']?.toString() : null;
-      widget.onToast(path != null ? '已归档备份：$path' : '备份完成');
-      widget.onRefresh();
+      widget.onToast(path != null ? '已归档备份至设置 → 备份快照：$path' : '备份完成');
+      await widget.onRefresh();
     } catch (e) {
       widget.onToast('备份失败：$e');
     }
@@ -58,70 +101,37 @@ class _SavesPageState extends State<SavesPage> {
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
+            child: const Text('永久删除'),
           ),
         ],
       ),
     );
     if (ok != true) return;
+    NativeBridge.instance.haptic('confirm');
     try {
       await NativeBridge.instance.call('deleteSave', {'folderName': save.folderName});
       widget.onToast('已删除存档');
-      widget.onRefresh();
+      await widget.onRefresh();
     } catch (e) {
       widget.onToast('删除失败：$e');
     }
   }
 
-  Future<void> _restoreBackup(BackupListItem bk) async {
-    NativeBridge.instance.haptic('confirm');
-    try {
-      await NativeBridge.instance.call('restoreBackup', {
-        'fileName': bk.fileName,
-        'type': bk.type,
-      });
-      widget.onToast('已通过元数据校验并恢复：${bk.name}');
-      widget.onRefresh();
-    } catch (e) {
-      widget.onToast('恢复失败：$e');
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
+    const headerContentHeight = 82.0;
 
     return Stack(
       children: [
-        ListView(
-          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-          padding: EdgeInsets.fromLTRB(
-            20,
-            MediaQuery.of(context).padding.top + 16,
-            20,
-            bottomPad + 136,
-          ),
-          children: [
-            ScreenHeader(
-              title: '存档管理',
-              subtitle: '共 ${widget.saves.length} 个本地存档 · ${widget.backups.length} 个备份快照',
-              onRefresh: widget.onRefresh,
-            ),
-            const SizedBox(height: 14),
-            SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'saves', label: Text('当前存档 (${widget.saves.length})')),
-                ButtonSegment(value: 'backups', label: Text('备份快照 (${widget.backups.length})')),
-              ],
-              selected: {_section},
-              onSelectionChanged: (s) {
-                NativeBridge.instance.haptic();
-                setState(() => _section = s.first);
-              },
-            ),
-            const SizedBox(height: 14),
-            if (_section == 'saves') ...[
+        RefreshIndicator(
+          onRefresh: widget.onRefresh,
+          edgeOffset: topPad + headerContentHeight,
+          child: ListView(
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+            padding: EdgeInsets.fromLTRB(20, topPad + headerContentHeight + 6, 20, bottomPad + 92),
+            children: [
               if (widget.saves.isEmpty)
                 const EmptyStateCard(
                   icon: Icons.folder_outlined,
@@ -133,91 +143,26 @@ class _SavesPageState extends State<SavesPage> {
                   _buildSaveCard(context, s),
                   const SizedBox(height: 12),
                 ],
-            ] else ...[
-              if (widget.backups.isEmpty)
-                const EmptyStateCard(
-                  icon: Icons.archive_outlined,
-                  title: '暂无备份快照',
-                  subtitle: '在「当前存档」或「Mod 管理」点击一键备份后，带校验元数据的快照会归档于此。',
-                )
-              else
-                for (final bk in widget.backups) ...[
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Wrap(
-                                  spacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: bk.type == 'mod'
-                                            ? cs.tertiaryContainer
-                                            : cs.primaryContainer,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        bk.type == 'mod' ? '模组' : '存档',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w600,
-                                          color: bk.type == 'mod'
-                                              ? cs.onTertiaryContainer
-                                              : cs.onPrimaryContainer,
-                                        ),
-                                      ),
-                                    ),
-                                    Text(bk.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                                    if (bk.verified)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                        decoration: BoxDecoration(
-                                          color: cs.secondaryContainer,
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          '已校验',
-                                          style: TextStyle(fontSize: 10, color: cs.onSecondaryContainer),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '${(bk.sizeBytes / 1024 / 1024).toStringAsFixed(2)} MB${bk.gameVersion.isNotEmpty ? ' · v${bk.gameVersion}' : ''} · ${bk.fileName}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          FilledButton.tonal(
-                            onPressed: () => _restoreBackup(bk),
-                            child: const Text('恢复', style: TextStyle(fontSize: 12)),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
             ],
-          ],
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: PinnedBlurHeader(
+            child: ScreenHeader(
+              title: '存档管理',
+              subtitle: '共 ${widget.saves.length} 个本地存档 · 下拉刷新',
+            ),
+          ),
         ),
         Positioned(
           right: 20,
-          bottom: bottomPad + 16,
-          child: FloatingActionButton(
-            heroTag: 'fab_import_save',
+          bottom: bottomPad + 14,
+          child: GlassFab(
+            icon: Icons.add_rounded,
+            tooltip: '安全导入存档 ZIP',
             onPressed: () async {
               NativeBridge.instance.haptic('confirm');
               try {
@@ -226,63 +171,122 @@ class _SavesPageState extends State<SavesPage> {
                 widget.onToast('导入失败：$e');
               }
             },
-            backgroundColor: cs.primary,
-            foregroundColor: cs.onPrimary,
-            child: const Icon(Icons.add_rounded),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSaveCard(BuildContext context, SaveItem s) {
+  Widget _buildSaveCard(BuildContext context, SaveItem save) {
     final cs = Theme.of(context).colorScheme;
-    final isOpen = _expanded.contains(s.folderName);
-    final seasonText = _seasonCn[s.season.toLowerCase()] ?? s.season;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isExpanded = _expanded.contains(save.folderName);
+    final season = _seasonStyle(save.season, isDark);
+    final farmTitle = save.farmName.isNotEmpty ? '${save.farmName}农场' : save.folderName;
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    return GlassSurfaceCard(
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           InkWell(
+            borderRadius: BorderRadius.circular(22),
             onTap: () {
               NativeBridge.instance.haptic();
               setState(() {
-                if (isOpen) {
-                  _expanded.remove(s.folderName);
+                if (isExpanded) {
+                  _expanded.remove(save.folderName);
                 } else {
-                  _expanded.add(s.folderName);
+                  _expanded.add(save.folderName);
                 }
               });
             },
             child: Padding(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
               child: Row(
                 children: [
-                  LetterAvatar(letter: s.farmName.isNotEmpty ? s.farmName : s.folderName),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: season.bg,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(season.icon, color: season.fg, size: 22),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          '${s.farmName.isNotEmpty ? s.farmName : s.folderName} · ${s.playerName}',
-                          style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                farmTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: season.bg,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                '第${save.year}年 ${season.label}${save.day}日',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: season.fg,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 3),
-                        Text(
-                          '第 ${s.year} 年 $seasonText ${s.day} 日 · ${s.money} G',
-                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            if (save.playerName.isNotEmpty) ...[
+                              Icon(Icons.person_outline_rounded, size: 13, color: cs.onSurfaceVariant),
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  save.playerName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Icon(
+                              Icons.monetization_on_outlined,
+                              size: 13.5,
+                              color: isDark ? const Color(0xFFFFD873) : const Color(0xFFB47800),
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              _formatMoney(save.money),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                fontFamily: 'monospace',
+                                color: isDark ? const Color(0xFFFFD873) : const Color(0xFF8A5A00),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 4),
                   AnimatedRotation(
-                    turns: isOpen ? 0.5 : 0,
+                    turns: isExpanded ? 0.5 : 0.0,
                     duration: const Duration(milliseconds: 200),
-                    child: Icon(Icons.expand_more_rounded, color: cs.onSurfaceVariant),
+                    child: Icon(Icons.keyboard_arrow_down_rounded, color: cs.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -291,28 +295,35 @@ class _SavesPageState extends State<SavesPage> {
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            child: isOpen
+            child: isExpanded
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Divider(),
-                        const SizedBox(height: 6),
-                        InfoLine(label: '目录名称', value: s.folderName, mono: true),
-                        InfoLine(label: '存档大小', value: '${(s.sizeBytes / 1024 / 1024).toStringAsFixed(2)} MB'),
-                        InfoLine(label: '最后修改', value: s.lastModified),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 8),
+                        InfoLine(label: '存档目录', value: save.folderName, mono: true),
+                        InfoLine(label: '占用空间', value: _formatSize(save.sizeBytes)),
+                        if (save.lastModified.isNotEmpty)
+                          InfoLine(label: '最近更新', value: save.lastModified),
+                        const SizedBox(height: 10),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            TextButton.icon(
-                              onPressed: () => _backupSave(s.folderName),
-                              icon: const Icon(Icons.archive_outlined, size: 17),
-                              label: const Text('一键备份'),
+                            Expanded(
+                              child: FilledButton.tonalIcon(
+                                onPressed: () => _backupSave(save.folderName),
+                                icon: const Icon(Icons.backup_outlined, size: 17),
+                                label: const Text('一键备份'),
+                              ),
                             ),
-                            TextButton.icon(
-                              style: TextButton.styleFrom(foregroundColor: cs.error),
-                              onPressed: () => _deleteSave(s),
+                            const SizedBox(width: 10),
+                            OutlinedButton.icon(
+                              onPressed: () => _deleteSave(save),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: cs.error,
+                                side: BorderSide(color: cs.error.withValues(alpha: 0.45)),
+                              ),
                               icon: const Icon(Icons.delete_outline_rounded, size: 17),
                               label: const Text('删除'),
                             ),
