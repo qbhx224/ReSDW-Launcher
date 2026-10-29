@@ -217,6 +217,7 @@ class LauncherSettings {
   final bool enableGameThreadOrientation;
   final bool enableLaunchPreflight;
   final String activeProfile;
+  final bool onboardingCompleted;
 
   const LauncherSettings({
     this.theme = 'md3',
@@ -229,6 +230,7 @@ class LauncherSettings {
     this.enableGameThreadOrientation = true,
     this.enableLaunchPreflight = true,
     this.activeProfile = '默认配置',
+    this.onboardingCompleted = false,
   });
 
   factory LauncherSettings.fromJson(Map<String, dynamic> j) {
@@ -245,6 +247,7 @@ class LauncherSettings {
       enableGameThreadOrientation: j['enableGameThreadOrientation'] != false,
       enableLaunchPreflight: j['enableLaunchPreflight'] != false,
       activeProfile: (j['activeProfile'] ?? '默认配置').toString(),
+      onboardingCompleted: j['onboardingCompleted'] == true,
     );
   }
 
@@ -259,6 +262,7 @@ class LauncherSettings {
         'enableGameThreadOrientation': enableGameThreadOrientation,
         'enableLaunchPreflight': enableLaunchPreflight,
         'activeProfile': activeProfile,
+        'onboardingCompleted': onboardingCompleted,
       };
 
   LauncherSettings copyWith({
@@ -271,6 +275,7 @@ class LauncherSettings {
     bool? enableDroitongFix,
     bool? enableGameThreadOrientation,
     bool? enableLaunchPreflight,
+    bool? onboardingCompleted,
   }) =>
       LauncherSettings(
         theme: theme ?? this.theme,
@@ -283,6 +288,7 @@ class LauncherSettings {
         enableGameThreadOrientation: enableGameThreadOrientation ?? this.enableGameThreadOrientation,
         enableLaunchPreflight: enableLaunchPreflight ?? this.enableLaunchPreflight,
         activeProfile: activeProfile,
+        onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       );
 }
 

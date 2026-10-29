@@ -35,6 +35,9 @@ public sealed class LauncherSettings
     [JsonProperty("activeProfile")]
     public string ActiveProfile { get; set; } = "默认配置";
 
+    [JsonProperty("onboardingCompleted")]
+    public bool OnboardingCompleted { get; set; } = false;
+
     public static LauncherSettings Load()
     {
         try

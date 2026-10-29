@@ -7,6 +7,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'bridge/native_bridge.dart';
 import 'models/models.dart';
 import 'pages/mods_page.dart';
+import 'pages/onboarding_page.dart';
 import 'pages/saves_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/smapi_page.dart';
@@ -51,6 +52,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   int _tabIndex = 2; // Centered on 启动 (Mod | 存档 | 启动 | SMAPI | 设置)
   String _modFilter = 'all';
   bool _launching = false;
+  bool _bootstrapped = false;
   LaunchProgress? _progress;
   String? _lastSyncedBarKey;
   DateTime? _lastBackAt;
@@ -80,6 +82,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       _loadSystemTheme(),
       _loadSettings(),
     ]);
+    if (mounted) setState(() => _bootstrapped = true);
     await _refreshAll();
   }
 
@@ -291,12 +294,29 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: _messengerKey,
         theme: buildMd3Theme(scheme),
-        home: PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _handleRootBack();
-          },
-          child: _LauncherShell(
+        home: !_bootstrapped
+            ? const AmbientGlassBackdrop(
+                child: Scaffold(
+                  backgroundColor: Colors.transparent,
+                  body: Center(child: CircularProgressIndicator()),
+                ),
+              )
+            : !_settings.onboardingCompleted
+                ? OnboardingPage(
+                    status: _status,
+                    settings: _settings,
+                    onRefreshStatus: _refreshAll,
+                    onSaveSettings: _saveSettings,
+                    onComplete: () async {
+                      await _saveSettings(_settings.copyWith(onboardingCompleted: true));
+                    },
+                  )
+                : PopScope(
+                    canPop: false,
+                    onPopInvokedWithResult: (didPop, _) {
+                      if (!didPop) _handleRootBack();
+                    },
+                    child: _LauncherShell(
             tabIndex: _tabIndex,
             isLiquid: isLiquid,
             issueCount: issueCount,

@@ -3,6 +3,7 @@ import '../bridge/native_bridge.dart';
 import '../models/models.dart';
 import '../theme/palettes.dart';
 import '../widgets/md3_components.dart';
+import 'onboarding_page.dart';
 
 class SettingsPage extends StatelessWidget {
   final GameStatus? status;
@@ -137,7 +138,12 @@ class SettingsPage extends StatelessWidget {
                 NativeBridge.instance.haptic();
                 Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => _AboutSubPage(status: status),
+                    builder: (_) => _AboutSubPage(
+                      status: status,
+                      settings: settings,
+                      onRefresh: onRefresh,
+                      onSaveSettings: onSaveSettings,
+                    ),
                   ),
                 );
               },
@@ -578,8 +584,16 @@ class _StorageSubPageState extends State<_StorageSubPage> {
 
 class _AboutSubPage extends StatelessWidget {
   final GameStatus? status;
+  final LauncherSettings settings;
+  final Future<void> Function() onRefresh;
+  final Future<void> Function(LauncherSettings updated) onSaveSettings;
 
-  const _AboutSubPage({required this.status});
+  const _AboutSubPage({
+    required this.status,
+    required this.settings,
+    required this.onRefresh,
+    required this.onSaveSettings,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -625,6 +639,31 @@ class _AboutSubPage extends StatelessWidget {
                   InfoLine(label: 'SMAPI 核心', value: 'SMAPI-Android v${status?.smapiVersion ?? '4.5.2.0'}'),
                   InfoLine(label: '原生核心加速', value: status?.rustCoreVersion ?? 'resdw_core/0.2.0', mono: true),
                   const InfoLine(label: '16 KB 页对齐', value: 'ARM64 ELF 0x4000 (Android 15+)'),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        NativeBridge.instance.haptic();
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (ctx) => OnboardingPage(
+                              status: status,
+                              settings: settings,
+                              onRefreshStatus: onRefresh,
+                              onSaveSettings: onSaveSettings,
+                              isReplay: true,
+                              onComplete: () async {
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.explore_outlined, size: 18),
+                      label: const Text('重新查看首次引导指南'),
+                    ),
+                  ),
                 ],
               ),
             ),
