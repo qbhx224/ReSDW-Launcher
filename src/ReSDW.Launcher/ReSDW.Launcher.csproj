@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>com.resdw.launcher</ApplicationId>
-    <ApplicationVersion>4</ApplicationVersion>
-    <ApplicationDisplayVersion>0.4.0</ApplicationDisplayVersion>
+    <ApplicationVersion>5</ApplicationVersion>
+    <ApplicationDisplayVersion>0.5.0</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>28</SupportedOSPlatformVersion>
     <TargetPlatformVersion>35.0</TargetPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
@@ -33,6 +33,7 @@
     <PackageReference Include="K4os.Compression.LZ4" Version="1.3.8" />
     <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="SkiaSharp" Version="3.119.2" />
     <PackageReference Include="Xamarin.AndroidX.AppCompat" Version="1.7.0.4" />
     <PackageReference Include="Xamarin.AndroidX.Core" Version="1.15.0.1" />
   </ItemGroup>
@@ -59,9 +60,6 @@
     </Reference>
     <Reference Include="MonoMod.Utils">
       <HintPath>ThirdParty\dlls\MonoMod.Utils.dll</HintPath>
-    </Reference>
-    <Reference Include="SkiaSharp">
-      <HintPath>ThirdParty\dlls\SkiaSharp.dll</HintPath>
     </Reference>
   </ItemGroup>
 
