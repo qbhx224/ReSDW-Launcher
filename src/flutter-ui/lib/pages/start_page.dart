@@ -302,6 +302,7 @@ class StartPage extends StatelessWidget {
           left: 0,
           right: 0,
           child: PinnedBlurHeader(
+            enableGpuBlur: false,
             child: ScreenHeader(
               title: 'ReSDW Launcher',
               subtitle: subtitle,

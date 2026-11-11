@@ -155,6 +155,7 @@ class SettingsPage extends StatelessWidget {
           left: 0,
           right: 0,
           child: const PinnedBlurHeader(
+            enableGpuBlur: false,
             child: ScreenHeader(
               title: '设置',
               subtitle: '外观主题、备份快照、存储清理与版本信息',

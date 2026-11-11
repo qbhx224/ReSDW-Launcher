@@ -32,8 +32,8 @@ class OnboardingPage extends StatefulWidget {
 }
 
 class _OnboardingPageState extends State<OnboardingPage> {
-  final PageController _pageCtrl = PageController();
   int _page = 0;
+  int _direction = 1; // 1 = forward, -1 = backward
   bool _privacyAgreed = false;
   bool _checking = false;
   late LauncherSettings _s;
@@ -50,24 +50,18 @@ class _OnboardingPageState extends State<OnboardingPage> {
   @override
   void didUpdateWidget(covariant OnboardingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _s = widget.settings;
-  }
-
-  @override
-  void dispose() {
-    _pageCtrl.dispose();
-    super.dispose();
+    if (!widget.isReplay && widget.settings != oldWidget.settings) {
+      _s = widget.settings;
+    }
   }
 
   Future<void> _goTo(int next) async {
-    if (next < 0 || next >= _totalPages) return;
+    if (next < 0 || next >= _totalPages || next == _page) return;
     NativeBridge.instance.haptic();
-    setState(() => _page = next);
-    await _pageCtrl.animateToPage(
-      next,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
+    setState(() {
+      _direction = next > _page ? 1 : -1;
+      _page = next;
+    });
   }
 
   Future<void> _recheckEnv() async {
@@ -125,15 +119,32 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   ),
                 ),
               Expanded(
-                child: PageView(
-                  controller: _pageCtrl,
-                  physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    _buildWelcomePage(context),
-                    _buildPrivacyPage(context),
-                    _buildEnvCheckPage(context),
-                    _buildCompletePage(context),
-                  ],
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) {
+                    final offsetTween = Tween<Offset>(
+                      begin: Offset(0.08 * _direction, 0),
+                      end: Offset.zero,
+                    );
+                    return FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: offsetTween.animate(anim),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: KeyedSubtree(
+                    key: ValueKey(_page),
+                    child: switch (_page) {
+                      0 => _buildWelcomePage(context),
+                      1 => _buildPrivacyPage(context),
+                      2 => _buildEnvCheckPage(context),
+                      _ => _buildCompletePage(context),
+                    },
+                  ),
                 ),
               ),
               Padding(

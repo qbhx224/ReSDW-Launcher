@@ -23,7 +23,9 @@ class LiquidStyleScope extends InheritedWidget {
 }
 
 /// Soft organic luminous backdrop derived from the active MD3 / Material You ColorScheme.
-/// Gives Impeller Liquid Glass surfaces genuine luminance & hue variation to refract.
+/// Keeps a stable Stack tree across liquid/classic toggles so child state (e.g. Onboarding
+/// step or scroll offsets) is NEVER unmounted, and caches the radial glow inside a
+/// RepaintBoundary for zero per-frame gradient repaint cost at 120Hz.
 class AmbientGlassBackdrop extends StatelessWidget {
   final Widget child;
   final bool? forceLiquid;
@@ -38,10 +40,6 @@ class AmbientGlassBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final isLiquid = forceLiquid ?? LiquidStyleScope.of(context);
     final cs = Theme.of(context).colorScheme;
-    if (!isLiquid) {
-      return ColoredBox(color: cs.surface, child: child);
-    }
-
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final orb1 = cs.primaryContainer.withValues(alpha: isDark ? 0.34 : 0.68);
     final orb2 = cs.tertiaryContainer.withValues(alpha: isDark ? 0.30 : 0.60);
@@ -53,38 +51,42 @@ class AmbientGlassBackdrop extends StatelessWidget {
         ColoredBox(color: cs.surface),
         Positioned.fill(
           child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-0.85, -0.78),
-                  radius: 1.15,
-                  colors: [orb1, orb1.withValues(alpha: 0)],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.92, -0.10),
-                  radius: 1.05,
-                  colors: [orb2, orb2.withValues(alpha: 0)],
-                ),
-              ),
-            ),
-          ),
-        ),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-0.35, 0.92),
-                  radius: 1.1,
-                  colors: [orb3, orb3.withValues(alpha: 0)],
+            child: AnimatedOpacity(
+              opacity: isLiquid ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              child: RepaintBoundary(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.85, -0.78),
+                          radius: 1.15,
+                          colors: [orb1, orb1.withValues(alpha: 0)],
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(0.92, -0.10),
+                          radius: 1.05,
+                          colors: [orb2, orb2.withValues(alpha: 0)],
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.35, 0.92),
+                          radius: 1.1,
+                          colors: [orb3, orb3.withValues(alpha: 0)],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -96,11 +98,12 @@ class AmbientGlassBackdrop extends StatelessWidget {
   }
 }
 
-/// High-craft card container that renders as a real Impeller GPU Liquid Glass surface
-/// in `liquid` mode and gracefully falls back to a clean MD3 tonal Card in `classic` mode.
-///
-/// For long virtualized lists (e.g., 50+ Mods), set [lightweight] to `true` to use a
-/// specular translucent glass finish without spawning dozens of independent backdrop captures.
+/// High-craft card container tuned for 120Hz Impeller performance:
+/// - In `liquid` mode: renders a zero-capture crystalline glass surface (translucent tinted
+///   fill + diagonal specular sheen + luminous Fresnel rim border + soft ambient shadow) that
+///   composites cleanly over [AmbientGlassBackdrop] without spawning redundant full-screen GPU
+///   backdrop captures per card.
+/// - In `classic` mode: renders a clean Material 3 tonal surface Card.
 class GlassSurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -158,58 +161,45 @@ class GlassSurfaceCard extends StatelessWidget {
       );
     }
 
-    if (lightweight) {
-      final baseFill = tintColor ??
-          (isDark
-              ? cs.surfaceContainerHigh.withValues(alpha: 0.62)
-              : Colors.white.withValues(alpha: 0.68));
-      final rim = borderColor ??
-          (isDark
-              ? Colors.white.withValues(alpha: 0.14)
-              : Colors.white.withValues(alpha: 0.85));
-      return Container(
-        decoration: BoxDecoration(
-          color: baseFill,
-          borderRadius: BorderRadius.circular(borderRadius),
-          border: Border.all(color: rim, width: borderWidth),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.045),
-              blurRadius: 16,
-              offset: const Offset(0, 6),
-            ),
+    final baseFill = tintColor ??
+        (isDark
+            ? cs.surfaceContainerHigh.withValues(alpha: 0.56)
+            : Colors.white.withValues(alpha: 0.64));
+    final sheenTop = isDark
+        ? Colors.white.withValues(alpha: 0.11)
+        : Colors.white.withValues(alpha: 0.42);
+    final sheenBottom = isDark
+        ? Colors.white.withValues(alpha: 0.02)
+        : Colors.white.withValues(alpha: 0.06);
+    final rim = borderColor ??
+        (isDark
+            ? Colors.white.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.88));
+
+    return Container(
+      decoration: BoxDecoration(
+        color: baseFill,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(sheenTop, baseFill),
+            Color.alphaBlend(sheenBottom, baseFill),
           ],
         ),
-        clipBehavior: Clip.antiAlias,
-        child: content,
-      );
-    }
-
-    final glassTint = tintColor ??
-        (isDark
-            ? cs.surfaceContainerHigh.withValues(alpha: 0.34)
-            : Colors.white.withValues(alpha: 0.42));
-
-    Widget glass = GlassContainer.card(
-      useOwnLayer: true,
-      padding: EdgeInsets.zero,
-      shape: LiquidRoundedSuperellipse(borderRadius: borderRadius),
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: rim, width: borderWidth),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.055),
+            blurRadius: lightweight ? 14 : 20,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       clipBehavior: Clip.antiAlias,
-      color: glassTint,
       child: content,
     );
-
-    if (borderColor != null) {
-      glass = Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(borderRadius),
-          border: Border.all(color: borderColor!, width: borderWidth),
-        ),
-        child: glass,
-      );
-    }
-
-    return glass;
   }
 }
 
@@ -261,11 +251,13 @@ class GlassFab extends StatelessWidget {
 class PinnedBlurHeader extends StatelessWidget {
   final Widget child;
   final double bottomFade;
+  final bool enableGpuBlur;
 
   const PinnedBlurHeader({
     super.key,
     required this.child,
     this.bottomFade = 16,
+    this.enableGpuBlur = true,
   });
 
   @override
@@ -282,9 +274,9 @@ class PinnedBlurHeader extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                if (isLiquid)
+                if (isLiquid && enableGpuBlur)
                   const ProgressiveBlur(
-                    maxSigma: 20,
+                    maxSigma: 12,
                     direction: ProgressiveBlurDirection.topToBottom,
                     falloff: 1.5,
                   ),
@@ -293,10 +285,10 @@ class PinnedBlurHeader extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: const [0.0, 0.72, 1.0],
+                      stops: const [0.0, 0.74, 1.0],
                       colors: [
-                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.78 : 0.80) : 0.96),
-                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.54 : 0.58) : 0.92),
+                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.80 : 0.82) : 0.96),
+                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.56 : 0.60) : 0.92),
                         cs.surface.withValues(alpha: 0.0),
                       ],
                     ),
@@ -412,7 +404,7 @@ class StatTile extends StatelessWidget {
     final isLiquid = LiquidStyleScope.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final fill = isLiquid
-        ? containerColor.withValues(alpha: isDark ? 0.42 : 0.56)
+        ? containerColor.withValues(alpha: isDark ? 0.44 : 0.58)
         : containerColor;
 
     return GlassSurfaceCard(

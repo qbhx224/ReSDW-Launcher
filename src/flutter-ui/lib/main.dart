@@ -303,6 +303,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
               )
             : !_settings.onboardingCompleted
                 ? OnboardingPage(
+                    key: const ValueKey('onboarding_wizard'),
                     status: _status,
                     settings: _settings,
                     onRefreshStatus: _refreshAll,
@@ -428,21 +429,27 @@ class _LauncherShell extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             _AnimatedTabStack(index: tabIndex, children: pages),
-            // Bottom progressive GPU blur behind floating GlassTabBar
-            if (isLiquid)
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: navBottom + 66,
-                child: const IgnorePointer(
-                  child: ProgressiveBlur(
-                    maxSigma: 14,
-                    direction: ProgressiveBlurDirection.bottomToTop,
-                    falloff: 1.5,
+            // Zero-cost soft bottom edge vignette behind floating bar (replaces redundant 2nd full-screen GPU blur)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: navBottom + 56,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        cs.surface.withValues(alpha: 0.0),
+                        cs.surface.withValues(alpha: isDark ? 0.55 : 0.45),
+                      ],
+                    ),
                   ),
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -582,53 +589,81 @@ class _ClassicCapsuleBar extends StatelessWidget {
                 ),
               ],
             ),
-            child: Row(
-              children: [
-                for (var i = 0; i < _items.length; i++)
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(26),
-                      onTap: () => onSelected(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final slotWidth = constraints.maxWidth / _items.length;
+                return Stack(
+                  children: [
+                    // Smooth horizontal sliding MD3 capsule indicator
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      left: selectedIndex * slotWidth,
+                      top: 0,
+                      bottom: 0,
+                      width: slotWidth,
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
-                          color: i == selectedIndex ? cs.primaryContainer : Colors.transparent,
+                          color: cs.primaryContainer,
                           borderRadius: BorderRadius.circular(26),
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            i == 0 && issueCount > 0
-                                ? Badge.count(
-                                    count: issueCount,
-                                    maxCount: 99,
-                                    child: Icon(
-                                      i == selectedIndex ? _items[i].$2 : _items[i].$1,
-                                      size: 21,
-                                      color: i == selectedIndex ? cs.onPrimaryContainer : cs.onSurfaceVariant,
-                                    ),
-                                  )
-                                : Icon(
-                                    i == selectedIndex ? _items[i].$2 : _items[i].$1,
-                                    size: 21,
-                                    color: i == selectedIndex ? cs.onPrimaryContainer : cs.onSurfaceVariant,
-                                  ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _items[i].$3,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                fontWeight: i == selectedIndex ? FontWeight.w700 : FontWeight.w500,
-                                color: i == selectedIndex ? cs.onPrimaryContainer : cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
                         ),
                       ),
                     ),
-                  ),
-              ],
+                    Row(
+                      children: [
+                        for (var i = 0; i < _items.length; i++)
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(26),
+                              onTap: () => onSelected(i),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  AnimatedScale(
+                                    scale: i == selectedIndex ? 1.08 : 1.0,
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOutBack,
+                                    child: i == 0 && issueCount > 0
+                                        ? Badge.count(
+                                            count: issueCount,
+                                            maxCount: 99,
+                                            child: Icon(
+                                              i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                                              size: 21,
+                                              color: i == selectedIndex
+                                                  ? cs.onPrimaryContainer
+                                                  : cs.onSurfaceVariant,
+                                            ),
+                                          )
+                                        : Icon(
+                                            i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                                            size: 21,
+                                            color: i == selectedIndex
+                                                ? cs.onPrimaryContainer
+                                                : cs.onSurfaceVariant,
+                                          ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  AnimatedDefaultTextStyle(
+                                    duration: const Duration(milliseconds: 180),
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: i == selectedIndex ? FontWeight.w700 : FontWeight.w500,
+                                      color: i == selectedIndex
+                                          ? cs.onPrimaryContainer
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                    child: Text(_items[i].$3),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
