@@ -19,6 +19,12 @@ public sealed class DiagnosticsSnapshotDto
     [JsonProperty("warnCount")] public int WarnCount { get; set; }
 }
 
+public sealed class LogLineDto
+{
+    [JsonProperty("text")] public string Text { get; set; } = string.Empty;
+    [JsonProperty("level")] public string Level { get; set; } = "info"; // error | warn | trace | info
+}
+
 public sealed class LogAnalysisDto
 {
     [JsonProperty("ok")] public bool Ok { get; set; } = true;
@@ -27,6 +33,7 @@ public sealed class LogAnalysisDto
     [JsonProperty("totalLines")] public int TotalLines { get; set; }
     [JsonProperty("matchedLines")] public int MatchedLines { get; set; }
     [JsonProperty("filteredText")] public string FilteredText { get; set; } = string.Empty;
+    [JsonProperty("lines")] public List<LogLineDto> Lines { get; set; } = new();
 }
 
 public static class DiagnosticsService
@@ -93,10 +100,12 @@ public static class DiagnosticsService
         string latestLog = ReadTail(PathsConfig.LatestSmapiLogPath, MaxLogReadBytes);
         if (string.IsNullOrEmpty(latestLog))
         {
+            const string emptyMsg = "尚未产生 SMAPI-latest.txt 运行日志";
             return new LogAnalysisDto
             {
                 Ok = true,
-                FilteredText = "尚未产生 SMAPI-latest.txt 运行日志"
+                FilteredText = emptyMsg,
+                Lines = new List<LogLineDto> { new() { Text = emptyMsg, Level = "info" } }
             };
         }
 
@@ -105,13 +114,14 @@ public static class DiagnosticsService
         int warnCount = 0;
         string kw = (keyword ?? string.Empty).Trim();
         string filter = (levelFilter ?? "all").Trim().ToLowerInvariant();
-        var matched = new List<string>();
+        var matched = new List<LogLineDto>();
 
         foreach (string rawLine in lines)
         {
             string line = rawLine.TrimEnd('\r');
-            bool isErr = IsErrorLine(line);
-            bool isWarn = !isErr && IsWarnLine(line);
+            string level = ClassifyLineLevel(line);
+            bool isErr = level == "error";
+            bool isWarn = level == "warn";
             if (isErr) errorCount++;
             else if (isWarn) warnCount++;
 
@@ -127,8 +137,11 @@ public static class DiagnosticsService
             if (!string.IsNullOrEmpty(kw) && !line.Contains(kw, StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            matched.Add(line);
+            matched.Add(new LogLineDto { Text = line, Level = level });
         }
+
+        if (matched.Count == 0)
+            matched.Add(new LogLineDto { Text = "(无匹配日志行)", Level = "info" });
 
         return new LogAnalysisDto
         {
@@ -136,9 +149,20 @@ public static class DiagnosticsService
             ErrorCount = errorCount,
             WarnCount = warnCount,
             TotalLines = lines.Length,
-            MatchedLines = matched.Count,
-            FilteredText = matched.Count > 0 ? string.Join("\n", matched) : "(无匹配日志行)"
+            MatchedLines = matched.Count == 1 && matched[0].Text == "(无匹配日志行)" ? 0 : matched.Count,
+            FilteredText = string.Join("\n", matched.Select(l => l.Text)),
+            Lines = matched
         };
+    }
+
+    private static string ClassifyLineLevel(string line)
+    {
+        if (IsErrorLine(line)) return "error";
+        if (IsWarnLine(line)) return "warn";
+        if (line.Contains(" TRACE ", StringComparison.OrdinalIgnoreCase) ||
+            line.Contains(" DEBUG ", StringComparison.OrdinalIgnoreCase))
+            return "trace";
+        return "info";
     }
 
     private static (int errors, int warns) CountLogProblems(string text)

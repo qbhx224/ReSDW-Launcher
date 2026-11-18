@@ -180,7 +180,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              '星露谷物语单 App 模组启动器\n内置自编译 SMAPI 4.5.2 与独立 :game 进程',
+              '专为安卓打造的《星露谷物语》模组启动器\n支持 SMAPI 模组核心与兼容插件管理',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14.5, color: cs.onSurfaceVariant, height: 1.55),
             ),
@@ -191,20 +191,20 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 children: [
                   _FeatureRow(
                     icon: Icons.verified_user_outlined,
-                    title: '免 Root · 免 Shizuku · 免额外权限',
-                    subtitle: '单 App 私有沙盒架构，开箱即用安全隔离',
+                    title: '无需复杂权限，安装即用',
+                    subtitle: '免 Root、免 Shizuku，不弹窗索要所有文件权限',
                   ),
                   const Divider(height: 20),
                   _FeatureRow(
                     icon: Icons.bolt_rounded,
-                    title: 'Rust 16KB 原生引擎加速',
-                    subtitle: '数百毫秒并行提取游戏资产，兼容 Android 15/16/17',
+                    title: '极速准备，流畅稳定',
+                    subtitle: '几秒完成游戏准备，全面支持最新安卓系统',
                   ),
                   const Divider(height: 20),
                   _FeatureRow(
                     icon: Icons.water_drop_outlined,
-                    title: 'Impeller 120Hz 液态玻璃交互',
-                    subtitle: '支持 Material You 动态取色与深浅色自适应',
+                    title: '通透精致的界面体验',
+                    subtitle: '支持液态玻璃、跟随壁纸配色与深浅色切换',
                   ),
                 ],
               ),
@@ -228,7 +228,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            '开始前请先阅读以下本地数据处理原则',
+            '开始使用前，先了解一下你的数据如何保存',
             style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
@@ -241,33 +241,33 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: const [
                     _PolicyBlock(
-                      title: '本地读取的信息',
+                      title: '应用会读取哪些本地文件',
                       items: [
-                        'Mod 清单（manifest.json）、配置文件与启用状态',
-                        '本地存档摘要（农场名、季节日期与金币）与备份快照',
-                        'SMAPI 运行日志（SMAPI-latest.txt）与进程退出诊断',
-                        '主题、深浅色与运行时补丁开关等本地偏好',
+                        '你安装的模组信息、配置文件与开关状态',
+                        '本地存档信息（农场名、季节日期与金币）及备份文件',
+                        '游戏运行日志与上次闪退原因，方便排查模组报错',
+                        '主题、深浅色与流畅度开关等个人偏好设置',
                       ],
                     ),
                     _PolicyBlock(
-                      title: '我们不收集的信息',
+                      title: '我们绝不收集的内容',
                       items: [
                         '任何个人身份信息、账号密码或联系方式',
-                        '设备唯一标识、位置信息、使用行为遥测或广告追踪',
+                        '手机唯一标识、定位信息、使用行为统计或广告数据',
                       ],
                     ),
                     _PolicyBlock(
-                      title: '数据处理与沙盒原则',
+                      title: '安全与离线运行说明',
                       items: [
-                        '所有数据仅保存在本机 App 私有沙盒内，无需 Shizuku 或“所有文件访问权限”',
-                        '默认完全离线运行；仅在你主动点击「上传 smapi.io」时才会将日志上传至官方日志站',
+                        '所有数据仅保存在本机应用空间内，无需 Shizuku 或“所有文件访问权限”',
+                        '默认完全离线使用；只有当你主动点击「生成分享链接」时，才会上传日志用于排错求助',
                       ],
                     ),
                     _PolicyBlock(
-                      title: '开源与正版说明',
+                      title: '正版游戏说明',
                       items: [
-                        '本启动器基于开源 SMAPI-Android 与 .NET 9 构建，不包含任何游戏本体文件',
-                        '运行游戏需依赖本机已安装的正版《星露谷物语》（1.6.15+ ARM64）',
+                        '本启动器仅用于加载和管理模组，不包含任何游戏本体文件',
+                        '开始游玩前，请确保手机已安装受支持版本的正版《星露谷物语》',
                       ],
                     ),
                   ],
@@ -347,7 +347,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             children: [
               const Expanded(
                 child: Text(
-                  '运行环境与外观预设',
+                  '环境检查与外观',
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3),
                 ),
               ),
@@ -360,41 +360,45 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.refresh_rounded, size: 17),
-                label: const Text('重新检测'),
+                label: const Text('重新检查'),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'ReSDW 采用单 App 私有沙盒，无需繁琐授权；以下是本机环境检测结果：',
+            '无需繁琐授权，以下是当前手机的检查结果：',
             style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
 
           _CheckTile(
             ok: gameReady,
-            title: '正版《星露谷物语》本体',
+            title: '正版《星露谷物语》',
             subtitle: gameReady
-                ? '已就绪 · v${st.gameVersion} (${st.gameStore == 'galaxy' ? 'Samsung' : 'Google Play'})'
+                ? '已就绪 · v${st.gameVersion}'
                 : st?.gameInstalled == true
-                    ? '当前版本 ${st!.gameVersion} 过旧，需 1.6.15+ ARM64 正版'
-                    : '尚未检测到正版星露谷物语，可先跳过稍后安装',
+                    ? '当前版本 ${st!.gameVersion} 不受支持，请更新至 ${st.minSupportedGameVersion.isNotEmpty ? st.minSupportedGameVersion : '最新'} 及以上'
+                    : '暂未检测到正版游戏，可先跳过稍后再装',
+          ),
+          const SizedBox(height: 10),
+          _CheckTile(
+            ok: st?.smapiInstalled == true,
+            title: 'SMAPI 与手机适配补丁',
+            subtitle: st == null
+                ? '正在检测运行环境...'
+                : !st.smapiInstalled
+                    ? '待安装 SMAPI 核心（后续支持在线获取）'
+                    : '${st.smapiVersion.isNotEmpty ? 'SMAPI v${st.smapiVersion}' : 'SMAPI 核心已就绪'} · ${st.modFixTotalCount > 0 ? '已安装 ${st.modFixTotalCount} 个兼容补丁' : '暂未安装兼容补丁'}',
           ),
           const SizedBox(height: 10),
           _CheckTile(
             ok: true,
-            title: '自编译 SMAPI 核心与修复插件',
-            subtitle: 'SMAPI-Android v${st?.smapiVersion ?? '4.5.2.0'} · ${st?.modFixTotalCount ?? 8} 个 SDWModFixes 已内置',
-          ),
-          const SizedBox(height: 10),
-          _CheckTile(
-            ok: true,
-            title: 'Rust 加速引擎与免权私有沙盒',
-            subtitle: '${st?.rustCoreVersion ?? 'resdw_core/0.2.0'} · 16 KB 页对齐 · 零存储权限弹窗',
+            title: '独立应用存储空间',
+            subtitle: '已就绪 · 无需申请繁琐的手机存储权限',
           ),
           const SizedBox(height: 18),
 
-          Text('快速预设外观偏好（后续可在设置随时修改）',
+          Text('挑选喜欢的界面外观（后续可随时在设置修改）',
               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
           const SizedBox(height: 10),
           GlassSurfaceCard(
@@ -422,12 +426,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   segments: const [
                     ButtonSegment(
                       value: 'liquid',
-                      label: Text('高浓度液态玻璃'),
+                      label: Text('液态玻璃'),
                       icon: Icon(Icons.water_drop_outlined, size: 16),
                     ),
                     ButtonSegment(
                       value: 'classic',
-                      label: Text('经典纯净 MD3'),
+                      label: Text('简洁纯色'),
                       icon: Icon(Icons.blur_on_rounded, size: 16),
                     ),
                   ],
@@ -480,13 +484,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 children: const [
                   Text('快速上手提示', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                   SizedBox(height: 12),
-                  _TipLine(num: '1', text: '首次在「启动」页启动游戏时，Rust 引擎会自动提取正版资产，请耐心等待几秒。'),
+                  _TipLine(num: '1', text: '首次在「启动」页点开始游戏时，会自动准备游戏文件，稍等几秒即可进入。'),
                   SizedBox(height: 9),
-                  _TipLine(num: '2', text: '在「Mod 管理」点击右下角 + 导入 .zip/.7z，长按任意卡片可多选批量启停或删除。'),
+                  _TipLine(num: '2', text: '在「Mod 管理」点右下角 + 号即可导入模组压缩包，长按任意模组可批量开关或删除。'),
                   SizedBox(height: 9),
-                  _TipLine(num: '3', text: '可直接从 QQ、微信或文件管理器将 Mod 压缩包分享到 ReSDW Launcher 一键导入。'),
+                  _TipLine(num: '3', text: '也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。'),
                   SizedBox(height: 9),
-                  _TipLine(num: '4', text: '所有 Mod 与存档的备份快照集中保存在「设置 → 备份快照管理」，随时可恢复或清理。'),
+                  _TipLine(num: '4', text: '备份过的模组和存档都会保存在「设置 → 备份管理」，随时可以一键恢复。'),
                 ],
               ),
             ),

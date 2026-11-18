@@ -61,11 +61,15 @@ public class SMAPIActivity : AndroidGameActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         DiagnosticsService.InstallCrashHandlers("game");
+        // Explicitly disable UI-thread rendering before base.OnCreate so MonoGame boots on a dedicated game thread.
+        RenderOnUIThread = false;
         // Use DynamicMethod (skipVisibility: true) instead of MonoMod's Cecil generator,
         // avoiding .NET 9.0.10+ Mono rejection of MonoMod's malformed IgnoresAccessChecksTo attribute.
         System.Environment.SetEnvironmentVariable("MONOMOD_DMDType", "dm");
         MonoMod.Switches.SetSwitchValue(MonoMod.Switches.DMDType, "dm");
         InstallConsoleLogBridge();
+        PathsConfig.AppendLauncherLog(
+            $"SMAPIActivity.OnCreate: RenderOnUIThread={RenderOnUIThread}, MONO_GC_PARAMS={System.Environment.GetEnvironmentVariable("MONO_GC_PARAMS") ?? "(unset)"}");
         _settings = LauncherSettings.Load();
 
         base.OnCreate(savedInstanceState);
@@ -289,6 +293,7 @@ public class SMAPIActivity : AndroidGameActivity
 
     private static void PostfixSmapiStopLogger()
     {
+        AndroidConsoleWriter.SuppressFileLogging = true;
         PathsConfig.AppendLauncherLog("SMAPI-Android StopLoggerToScreen reached -> dismissing StartupOverlay");
         Instance?.SetLoadingInputBlocked(false);
         Instance?.ReportStartupProgress("启动完成", 0, true);
@@ -642,14 +647,16 @@ public class SMAPIActivity : AndroidGameActivity
 
     private sealed class AndroidConsoleWriter : TextWriter
     {
+        public static volatile bool SuppressFileLogging;
         public override System.Text.Encoding Encoding => System.Text.Encoding.UTF8;
         public override void WriteLine(string? value)
         {
             if (string.IsNullOrWhiteSpace(value)) return;
             Android.Util.Log.Info("ReSDW-Console", value);
-            if (value.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
-                value.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
-                value.Contains("Android", StringComparison.OrdinalIgnoreCase))
+            if (!SuppressFileLogging &&
+                (value.Contains("Exception", StringComparison.OrdinalIgnoreCase) ||
+                 value.Contains("Error", StringComparison.OrdinalIgnoreCase) ||
+                 value.Contains("Android", StringComparison.OrdinalIgnoreCase)))
             {
                 PathsConfig.AppendLauncherLog("[Console] " + value);
             }

@@ -43,6 +43,7 @@ public static class GameCloner
     {
         AtomicFile.TryDeleteFile(PathsConfig.ClonerStatePath);
         AtomicFile.TryDeleteFile(PathsConfig.BundledCoreVersionPath);
+        AtomicFile.TryDeleteFile(PathsConfig.ModFixesInstallStatePath);
     }
 
     public static void EnsureReady(Action<string, int>? onProgress = null)
@@ -53,7 +54,7 @@ public static class GameCloner
         if (!StardewApkTool.IsInstalled)
             throw new InvalidOperationException("未检测到正版星露谷物语，请先安装正版游戏");
         if (!StardewApkTool.IsGameVersionSupported)
-            throw new InvalidOperationException($"当前星露谷版本 ({StardewApkTool.CurrentVersionString}) 不受支持或缺少 ARM64/Content 分包（需要 >= 1.6.15.0）");
+            throw new InvalidOperationException($"当前星露谷版本 ({StardewApkTool.CurrentVersionString}) 不受支持或缺少 ARM64/Content 分包（需要 >= {StardewApkTool.MinSupportedVersion}）");
 
         bool needsClone = !IsCloneUpToDate();
         if (needsClone)

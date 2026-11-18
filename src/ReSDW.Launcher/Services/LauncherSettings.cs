@@ -32,8 +32,9 @@ public sealed class LauncherSettings
     [JsonProperty("enableLaunchPreflight")]
     public bool EnableLaunchPreflight { get; set; } = true;
 
-    [JsonProperty("activeProfile")]
-    public string ActiveProfile { get; set; } = "默认配置";
+    // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
+    // [JsonProperty("activeProfile")]
+    // public string ActiveProfile { get; set; } = "默认配置";
 
     [JsonProperty("onboardingCompleted")]
     public bool OnboardingCompleted { get; set; } = false;

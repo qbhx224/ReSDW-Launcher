@@ -16,6 +16,9 @@ public sealed class SaveItemDto
     [JsonProperty("year")] public int Year { get; set; } = 1;
     [JsonProperty("lastModified")] public string LastModified { get; set; } = string.Empty;
     [JsonProperty("sizeBytes")] public long SizeBytes { get; set; }
+    [JsonProperty("quickSave")] public QuickSaveSnapshotDto? QuickSave { get; set; }
+    [JsonProperty("hasMorningBackup")] public bool HasMorningBackup { get; set; }
+    [JsonProperty("morningBackupTime")] public string MorningBackupTime { get; set; } = string.Empty;
 }
 
 public sealed class BackupMetadataDto
@@ -76,6 +79,14 @@ public static class SaveService
             catch
             {
                 dto.FarmName = dto.FolderName;
+            }
+
+            if (PluginConfigService.IsSaveBackupPluginInstalled())
+            {
+                dto.QuickSave = PluginConfigService.ReadQuickSaveSnapshot(dto.FolderName);
+                var (hasMorning, morningTime) = PluginConfigService.CheckMorningRollingBackup(dto.FolderName);
+                dto.HasMorningBackup = hasMorning;
+                dto.MorningBackupTime = morningTime;
             }
 
             results.Add(dto);

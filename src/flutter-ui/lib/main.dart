@@ -110,49 +110,42 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
 
   Future<void> _refreshAll() async {
     try {
-      final results = await Future.wait([
-        NativeBridge.instance.call('getStatus'),
-        NativeBridge.instance.call('getMods'),
-        NativeBridge.instance.call('getModFixes'),
-        NativeBridge.instance.call('getSaves'),
-        NativeBridge.instance.call('listBackups'),
-        NativeBridge.instance.call('getStorageInfo'),
-        NativeBridge.instance.call('getDiagnostics'),
-      ]);
-      if (!mounted) return;
+      final raw = await NativeBridge.instance.call('getLauncherSnapshot');
+      if (!mounted || raw is! Map) return;
+      final snap = Map<String, dynamic>.from(raw);
       setState(() {
-        if (results[0] is Map) {
-          _status = GameStatus.fromJson(Map<String, dynamic>.from(results[0] as Map));
+        if (snap['status'] is Map) {
+          _status = GameStatus.fromJson(Map<String, dynamic>.from(snap['status'] as Map));
         }
-        if (results[1] is Map && (results[1] as Map)['mods'] is List) {
-          _mods = ((results[1] as Map)['mods'] as List)
+        if (snap['mods'] is List) {
+          _mods = (snap['mods'] as List)
               .whereType<Map>()
               .map((e) => ModItem.fromJson(Map<String, dynamic>.from(e)))
               .toList();
         }
-        if (results[2] is List) {
-          _modFixes = (results[2] as List)
+        if (snap['modFixes'] is List) {
+          _modFixes = (snap['modFixes'] as List)
               .whereType<Map>()
               .map((e) => ModFixPlugin.fromJson(Map<String, dynamic>.from(e)))
               .toList();
         }
-        if (results[3] is List) {
-          _saves = (results[3] as List)
+        if (snap['saves'] is List) {
+          _saves = (snap['saves'] as List)
               .whereType<Map>()
               .map((e) => SaveItem.fromJson(Map<String, dynamic>.from(e)))
               .toList();
         }
-        if (results[4] is List) {
-          _backups = (results[4] as List)
+        if (snap['backups'] is List) {
+          _backups = (snap['backups'] as List)
               .whereType<Map>()
               .map((e) => BackupListItem.fromJson(Map<String, dynamic>.from(e)))
               .toList();
         }
-        if (results[5] is Map) {
-          _storage = StorageInfo.fromJson(Map<String, dynamic>.from(results[5] as Map));
+        if (snap['storage'] is Map) {
+          _storage = StorageInfo.fromJson(Map<String, dynamic>.from(snap['storage'] as Map));
         }
-        if (results[6] is Map) {
-          _diag = DiagnosticsSnapshot.fromJson(Map<String, dynamic>.from(results[6] as Map));
+        if (snap['diagnostics'] is Map) {
+          _diag = DiagnosticsSnapshot.fromJson(Map<String, dynamic>.from(snap['diagnostics'] as Map));
         }
       });
     } catch (e) {
@@ -207,7 +200,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     if (_launching) return;
     setState(() {
       _launching = true;
-      _progress = const LaunchProgress(message: '正在准备启动环境...', percent: 5);
+      _progress = const LaunchProgress(message: '正在准备启动游戏...', percent: 5);
     });
     try {
       await NativeBridge.instance.call('launchGame');
@@ -235,7 +228,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     if (_lastBackAt == null || now.difference(_lastBackAt!) > const Duration(seconds: 2)) {
       _lastBackAt = now;
       NativeBridge.instance.haptic();
-      _showToast('再返回一次退出 ReSDW Launcher');
+      _showToast('再按一次返回退出');
     } else {
       SystemNavigator.pop();
     }
@@ -285,7 +278,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     _syncSystemBars(scheme);
 
     final isLiquid = _settings.navStyle != 'classic';
-    final issueCount = _mods.where((m) => m.hasIssue).length;
+    final issueCount = _status?.issueModCount ?? 0;
 
     return LiquidStyleScope(
       isLiquid: isLiquid,

@@ -134,8 +134,8 @@ class ModsPageState extends State<ModsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('确认批量删除模组'),
-        content: Text('将永久删除已选中的 $count 个模组目录，此操作不可撤销。'),
+        title: const Text('确认删除模组'),
+        content: Text('将永久删除已选中的 $count 个模组，删除后无法恢复。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(
@@ -158,7 +158,7 @@ class ModsPageState extends State<ModsPage> {
         'folderPaths': _selectedPaths.toList(),
       });
       final deleted = res is Map ? (res['deleted'] ?? count) : count;
-      widget.onToast('已安全移除 $deleted 个模组');
+      widget.onToast('已删除 $deleted 个模组');
       _exitSelection();
       await widget.onRefresh();
     } catch (e) {
@@ -186,22 +186,21 @@ class ModsPageState extends State<ModsPage> {
     try {
       final res = await NativeBridge.instance.call('enableModById', {'uniqueId': uniqueId});
       if (res is Map && res['ok'] == true) {
-        widget.onToast('已启用前置依赖 $uniqueId');
+        widget.onToast('已开启所需前置：$uniqueId');
         await widget.onRefresh();
       } else {
-        widget.onToast('未找到可启用的依赖 $uniqueId');
+        widget.onToast('未找到所需前置：$uniqueId');
       }
     } catch (e) {
-      widget.onToast('启用失败：$e');
+      widget.onToast('开启失败：$e');
     }
   }
 
   Future<void> _backupMod(ModItem mod) async {
     NativeBridge.instance.haptic('confirm');
     try {
-      final res = await NativeBridge.instance.call('backupMod', {'folderPath': mod.folderPath});
-      final path = res is Map ? res['backupPath']?.toString() : null;
-      widget.onToast(path != null ? '已备份：$path' : '备份完成');
+      await NativeBridge.instance.call('backupMod', {'folderPath': mod.folderPath});
+      widget.onToast('备份完成，可在「设置 → 备份管理」查看');
       await widget.onRefresh();
     } catch (e) {
       widget.onToast('备份失败：$e');
@@ -213,7 +212,7 @@ class ModsPageState extends State<ModsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('确认删除模组'),
-        content: Text('将永久移除「${mod.name}」的模组目录，此操作不可撤销。'),
+        content: Text('将永久删除「${mod.name}」，删除后无法恢复。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(
@@ -317,10 +316,10 @@ class ModsPageState extends State<ModsPage> {
               if (filtered.isEmpty)
                 EmptyStateCard(
                   icon: Icons.extension_outlined,
-                  title: widget.mods.isEmpty ? '尚未安装任何 Mod' : '没有匹配的模组',
+                  title: widget.mods.isEmpty ? '还没有安装模组' : '没有找到匹配的模组',
                   subtitle: widget.mods.isEmpty
-                      ? '点击右下角 + 号导入 .zip / .7z 模组压缩包，自动原子解压并检测前置依赖。'
-                      : '请尝试清空搜索关键词或切换筛选分类。',
+                      ? '点击右下角 + 号导入模组压缩包（支持 .zip / .7z），系统会自动解压并检查所需前置。'
+                      : '请尝试清空搜索内容或切换筛选条件。',
                 )
               else
                 for (final mod in filtered) ...[
@@ -342,49 +341,73 @@ class ModsPageState extends State<ModsPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: _selectionMode
-                      ? Row(
-                          key: const ValueKey('batch_hdr'),
-                          children: [
-                            IconButton(
-                              onPressed: _exitSelection,
-                              icon: const Icon(Icons.close_rounded),
-                              tooltip: '退出多选',
+                // Fixed height (56dp) keeps the search bar 100% stationary when toggling multi-select
+                SizedBox(
+                  height: 56,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    layoutBuilder: (currentChild, previousChildren) => Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        ...previousChildren,
+                        ?currentChild,
+                      ],
+                    ),
+                    child: _selectionMode
+                        ? SizedBox(
+                            key: const ValueKey('batch_hdr'),
+                            height: 56,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                IconButton(
+                                  onPressed: _exitSelection,
+                                  icon: const Icon(Icons.close_rounded),
+                                  tooltip: '退出多选',
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    '已选 ${_selectedPaths.length} 项',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () {
+                                    NativeBridge.instance.haptic();
+                                    setState(() {
+                                      if (allFilteredSelected) {
+                                        _selectedPaths.clear();
+                                        _selectionMode = false;
+                                      } else {
+                                        _selectedPaths.addAll(filtered.map((m) => m.folderPath));
+                                      }
+                                    });
+                                  },
+                                  icon: Icon(
+                                    allFilteredSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(allFilteredSelected ? '全不选' : '全选'),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                '已选 ${_selectedPaths.length} 项',
-                                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                          )
+                        : SizedBox(
+                            key: const ValueKey('normal_hdr'),
+                            height: 56,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: ScreenHeader(
+                                title: 'Mod 管理',
+                                subtitle: '共 ${widget.mods.length} 个模组 · 已启用 $enabledCount 个',
                               ),
                             ),
-                            TextButton.icon(
-                              onPressed: () {
-                                NativeBridge.instance.haptic();
-                                setState(() {
-                                  if (allFilteredSelected) {
-                                    _selectedPaths.clear();
-                                    _selectionMode = false;
-                                  } else {
-                                    _selectedPaths.addAll(filtered.map((m) => m.folderPath));
-                                  }
-                                });
-                              },
-                              icon: Icon(
-                                allFilteredSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
-                                size: 18,
-                              ),
-                              label: Text(allFilteredSelected ? '全不选' : '全选'),
-                            ),
-                          ],
-                        )
-                      : ScreenHeader(
-                          key: const ValueKey('normal_hdr'),
-                          title: 'Mod 管理',
-                          subtitle: '共 ${widget.mods.length} 个模组 · $enabledCount 个已启用 · 下拉刷新 / 长按多选',
-                        ),
+                          ),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 GlassSurfaceCard(
@@ -400,7 +423,7 @@ class ModsPageState extends State<ModsPage> {
                     onChanged: (_) => setState(() {}),
                     style: const TextStyle(fontSize: 14),
                     decoration: InputDecoration(
-                      hintText: '搜索 Mod 名称、作者或 UniqueID',
+                      hintText: '搜索模组名称、作者或简介',
                       hintStyle: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
                       prefixIcon: Icon(Icons.search_rounded, size: 21, color: cs.onSurfaceVariant),
                       border: InputBorder.none,
@@ -728,12 +751,12 @@ class ModsPageState extends State<ModsPage> {
                             ),
                             const SizedBox(height: 8),
                           ],
-                          InfoLine(label: 'UniqueID', value: mod.uniqueId, mono: true),
+                          InfoLine(label: '模组编号', value: mod.uniqueId, mono: true),
                           if (mod.broken && mod.brokenReason != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 6),
                               child: Text(
-                                '错误详情：${mod.brokenReason}',
+                                '问题原因：${mod.brokenReason}',
                                 style: TextStyle(fontSize: 12, color: cs.error),
                               ),
                             ),
@@ -905,7 +928,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
     try {
       jsonDecode(_rawCtrl.text);
     } catch (_) {
-      widget.onError('JSON 语法有误，请检查后再保存');
+      widget.onError('配置格式有误，请检查括号或引号后再保存');
       return;
     }
     setState(() => _saving = true);
@@ -941,14 +964,14 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(widget.mod.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                      Text('config.json（原子落盘保护）', style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+                      Text('模组配置（保存时自动防损坏）', style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
                     ],
                   ),
                 ),
                 if (_fields.isNotEmpty)
                   FilledButton.tonal(
                     onPressed: () => setState(() => _formMode = !_formMode),
-                    child: Text(_formMode ? '原始 JSON' : '表单视图', style: const TextStyle(fontSize: 12)),
+                    child: Text(_formMode ? '代码视图' : '常规视图', style: const TextStyle(fontSize: 12)),
                   ),
               ],
             ),

@@ -44,6 +44,31 @@ public static class AtomicFile
         }
     }
 
+    public static void WriteAllBytes(string path, byte[] data)
+    {
+        string fullPath = Path.GetFullPath(path);
+        string dir = Path.GetDirectoryName(fullPath)!;
+        Directory.CreateDirectory(dir);
+
+        lock (GetLock(fullPath))
+        {
+            string tmp = Path.Combine(dir, $".{Path.GetFileName(fullPath)}.{Guid.NewGuid():N}.tmp");
+            try
+            {
+                using (var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536))
+                {
+                    fs.Write(data, 0, data.Length);
+                    fs.Flush(flushToDisk: true);
+                }
+                File.Move(tmp, fullPath, overwrite: true);
+            }
+            finally
+            {
+                TryDeleteFile(tmp);
+            }
+        }
+    }
+
     public static void TryDeleteFile(string path)
     {
         try

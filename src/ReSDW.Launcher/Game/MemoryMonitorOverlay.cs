@@ -2,7 +2,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Android.App;
 using Android.Graphics;
-using Android.OS;
 using Android.Views;
 using Android.Widget;
 using HarmonyLib;
@@ -11,19 +10,24 @@ using ReSDW.Launcher.Core;
 namespace ReSDW.Launcher.Game;
 
 /// <summary>
-/// Zero-permission in-window FPS + PSS/GC memory overlay mounted into android.R.id.content
+/// Lightweight in-window FPS + RSS/GC memory overlay mounted into android.R.id.content
 /// with one-tap native heap trimming via libc malloc_trim(0).
+/// Samples /proc/self/statm (never /proc/self/smaps) on a low-priority background loop every 3s
+/// to avoid holding Linux mmap_lock or triggering unnecessary UI thread / SurfaceFlinger work.
 /// </summary>
 public sealed class MemoryMonitorOverlay
 {
+    private const int SampleIntervalMs = 3000;
+
     private static int _frameCounter;
     private static double _currentFps;
     private static long _lastFpsTickMs = System.Environment.TickCount64;
+    private static readonly long PageSizeBytes = ResolvePageSize();
 
     private readonly Activity _activity;
-    private readonly Handler _handler = new(Looper.MainLooper!);
     private TextView? _label;
-    private bool _running;
+    private CancellationTokenSource? _cts;
+    private string _lastDisplayedText = string.Empty;
 
     [DllImport("c", EntryPoint = "malloc_trim")]
     private static extern int MallocTrim(IntPtr pad);
@@ -31,6 +35,11 @@ public sealed class MemoryMonitorOverlay
     public MemoryMonitorOverlay(Activity activity)
     {
         _activity = activity;
+    }
+
+    private static long ResolvePageSize()
+    {
+        return System.Environment.SystemPageSize > 0 ? System.Environment.SystemPageSize : 4096;
     }
 
     public static void PatchGameRunnerDraw(Assembly gameAssembly, Harmony harmony)
@@ -59,7 +68,7 @@ public sealed class MemoryMonitorOverlay
         {
             Volatile.Write(ref _lastFpsTickMs, now);
             Interlocked.Exchange(ref _frameCounter, 0);
-            _currentFps = count * 1000.0 / Math.Max(1, elapsed);
+            Volatile.Write(ref _currentFps, count * 1000.0 / Math.Max(1, elapsed));
         }
     }
 
@@ -86,7 +95,7 @@ public sealed class MemoryMonitorOverlay
             {
                 _label = new TextView(_activity)
                 {
-                    Text = "FPS -- | PSS -- MB",
+                    Text = "FPS -- | RSS --MB | GC --MB",
                     TextSize = 11f
                 };
                 _label.SetTextColor(Color.ParseColor("#F0B443"));
@@ -107,36 +116,84 @@ public sealed class MemoryMonitorOverlay
                 root.AddView(_label, lp);
             }
 
-            if (!_running)
-            {
-                _running = true;
-                ScheduleTick();
-            }
+            StartSamplingLoop();
         });
     }
 
     public void Stop()
     {
-        _running = false;
-        _handler.RemoveCallbacksAndMessages(null);
+        var cts = Interlocked.Exchange(ref _cts, null);
+        if (cts != null)
+        {
+            try { cts.Cancel(); } catch { }
+            cts.Dispose();
+        }
     }
 
-    private void ScheduleTick()
+    private void StartSamplingLoop()
     {
-        if (!_running || _activity.IsDestroyed) return;
-        _handler.PostDelayed(() =>
+        if (_cts != null) return;
+        var cts = new CancellationTokenSource();
+        if (Interlocked.CompareExchange(ref _cts, cts, null) != null)
         {
-            if (!_running || _label == null || _activity.IsDestroyed) return;
+            cts.Dispose();
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(SampleIntervalMs));
             try
             {
-                var memInfo = new Android.OS.Debug.MemoryInfo();
-                Android.OS.Debug.GetMemoryInfo(memInfo);
-                double pssMb = memInfo.TotalPss / 1024.0;
-                double gcMb = GC.GetTotalMemory(false) / (1024.0 * 1024.0);
-                _label.Text = $"FPS {_currentFps:0} | PSS {pssMb:0}MB | GC {gcMb:0}MB";
+                while (await timer.WaitForNextTickAsync(cts.Token).ConfigureAwait(false))
+                {
+                    if (_activity.IsDestroyed || _activity.IsFinishing) break;
+
+                    double fps = Volatile.Read(ref _currentFps);
+                    double rssMb = ReadRssMegabytes();
+                    long heapBytes = GC.GetGCMemoryInfo().HeapSizeBytes;
+                    double gcMb = heapBytes > 0 ? heapBytes / (1024.0 * 1024.0) : 0.0;
+
+                    string nextText = $"FPS {fps:0} | RSS {rssMb:0}MB | GC {gcMb:0}MB";
+                    if (string.Equals(nextText, _lastDisplayedText, StringComparison.Ordinal))
+                        continue;
+
+                    _lastDisplayedText = nextText;
+                    _activity.RunOnUiThread(() =>
+                    {
+                        if (!cts.IsCancellationRequested && _label != null && !_activity.IsDestroyed && !_activity.IsFinishing)
+                        {
+                            _label.Text = nextText;
+                        }
+                    });
+                }
             }
+            catch (OperationCanceledException) { }
             catch { }
-            ScheduleTick();
-        }, 1000);
+        }, cts.Token);
+    }
+
+    /// <summary>
+    /// Reads resident set size directly from /proc/self/statm (&lt;0.1ms single read, zero mmap_lock contention).
+    /// </summary>
+    private static double ReadRssMegabytes()
+    {
+        try
+        {
+            string line = File.ReadAllText("/proc/self/statm");
+            int firstSpace = line.IndexOf(' ');
+            if (firstSpace < 0) return 0;
+            int secondSpace = line.IndexOf(' ', firstSpace + 1);
+            ReadOnlySpan<char> rssPagesSpan = secondSpace > firstSpace
+                ? line.AsSpan(firstSpace + 1, secondSpace - firstSpace - 1)
+                : line.AsSpan(firstSpace + 1).Trim();
+
+            if (long.TryParse(rssPagesSpan, out long rssPages) && rssPages > 0)
+            {
+                return rssPages * (double)PageSizeBytes / (1024.0 * 1024.0);
+            }
+        }
+        catch { }
+        return 0;
     }
 }

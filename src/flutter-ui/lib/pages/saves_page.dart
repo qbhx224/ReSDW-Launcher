@@ -78,12 +78,63 @@ class _SavesPageState extends State<SavesPage> {
   Future<void> _backupSave(String folderName) async {
     NativeBridge.instance.haptic('confirm');
     try {
-      final res = await NativeBridge.instance.call('backupSave', {'folderName': folderName});
-      final path = res is Map ? res['backupPath']?.toString() : null;
-      widget.onToast(path != null ? '已归档备份至设置 → 备份快照：$path' : '备份完成');
+      await NativeBridge.instance.call('backupSave', {'folderName': folderName});
+      widget.onToast('存档已备份，可在「设置 → 备份管理」查看');
       await widget.onRefresh();
     } catch (e) {
       widget.onToast('备份失败：$e');
+    }
+  }
+
+  Future<void> _deleteQuickSave(SaveItem save) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清除当日即时存档'),
+        content: Text('仅清除「${save.farmName.isNotEmpty ? save.farmName : save.folderName}」的日间即时存档，不会影响当天早晨的主存档进度。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('确认清除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    NativeBridge.instance.haptic('confirm');
+    try {
+      await NativeBridge.instance.call('deleteQuickSave', {'folderName': save.folderName});
+      widget.onToast('已清除该存档的即时存档');
+      await widget.onRefresh();
+    } catch (e) {
+      widget.onToast('清除失败：$e');
+    }
+  }
+
+  Future<void> _restoreMorningBackup(SaveItem save) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('恢复清晨防损备份'),
+        content: Text('将把「${save.farmName.isNotEmpty ? save.farmName : save.folderName}」恢复到当天早晨 6:00 的自动安全备份，可用于挽救异常损坏的进度。是否继续？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('立即恢复'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    NativeBridge.instance.haptic('confirm');
+    try {
+      await NativeBridge.instance.call('restoreMorningBackup', {'folderName': save.folderName});
+      widget.onToast('已恢复清晨防损备份');
+      await widget.onRefresh();
+    } catch (e) {
+      widget.onToast('恢复失败：$e');
     }
   }
 
@@ -135,8 +186,8 @@ class _SavesPageState extends State<SavesPage> {
               if (widget.saves.isEmpty)
                 const EmptyStateCard(
                   icon: Icons.folder_outlined,
-                  title: '尚未发现本地存档',
-                  subtitle: '启动游戏创建新农场，或点击右下角 + 安全导入存档 ZIP（默认不覆盖已有进度）。',
+                  title: '还没有游戏存档',
+                  subtitle: '启动游戏创建新农场，或点击右下角 + 号导入存档压缩包（不会覆盖现有进度）。',
                 )
               else
                 for (final s in widget.saves) ...[
@@ -153,7 +204,7 @@ class _SavesPageState extends State<SavesPage> {
           child: PinnedBlurHeader(
             child: ScreenHeader(
               title: '存档管理',
-              subtitle: '共 ${widget.saves.length} 个本地存档 · 下拉刷新',
+              subtitle: '共 ${widget.saves.length} 个本地存档',
             ),
           ),
         ),
@@ -162,7 +213,7 @@ class _SavesPageState extends State<SavesPage> {
           bottom: bottomPad + 14,
           child: GlassFab(
             icon: Icons.add_rounded,
-            tooltip: '安全导入存档 ZIP',
+            tooltip: '导入存档压缩包',
             onPressed: () async {
               NativeBridge.instance.haptic('confirm');
               try {
@@ -277,6 +328,24 @@ class _SavesPageState extends State<SavesPage> {
                                 color: isDark ? const Color(0xFFFFD873) : const Color(0xFF8A5A00),
                               ),
                             ),
+                            if (save.quickSave != null) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: cs.primaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '即时存档',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onPrimaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ],
@@ -303,11 +372,137 @@ class _SavesPageState extends State<SavesPage> {
                       children: [
                         const Divider(),
                         const SizedBox(height: 8),
-                        InfoLine(label: '存档目录', value: save.folderName, mono: true),
+                        InfoLine(label: '文件夹名', value: save.folderName, mono: true),
                         InfoLine(label: '占用空间', value: _formatSize(save.sizeBytes)),
                         if (save.lastModified.isNotEmpty)
                           InfoLine(label: '最近更新', value: save.lastModified),
-                        const SizedBox(height: 10),
+                        if (save.quickSave != null || save.hasMorningBackup) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHighest.withValues(alpha: isDark ? 0.42 : 0.55),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: cs.outlineVariant.withValues(alpha: isDark ? 0.25 : 0.45),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                if (save.quickSave != null)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            color: cs.primaryContainer,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: Icon(Icons.bookmark_rounded, size: 18, color: cs.primary),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                '日间即时存档 · ${save.quickSave!.formattedTime}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '${save.quickSave!.displayLocation} · 体力 ${save.quickSave!.stamina.round()} · 生命 ${save.quickSave!.health}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        TextButton(
+                                          onPressed: () => _deleteQuickSave(save),
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          ),
+                                          child: const Text('清除', style: TextStyle(fontSize: 12.5)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                if (save.quickSave != null && save.hasMorningBackup)
+                                  Divider(
+                                    height: 1,
+                                    indent: 12,
+                                    endIndent: 12,
+                                    color: cs.outlineVariant.withValues(alpha: 0.35),
+                                  ),
+                                if (save.hasMorningBackup)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 34,
+                                          height: 34,
+                                          decoration: BoxDecoration(
+                                            color: cs.tertiaryContainer,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: Icon(
+                                            Icons.wb_twilight_rounded,
+                                            size: 18,
+                                            color: cs.onTertiaryContainer,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              const Text(
+                                                '清晨自动备份',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                save.morningBackupTime.isNotEmpty
+                                                    ? '${save.morningBackupTime} · 早晨 6:00 进度'
+                                                    : '当天早晨 6:00 自动保留的安全进度',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        FilledButton.tonal(
+                                          onPressed: () => _restoreMorningBackup(save),
+                                          style: FilledButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          ),
+                                          child: const Text('恢复', style: TextStyle(fontSize: 12.5)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
                         Row(
                           children: [
                             Expanded(

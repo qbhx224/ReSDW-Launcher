@@ -13,7 +13,7 @@ public static class StardewApkTool
 {
     public const string PlayStorePackage = "com.chucklefish.stardewvalley";
     public const string GalaxyStorePackage = "com.chucklefish.stardewvalleysamsung";
-    public static readonly Version MinSupportedVersion = new(1, 6, 15, 0);
+    public static readonly Version MinSupportedVersion = new(1, 6, 15, 3);
     public static readonly Version RecommendedVersion = new(1, 6, 15, 3);
 
     public static PackageInfo? CurrentPackageInfo { get; private set; }
@@ -78,6 +78,11 @@ public static class StardewApkTool
         var info = GetPackageInfo(Application.Context.PackageName!);
         if (info == null) return 0;
         return Build.VERSION.SdkInt >= BuildVersionCodes.P ? info.LongVersionCode : info.VersionCode;
+    }
+
+    public static string GetLauncherVersionName()
+    {
+        return GetPackageInfo(Application.Context.PackageName!)?.VersionName ?? string.Empty;
     }
 
     public static void Refresh()

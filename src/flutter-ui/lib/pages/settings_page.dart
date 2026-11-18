@@ -34,7 +34,7 @@ class SettingsPage extends StatelessWidget {
       case 'lava':
         return '熔岩晚霞';
       default:
-        return systemTheme?.supported == true ? 'Material You 动态取色' : '晨光鼠尾草';
+        return systemTheme?.supported == true ? '跟随壁纸配色' : '晨光鼠尾草';
     }
   }
 
@@ -52,7 +52,7 @@ class SettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final navLabel = settings.navStyle == 'classic' ? '经典 MD3' : '高浓度液态玻璃';
+    final navLabel = settings.navStyle == 'classic' ? '简洁纯色' : '液态玻璃';
     final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
     const headerContentHeight = 82.0;
@@ -67,7 +67,7 @@ class SettingsPage extends StatelessWidget {
               icon: Icons.palette_outlined,
               iconBg: cs.primaryContainer,
               iconFg: cs.onPrimaryContainer,
-              title: '外观与液态玻璃',
+              title: '外观与主题',
               subtitle: '$_darkModeName · $_themeName · $navLabel',
               onTap: () {
                 NativeBridge.instance.haptic();
@@ -88,10 +88,10 @@ class SettingsPage extends StatelessWidget {
               icon: Icons.backup_outlined,
               iconBg: cs.tertiaryContainer,
               iconFg: cs.onTertiaryContainer,
-              title: '备份快照管理',
+              title: '备份管理',
               subtitle: backups.isEmpty
-                  ? '暂无快照 · 集中管理 Mod 与存档归档备份'
-                  : '共 ${backups.length} 份快照 · 支持恢复与删除',
+                  ? '暂无备份 · 统一管理模组与存档备份'
+                  : '共 ${backups.length} 份备份 · 支持随时恢复或删除',
               onTap: () {
                 NativeBridge.instance.haptic();
                 Navigator.of(context).push(
@@ -111,8 +111,8 @@ class SettingsPage extends StatelessWidget {
               icon: Icons.folder_outlined,
               iconBg: cs.secondaryContainer,
               iconFg: cs.onSecondaryContainer,
-              title: '存储空间与清理',
-              subtitle: 'App 私有沙盒存储 · 查看空间占用、清缓存与重置克隆',
+              title: '存储与清理',
+              subtitle: '查看占用空间、清理缓存或修复游戏文件',
               onTap: () {
                 NativeBridge.instance.haptic();
                 Navigator.of(context).push(
@@ -132,8 +132,9 @@ class SettingsPage extends StatelessWidget {
               icon: Icons.info_outline_rounded,
               iconBg: cs.surfaceContainerHighest,
               iconFg: cs.onSurface,
-              title: '关于 ReSDW Launcher',
-              subtitle: 'v${status?.launcherVersion ?? '0.2.0'} · Flutter Impeller + .NET 9 + Rust',
+              title: '关于软件',
+              subtitle:
+                  '${(status?.launcherVersion ?? '').isNotEmpty ? '版本 v${status!.launcherVersion} · ' : ''}新手引导与鸣谢',
               onTap: () {
                 NativeBridge.instance.haptic();
                 Navigator.of(context).push(
@@ -158,7 +159,7 @@ class SettingsPage extends StatelessWidget {
             enableGpuBlur: false,
             child: ScreenHeader(
               title: '设置',
-              subtitle: '外观主题、备份快照、存储清理与版本信息',
+              subtitle: '界面外观、备份管理、空间清理与关于',
             ),
           ),
         ),
@@ -271,7 +272,7 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('外观与液态玻璃', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text('外观与主题', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         body: ListView(
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -290,11 +291,11 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
             ),
             const SizedBox(height: 22),
 
-            Text('Material 3 配色方案', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+            Text('主题配色', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
             const SizedBox(height: 10),
             _PaletteCard(
-              title: dynamicSupported ? 'Material You 动态取色' : '晨光鼠尾草 (MD3)',
-              subtitle: dynamicSupported ? '自动跟随 Android 12+ 系统壁纸莫奈色板' : '低饱和暖灰绿，贴合星露谷田园氛围',
+              title: dynamicSupported ? '跟随壁纸配色' : '晨光鼠尾草',
+              subtitle: dynamicSupported ? '自动提取手机壁纸颜色，与系统融为一体' : '柔和清新的田园暖灰绿',
               selected: _s.theme == 'md3',
               swatches: [md3Preview.primary, md3Preview.primaryContainer, md3Preview.tertiary],
               onTap: () => _update(_s.copyWith(theme: 'md3')),
@@ -302,7 +303,7 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
             const SizedBox(height: 10),
             _PaletteCard(
               title: '蔚蓝海湾',
-              subtitle: '清透海蓝主色配冷灰表面层级',
+              subtitle: '清透舒爽的海蓝色主题',
               selected: _s.theme == 'bay',
               swatches: [bayPreview.primary, bayPreview.primaryContainer, bayPreview.tertiary],
               onTap: () => _update(_s.copyWith(theme: 'bay')),
@@ -310,27 +311,27 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
             const SizedBox(height: 10),
             _PaletteCard(
               title: '熔岩晚霞',
-              subtitle: '赤陶橙红主色配暖白/炭棕背景',
+              subtitle: '温暖明快的落日橙红主题',
               selected: _s.theme == 'lava',
               swatches: [lavaPreview.primary, lavaPreview.primaryContainer, lavaPreview.tertiary],
               onTap: () => _update(_s.copyWith(theme: 'lava')),
             ),
             const SizedBox(height: 22),
 
-            Text('界面材质风格', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
+            Text('界面风格', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
             const SizedBox(height: 10),
             _NavStyleCard(
               icon: Icons.water_drop_outlined,
-              title: '高浓度液态玻璃 (Liquid Glass)',
-              subtitle: '柔光环境画布、Impeller 玻璃卡片、渐进模糊边缘与果冻导航栏',
+              title: '液态玻璃',
+              subtitle: '柔和光晕背景搭配通透玻璃卡片与浮动导航栏',
               selected: _s.navStyle != 'classic',
               onTap: () => _update(_s.copyWith(navStyle: 'liquid')),
             ),
             const SizedBox(height: 10),
             _NavStyleCard(
               icon: Icons.blur_on_rounded,
-              title: '经典纯净 Material 3',
-              subtitle: '无背景光晕的纯净 M3 实色卡片搭配轻量悬浮毛玻璃胶囊',
+              title: '简洁纯色',
+              subtitle: '清爽利落的纯色卡片与轻量悬浮导航栏',
               selected: _s.navStyle == 'classic',
               onTap: () => _update(_s.copyWith(navStyle: 'classic')),
             ),
@@ -501,7 +502,7 @@ class _StorageSubPageState extends State<_StorageSubPage> {
       await NativeBridge.instance.call('clearCache');
       await _reloadStorage();
       await widget.onRefresh();
-      widget.onToast('已清理临时缓存与解压暂存区');
+      widget.onToast('已清理临时缓存');
     } catch (e) {
       widget.onToast('清理失败：$e');
     } finally {
@@ -516,7 +517,7 @@ class _StorageSubPageState extends State<_StorageSubPage> {
       await NativeBridge.instance.call('resetCloneState');
       await _reloadStorage();
       await widget.onRefresh();
-      widget.onToast('已重置游戏克隆状态，下次启动将自动重新提取');
+      widget.onToast('已重置完成，下次启动游戏会自动重新准备文件');
     } catch (e) {
       widget.onToast('操作失败：$e');
     } finally {
@@ -531,7 +532,7 @@ class _StorageSubPageState extends State<_StorageSubPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('存储空间与清理', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text('存储与清理', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         body: ListView(
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -541,17 +542,17 @@ class _StorageSubPageState extends State<_StorageSubPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('App 私有沙盒空间占用', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  const Text('应用空间占用', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  InfoLine(label: '游戏程序集 (Assemblies)', value: _fmtBytes(s?.assembliesBytes ?? 0)),
-                  InfoLine(label: '游戏资源 (Content)', value: _fmtBytes(s?.assetsBytes ?? 0)),
-                  InfoLine(label: 'Mods 模组', value: _fmtBytes(s?.modsBytes ?? 0)),
-                  InfoLine(label: 'SDWModFixes 插件', value: _fmtBytes(s?.modFixesBytes ?? 0)),
-                  InfoLine(label: '游戏存档 (Saves)', value: _fmtBytes(s?.savesBytes ?? 0)),
-                  InfoLine(label: '归档备份 (Backups)', value: _fmtBytes(s?.backupsBytes ?? 0)),
-                  InfoLine(label: '临时缓存 (Cache)', value: _fmtBytes(s?.cacheBytes ?? 0)),
+                  InfoLine(label: '游戏运行文件', value: _fmtBytes(s?.assembliesBytes ?? 0)),
+                  InfoLine(label: '游戏画面与音效', value: _fmtBytes(s?.assetsBytes ?? 0)),
+                  InfoLine(label: '已装模组', value: _fmtBytes(s?.modsBytes ?? 0)),
+                  InfoLine(label: '兼容补丁', value: _fmtBytes(s?.modFixesBytes ?? 0)),
+                  InfoLine(label: '游戏存档', value: _fmtBytes(s?.savesBytes ?? 0)),
+                  InfoLine(label: '备份文件', value: _fmtBytes(s?.backupsBytes ?? 0)),
+                  InfoLine(label: '临时缓存', value: _fmtBytes(s?.cacheBytes ?? 0)),
                   const Divider(height: 18),
-                  InfoLine(label: '数据根目录', value: s?.activeDataRoot ?? '-', mono: true),
+                  InfoLine(label: '存放位置', value: s?.activeDataRoot ?? '-', mono: true),
                 ],
               ),
             ),
@@ -571,7 +572,7 @@ class _StorageSubPageState extends State<_StorageSubPage> {
                   child: OutlinedButton.icon(
                     onPressed: _busy ? null : _resetClone,
                     icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                    label: const Text('重置克隆'),
+                    label: const Text('重装游戏文件'),
                   ),
                 ),
               ],
@@ -603,7 +604,7 @@ class _AboutSubPage extends StatelessWidget {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('关于 ReSDW Launcher', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text('关于软件', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         body: ListView(
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -629,17 +630,27 @@ class _AboutSubPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'v${status?.launcherVersion ?? '0.2.0'} · Flutter Rich Liquid Glass',
+                    '星露谷物语安卓模组启动器${(status?.launcherVersion ?? '').isNotEmpty ? ' · v${status!.launcherVersion}' : ''}',
                     style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                   ),
                   const SizedBox(height: 14),
                   const Divider(),
                   const SizedBox(height: 8),
-                  const InfoLine(label: '界面渲染引擎', value: 'Flutter Impeller + Liquid Glass'),
-                  const InfoLine(label: '宿主与游戏运行时', value: '.NET 9 for Android (:game 隔离)'),
-                  InfoLine(label: 'SMAPI 核心', value: 'SMAPI-Android v${status?.smapiVersion ?? '4.5.2.0'}'),
-                  InfoLine(label: '原生核心加速', value: status?.rustCoreVersion ?? 'resdw_core/0.2.0', mono: true),
-                  const InfoLine(label: '16 KB 页对齐', value: 'ARM64 ELF 0x4000 (Android 15+)'),
+                  InfoLine(
+                    label: '软件版本',
+                    value: (status?.launcherVersion ?? '').isNotEmpty ? 'v${status!.launcherVersion}' : '-',
+                  ),
+                  InfoLine(
+                    label: 'SMAPI 版本',
+                    value: (status?.smapiVersion ?? '').isNotEmpty ? 'v${status!.smapiVersion}' : '待准备',
+                  ),
+                  InfoLine(
+                    label: '支持游戏',
+                    value: (status?.minSupportedGameVersion ?? '').isNotEmpty
+                        ? '《星露谷物语》${status!.minSupportedGameVersion}+ 正版'
+                        : '《星露谷物语》正版',
+                  ),
+                  const InfoLine(label: '使用权限', value: '免 Root · 免 Shizuku · 免额外授权'),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -662,7 +673,7 @@ class _AboutSubPage extends StatelessWidget {
                         );
                       },
                       icon: const Icon(Icons.explore_outlined, size: 18),
-                      label: const Text('重新查看首次引导指南'),
+                      label: const Text('重新查看新手引导'),
                     ),
                   ),
                 ],
@@ -673,13 +684,12 @@ class _AboutSubPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('开源致谢', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                  const Text('鸣谢', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   Text(
-                    '• SMAPI (Pathoschild) & SMAPI-Android / SDWModFixes\n'
-                    '• Flutter Engine & liquid_glass_widgets (Impeller Shaders)\n'
-                    '• .NET 9 for Android / MonoMod / Lib.Harmony\n'
-                    '• Rust zip / miniz_oxide / walkdir / serde',
+                    '• Pathoschild SMAPI 与安卓移植社区\n'
+                    '• SMAPI-Android 与 SDWModFixes 兼容补丁\n'
+                    '• Flutter、.NET 与 Rust 开源生态',
                     style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.6),
                   ),
                 ],
@@ -744,8 +754,8 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('恢复归档快照'),
-        content: Text('将把「${bk.name}」（${bk.type == 'mod' ? '模组' : '存档'}）恢复到本地目录，是否继续？'),
+        title: const Text('恢复备份'),
+        content: Text('将把「${bk.name}」（${bk.type == 'mod' ? '模组' : '存档'}）恢复到当前列表中，是否继续？'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('立即恢复')),
@@ -775,8 +785,8 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除备份快照'),
-        content: Text('将永久删除归档文件「${bk.name}」(${_fmtSize(bk.sizeBytes)})，此操作不可撤销。'),
+        title: const Text('删除备份'),
+        content: Text('将永久删除备份「${bk.name}」(${_fmtSize(bk.sizeBytes)})，删除后无法恢复。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(
@@ -795,7 +805,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     NativeBridge.instance.haptic('confirm');
     try {
       await NativeBridge.instance.call('deleteBackup', {'fileName': bk.fileName});
-      widget.onToast('已删除快照 ${bk.name}');
+      widget.onToast('已删除备份 ${bk.name}');
       await _reload();
     } catch (e) {
       widget.onToast('删除失败：$e');
@@ -819,7 +829,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('备份快照管理', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text('备份管理', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         body: RefreshIndicator(
           onRefresh: _reload,
@@ -854,8 +864,8 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
               if (filtered.isEmpty)
                 const EmptyStateCard(
                   icon: Icons.backup_outlined,
-                  title: '暂无匹配的备份快照',
-                  subtitle: '在「Mod 管理」或「存档管理」中点击一键备份后，归档文件会集中保存在这里。',
+                  title: '还没有备份记录',
+                  subtitle: '在「Mod 管理」或「存档管理」里点击备份后，文件都会保存在这里，随时可以恢复。',
                 )
               else
                 for (final bk in filtered) ...[

@@ -1,9 +1,14 @@
+using System.Collections.Concurrent;
+using System.Text;
 using Android.App;
 
 namespace ReSDW.Launcher.Core;
 
 public static class PathsConfig
 {
+    private static readonly ConcurrentQueue<string> LogQueue = new();
+    private static readonly AutoResetEvent LogSignal = new(false);
+    private static int _logWorkerStarted;
     public static string ExternalFilesDir =>
         Application.Context.GetExternalFilesDir(null)?.AbsolutePath
         ?? Application.Context.FilesDir!.AbsolutePath;
@@ -38,7 +43,11 @@ public static class PathsConfig
     public static string SmapiDllPath => Path.Combine(AssembliesDir, "StardewModdingAPI.dll");
     public static string ClonerStatePath => Path.Combine(ExternalFilesDir, "cloner_state.json");
     public static string BundledCoreVersionPath => Path.Combine(AssembliesDir, "mobile-core.version");
-    public static string BundledModFixesVersionPath => Path.Combine(ModFixesDir, "mod-fixes.version");
+    /// <summary>
+    /// Stored in app-private InternalFilesDir (always owned by app UID, unaffected when user clears ModFixes/).
+    /// Tracks which bundled plugins were seeded so user-deleted or newer online/ZIP plugins are never overwritten.
+    /// </summary>
+    public static string ModFixesInstallStatePath => Path.Combine(InternalFilesDir, "modfixes-install-state.json");
     public static string SettingsPath => Path.Combine(ExternalFilesDir, "launcher-settings.json");
     public static string LauncherLogPath => Path.Combine(ExternalFilesDir, "launcher.log");
     public static string LatestSmapiLogPath => Path.Combine(ErrorLogsDir, "SMAPI-latest.txt");
@@ -49,13 +58,58 @@ public static class PathsConfig
         Directory.CreateDirectory(AssetsDir);
         Directory.CreateDirectory(ErrorLogsDir);
         Directory.CreateDirectory(DiagnosticsDir);
-        Directory.CreateDirectory(ModFixesDir);
-        Directory.CreateDirectory(ModsDir);
-        Directory.CreateDirectory(DisabledModsDir);
-        Directory.CreateDirectory(SavesDir);
+        EnsureAppWritableDirectory(ModFixesDir);
+        EnsureAppWritableDirectory(ModsDir);
+        EnsureAppWritableDirectory(DisabledModsDir);
+        EnsureAppWritableDirectory(SavesDir);
         Directory.CreateDirectory(HiddenSavesDir);
         Directory.CreateDirectory(BackupsDir);
         Directory.CreateDirectory(StagingDir);
+    }
+
+    /// <summary>
+    /// Ensures a directory inside ExternalFilesDir is readable and writable by the app UID.
+    /// On Android 14-17, if an external tool (Shizuku / MT Manager / ADB) recreated e.g. ModFixes/
+    /// as UID shell with mode 770, the app UID gets EACCES even to list it. Because the parent
+    /// ExternalFilesDir is owned by the app UID, we can rmdir (if empty) or rename it aside and
+    /// recreate a clean app-owned directory automatically.
+    /// </summary>
+    public static void EnsureAppWritableDirectory(string dirPath)
+    {
+        Directory.CreateDirectory(dirPath);
+        try
+        {
+            using var e = Directory.EnumerateFileSystemEntries(dirPath).GetEnumerator();
+            e.MoveNext();
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            try
+            {
+                Directory.Delete(dirPath, recursive: false);
+            }
+            catch
+            {
+                try
+                {
+                    string quarantine = $"{dirPath}.locked_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+                    Directory.Move(dirPath, quarantine);
+                }
+                catch { }
+            }
+
+            try
+            {
+                Directory.CreateDirectory(dirPath);
+                AppendLauncherLog($"Self-healed unreadable cross-UID directory: {dirPath}");
+            }
+            catch (Exception ex)
+            {
+                AppendLauncherLog($"Failed to self-heal directory {dirPath}: {ex.Message}");
+            }
+        }
+        catch { }
     }
 
     public static string SafePath(string raw)
@@ -80,13 +134,58 @@ public static class PathsConfig
     {
         try
         {
-            Directory.CreateDirectory(ExternalFilesDir);
             string line = $"[{DateTime.UtcNow:O}] [PID:{Android.OS.Process.MyPid()}] {message}{System.Environment.NewLine}";
-            File.AppendAllText(LauncherLogPath, line);
+            LogQueue.Enqueue(line);
+            EnsureLogWorkerStarted();
+            LogSignal.Set();
         }
         catch
         {
             // Ignore logging failures
+        }
+    }
+
+    private static void EnsureLogWorkerStarted()
+    {
+        if (Interlocked.CompareExchange(ref _logWorkerStarted, 1, 0) != 0)
+            return;
+
+        var thread = new Thread(DrainLauncherLogLoop)
+        {
+            Name = "ReSDW-LauncherLog",
+            IsBackground = true,
+            Priority = System.Threading.ThreadPriority.BelowNormal
+        };
+        thread.Start();
+    }
+
+    private static void DrainLauncherLogLoop()
+    {
+        var sb = new StringBuilder(1024);
+        while (true)
+        {
+            try
+            {
+                LogSignal.WaitOne(250);
+                if (LogQueue.IsEmpty) continue;
+
+                sb.Clear();
+                while (LogQueue.TryDequeue(out string? line))
+                {
+                    sb.Append(line);
+                    if (sb.Length >= 16384) break;
+                }
+
+                if (sb.Length > 0)
+                {
+                    Directory.CreateDirectory(ExternalFilesDir);
+                    File.AppendAllText(LauncherLogPath, sb.ToString());
+                }
+            }
+            catch
+            {
+                // Ignore background logging failures
+            }
         }
     }
 }

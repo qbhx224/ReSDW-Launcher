@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>com.resdw.launcher</ApplicationId>
-    <ApplicationVersion>6</ApplicationVersion>
-    <ApplicationDisplayVersion>0.6.0</ApplicationDisplayVersion>
+    <ApplicationVersion>7</ApplicationVersion>
+    <ApplicationDisplayVersion>0.7.0</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>28</SupportedOSPlatformVersion>
     <TargetPlatformVersion>35.0</TargetPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
@@ -81,7 +81,12 @@
     <AndroidJavaSource Update="Java\FlutterLauncherActivity.java" Bind="false" />
   </ItemGroup>
 
-  <!-- Bundled SMAPI 4.5.2 core + built Vite/React Web UI -->
+  <!-- Mono VM GC tuning (read by libmonosgen-2.0.so before any managed code executes) -->
+  <ItemGroup>
+    <AndroidEnvironment Include="Environment.txt" />
+  </ItemGroup>
+
+  <!-- Bundled SMAPI 4.5.2 core + SDWModFixes v2 -->
   <ItemGroup>
     <AndroidAsset Include="Assets\**\*" LogicalName="%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../bridge/native_bridge.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
+import 'screen_key_page.dart';
 
 class SmapiPage extends StatelessWidget {
   final GameStatus? status;
@@ -27,13 +29,13 @@ class SmapiPage extends StatelessWidget {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('重装游戏克隆与 SMAPI 核心'),
+        title: const Text('重新准备游戏文件'),
         content: const Text(
-          '将清除当前已解压的程序集与核心标记，下次启动时通过 Rust 引擎重新并行提取并同步自编译 SMAPI 核心。你的 Mod 与存档完全不受影响。',
+          '将重新提取游戏本体与 SMAPI 文件，适合解决更新游戏后进不去或文件损坏的情况。你的模组和存档完全不会丢失。',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认重置')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认修复')),
         ],
       ),
     );
@@ -41,7 +43,7 @@ class SmapiPage extends StatelessWidget {
     NativeBridge.instance.haptic('confirm');
     try {
       await NativeBridge.instance.call('resetCloneState');
-      onToast('已重置游戏克隆状态，下次启动将自动重新提取');
+      onToast('已重置完成，下次启动游戏时会自动重新准备');
       await onRefresh();
     } catch (e) {
       onToast('操作失败：$e');
@@ -52,6 +54,13 @@ class SmapiPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final enabledFixes = modFixes.where((f) => f.enabled).length;
+    ModFixPlugin? screenKeyPlugin;
+    for (final f in modFixes) {
+      if (f.configEditor == 'screen_key_overlay') {
+        screenKeyPlugin = f;
+        break;
+      }
+    }
     final errCount = diag?.errorCount ?? 0;
     final warnCount = diag?.warnCount ?? 0;
     final topPad = MediaQuery.of(context).padding.top;
@@ -88,12 +97,14 @@ class SmapiPage extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'SMAPI-Android v${status?.smapiVersion ?? '4.5.2.0'}',
+                            (status?.smapiVersion ?? '').isNotEmpty
+                                ? 'SMAPI v${status!.smapiVersion}'
+                                : 'SMAPI 模组核心',
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '自编译开源核心 · 独立 :game 进程隔离',
+                            '模组加载核心 · 独立运行更稳定',
                             style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                           ),
                         ],
@@ -108,7 +119,7 @@ class SmapiPage extends StatelessWidget {
                         borderRadius: BorderRadius.circular(99),
                       ),
                       child: Text(
-                        status?.cloneReady == true ? '已就绪' : '待同步',
+                        status?.cloneReady == true ? '已就绪' : '待准备',
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
@@ -124,21 +135,16 @@ class SmapiPage extends StatelessWidget {
                 const Divider(),
                 const SizedBox(height: 8),
                 InfoLine(
-                  label: '正版游戏版本',
+                  label: '游戏版本',
                   value: status?.gameInstalled == true ? status!.gameVersion : '未检测到',
                 ),
                 InfoLine(
-                  label: 'Rust 原生核心',
-                  value: status?.rustCoreVersion ?? '检测中...',
-                  mono: true,
+                  label: '手机适配补丁',
+                  value: '$enabledFixes / ${modFixes.length} 已开启',
                 ),
                 InfoLine(
-                  label: '兼容修复插件',
-                  value: '$enabledFixes / ${modFixes.length} 已启用',
-                ),
-                InfoLine(
-                  label: 'Android API',
-                  value: status != null ? 'API ${status!.androidApi}' : '-',
+                  label: '系统版本接口',
+                  value: status != null ? 'Android (API ${status!.androidApi})' : '-',
                 ),
                 const SizedBox(height: 12),
                 SizedBox(
@@ -146,7 +152,7 @@ class SmapiPage extends StatelessWidget {
                   child: FilledButton.tonalIcon(
                     onPressed: () => _resetClone(context),
                     icon: const Icon(Icons.sync_rounded, size: 18),
-                    label: const Text('重装游戏克隆与 SMAPI 核心'),
+                    label: const Text('修复并重新准备游戏文件'),
                   ),
                 ),
               ],
@@ -154,12 +160,32 @@ class SmapiPage extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
+          if (screenKeyPlugin != null) ...[
+            _HubTile(
+              icon: Icons.keyboard_alt_outlined,
+              iconBg: cs.primaryContainer,
+              iconFg: cs.onPrimaryContainer,
+              title: screenKeyPlugin.name.isNotEmpty ? screenKeyPlugin.name : '屏幕快捷键',
+              subtitle: screenKeyPlugin.enabled
+                  ? '自定义游戏内悬浮按键与预设方案'
+                  : '插件当前已关闭，开启后在游戏内生效',
+              onTap: () {
+                NativeBridge.instance.haptic();
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => ScreenKeyPage(onToast: onToast),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
           _HubTile(
             icon: Icons.build_circle_outlined,
-            iconBg: cs.primaryContainer,
-            iconFg: cs.onPrimaryContainer,
-            title: 'SDWModFixes 兼容插件',
-            subtitle: '$enabledFixes / ${modFixes.length} 个热插拔修复已启用',
+            iconBg: cs.secondaryContainer,
+            iconFg: cs.onSecondaryContainer,
+            title: '模组兼容补丁',
+            subtitle: '$enabledFixes / ${modFixes.length} 个手机端适配补丁已开启',
             onTap: () {
               NativeBridge.instance.haptic();
               Navigator.of(context).push(
@@ -178,8 +204,8 @@ class SmapiPage extends StatelessWidget {
             icon: Icons.tune_rounded,
             iconBg: cs.secondaryContainer,
             iconFg: cs.onSecondaryContainer,
-            title: '运行时补丁与预检',
-            subtitle: '管理 8ms 预算、ADB 限流、内存悬浮与兼容补丁',
+            title: '流畅度与兼容设置',
+            subtitle: '防卡顿优化、启动检查与机型适配',
             onTap: () {
               NativeBridge.instance.haptic();
               Navigator.of(context).push(
@@ -197,10 +223,10 @@ class SmapiPage extends StatelessWidget {
             icon: Icons.article_outlined,
             iconBg: errCount > 0 ? cs.errorContainer : cs.tertiaryContainer,
             iconFg: errCount > 0 ? cs.onErrorContainer : cs.onTertiaryContainer,
-            title: 'SMAPI 日志与崩溃诊断',
+            title: '运行日志与排错',
             subtitle: errCount > 0 || warnCount > 0
-                ? '$errCount 条错误 · $warnCount 条警告'
-                : '彩色高亮查看 120KB 实时日志、退出原因或上传 smapi.io',
+                ? '发现 $errCount 条错误 · $warnCount 条提醒'
+                : '查看运行记录，闪退时可一键求助',
             onTap: () {
               NativeBridge.instance.haptic();
               Navigator.of(context).push(
@@ -222,7 +248,7 @@ class SmapiPage extends StatelessWidget {
         child: PinnedBlurHeader(
           child: const ScreenHeader(
             title: 'SMAPI',
-            subtitle: '核心运行时、兼容插件与诊断',
+            subtitle: '兼容补丁、运行选项与问题排查',
           ),
         ),
       ),
@@ -305,14 +331,26 @@ class _ModFixesSubPage extends StatefulWidget {
 
 class _ModFixesSubPageState extends State<_ModFixesSubPage> {
   late List<ModFixPlugin> _fixes;
+  StreamSubscription<NativeEvent>? _eventSub;
 
   @override
   void initState() {
     super.initState();
     _fixes = List.of(widget.initialFixes);
+    _eventSub = NativeBridge.instance.events.listen((ev) {
+      if (ev.name == 'refresh' && mounted) {
+        _reload(syncParent: false);
+      }
+    });
   }
 
-  Future<void> _reload() async {
+  @override
+  void dispose() {
+    _eventSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _reload({bool syncParent = true}) async {
     final raw = await NativeBridge.instance.call('getModFixes');
     if (raw is List && mounted) {
       setState(() {
@@ -322,7 +360,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
             .toList();
       });
     }
-    await widget.onRefresh();
+    if (syncParent) await widget.onRefresh();
   }
 
   Future<void> _toggle(ModFixPlugin item, bool val) async {
@@ -337,6 +375,9 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                   targetModId: f.targetModId,
                   version: f.version,
                   enabled: val,
+                  configurable: f.configurable,
+                  configEditor: f.configEditor,
+                  hotReload: f.hotReload,
                 )
               : f)
           .toList();
@@ -347,6 +388,93 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     } catch (e) {
       widget.onToast('切换插件失败：$e');
       await _reload();
+    }
+  }
+
+  Future<void> _openPluginSettings(ModFixPlugin item) async {
+    NativeBridge.instance.haptic();
+    if (item.configEditor == 'screen_key_overlay') {
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => ScreenKeyPage(onToast: widget.onToast)),
+      );
+      return;
+    }
+
+    try {
+      final raw = await NativeBridge.instance.call('getPluginConfig', {'pluginId': item.id});
+      if (!mounted || raw is! Map) return;
+      final payload = Map<String, dynamic>.from(raw);
+      final cfg = payload['config'] is Map
+          ? Map<String, dynamic>.from(payload['config'] as Map)
+          : <String, dynamic>{};
+      final schema = (payload['schema'] as List? ?? const [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      final hotReload = payload['hotReload'] == true || item.hotReload;
+      if (schema.isEmpty) {
+        widget.onToast('此插件暂无可调整的配置项');
+        return;
+      }
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (ctx) => _PluginConfigSheet(
+          plugin: item,
+          hotReload: hotReload,
+          schema: schema,
+          initialConfig: cfg,
+          onSaved: () => widget.onToast('已保存「${item.name}」设置'),
+          onError: widget.onToast,
+        ),
+      );
+    } catch (e) {
+      widget.onToast('读取补丁设置失败：$e');
+    }
+  }
+
+  Future<void> _deletePlugin(ModFixPlugin item) async {
+    final displayName = item.name.isNotEmpty ? item.name : item.id;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('卸载兼容补丁'),
+        content: Text('确定卸载「$displayName」吗？该插件的配置及关联数据（如快存备份或快捷键预设）也会一并清理，不会影响你的模组与主存档。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('卸载'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    NativeBridge.instance.haptic('confirm');
+    try {
+      await NativeBridge.instance.call('deleteModFix', {'id': item.id});
+      widget.onToast('已卸载「$displayName」');
+      await _reload();
+    } catch (e) {
+      widget.onToast('卸载失败：$e');
+    }
+  }
+
+  Future<void> _restoreBundled() async {
+    NativeBridge.instance.haptic('confirm');
+    try {
+      final res = await NativeBridge.instance.call('restoreBundledModFixes');
+      await _reload();
+      final cnt = (res is Map ? res['count'] : null) ?? _fixes.length;
+      widget.onToast('已恢复 $cnt 个内置兼容补丁');
+    } catch (e) {
+      widget.onToast('恢复失败：$e');
     }
   }
 
@@ -366,20 +494,31 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('SDWModFixes 插件', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text('模组兼容补丁', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         floatingActionButton: GlassFab(
           icon: Icons.add_rounded,
-          tooltip: '导入兼容插件',
+          tooltip: '导入兼容补丁',
           onPressed: _importPlugin,
         ),
         body: _fixes.isEmpty
-            ? const Padding(
-                padding: EdgeInsets.all(20),
-                child: EmptyStateCard(
-                  icon: Icons.build_circle_outlined,
-                  title: '暂无兼容修复插件',
-                  subtitle: '点击右下角导入额外的 SDWModFixes (.zip / .dll) 插件包。',
+            ? Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const EmptyStateCard(
+                      icon: Icons.build_circle_outlined,
+                      title: '暂无兼容补丁',
+                      subtitle: '点击右下角 + 号导入补丁包，或恢复启动器自带的默认补丁。',
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.tonalIcon(
+                      onPressed: _restoreBundled,
+                      icon: const Icon(Icons.restore_rounded, size: 18),
+                      label: const Text('恢复内置适配补丁'),
+                    ),
+                  ],
                 ),
               )
             : RefreshIndicator(
@@ -391,32 +530,22 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, i) {
                     final f = _fixes[i];
+                    final displayName = f.name.isNotEmpty ? f.name : f.id;
                     return GlassSurfaceCard(
                       lightweight: true,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          LetterAvatar(letter: f.name.isNotEmpty ? f.name : f.id, active: f.enabled),
+                          LetterAvatar(letter: displayName, active: f.enabled),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  f.name,
+                                  displayName,
                                   style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'v${f.version}${f.targetModId.isNotEmpty ? ' · 目标 ${f.targetModId}' : ''}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: cs.onSurfaceVariant,
-                                    fontFamily: 'monospace',
-                                  ),
                                 ),
                                 if (f.description.isNotEmpty) ...[
                                   const SizedBox(height: 4),
@@ -432,9 +561,22 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                               ],
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 2),
+                          if (f.configurable)
+                            IconButton(
+                              onPressed: () => _openPluginSettings(f),
+                              icon: Icon(Icons.tune_rounded, size: 19, color: cs.primary),
+                              tooltip: '配置此补丁',
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          IconButton(
+                            onPressed: () => _deletePlugin(f),
+                            icon: Icon(Icons.delete_outline_rounded, size: 19, color: cs.onSurfaceVariant),
+                            tooltip: '卸载此补丁',
+                            visualDensity: VisualDensity.compact,
+                          ),
                           Transform.scale(
-                            scale: 0.86,
+                            scale: 0.84,
                             child: Switch(
                               value: f.enabled,
                               onChanged: (v) => _toggle(f, v),
@@ -485,7 +627,7 @@ class _RuntimePatchesSubPageState extends State<_RuntimePatchesSubPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('运行时补丁与预检', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text('流畅度与兼容设置', style: TextStyle(fontWeight: FontWeight.w700)),
         ),
         body: ListView(
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
@@ -496,22 +638,22 @@ class _RuntimePatchesSubPageState extends State<_RuntimePatchesSubPage> {
               child: Column(
                 children: [
                   SwitchListTile(
-                    title: const Text('8ms 纹理队列帧预算', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('控制大型 Mod 纹理加载卡顿，保持 60/120fps 流畅帧率'),
+                    title: const Text('加载防卡顿优化', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('分散大型模组加载压力，减少切图和游玩时的掉帧'),
                     value: _s.enable8msBudgetPatch,
                     onChanged: (v) => _update(_s.copyWith(enable8msBudgetPatch: v)),
                   ),
                   const Divider(),
                   SwitchListTile(
-                    title: const Text('ADB 日志节流保护', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('抑制高频 TRACE/DEBUG 输出，减少 JNI 与 I/O 抖动'),
+                    title: const Text('减少后台日志开销', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('过滤多余调试记录，降低手机发热与卡顿'),
                     value: _s.enableAdbLogThrottle,
                     onChanged: (v) => _update(_s.copyWith(enableAdbLogThrottle: v)),
                   ),
                   const Divider(),
                   SwitchListTile(
-                    title: const Text('启动前 Mod 冲突预检', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('启动游戏前自动检查重复 UniqueID 与缺失前置依赖'),
+                    title: const Text('启动前检查模组问题', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('进游戏前自动排查缺少前置或重复安装的模组'),
                     value: _s.enableLaunchPreflight,
                     onChanged: (v) => _update(_s.copyWith(enableLaunchPreflight: v)),
                   ),
@@ -524,22 +666,22 @@ class _RuntimePatchesSubPageState extends State<_RuntimePatchesSubPage> {
               child: Column(
                 children: [
                   SwitchListTile(
-                    title: const Text('游戏线程方向兼容修复', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('修复高版本 Android 下横屏切换与渲染线程死锁'),
+                    title: const Text('横屏显示防卡死', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('避免部分新系统手机在旋转屏幕时画面卡住'),
                     value: _s.enableGameThreadOrientation,
                     onChanged: (v) => _update(_s.copyWith(enableGameThreadOrientation: v)),
                   ),
                   const Divider(),
                   SwitchListTile(
-                    title: const Text('卓易通 / 鸿蒙兼容层修复', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('检测非标准容器环境并自动启用输入与路径兼容补丁'),
+                    title: const Text('华为 / 鸿蒙容器兼容', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('在鸿蒙卓易通等特殊环境下自动开启防闪退适配'),
                     value: _s.enableDroitongFix,
                     onChanged: (v) => _update(_s.copyWith(enableDroitongFix: v)),
                   ),
                   const Divider(),
                   SwitchListTile(
-                    title: const Text('游戏内实时内存悬浮监控', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('在 :game 进程角落显示 Native/Managed 堆内存占用'),
+                    title: const Text('游戏内显示帧率与内存', style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: const Text('在游戏画面右上角显示实时帧率（FPS）与内存占用'),
                     value: _s.enableMemoryOverlay,
                     onChanged: (v) => _update(_s.copyWith(enableMemoryOverlay: v)),
                   ),
@@ -570,7 +712,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   final _searchCtrl = TextEditingController();
   DiagnosticsSnapshot? _diag;
   String _level = 'all';
-  List<String> _lines = const [];
+  List<LogLine> _lines = const [];
   int _errorCount = 0;
   int _warnCount = 0;
   int _matchedLines = 0;
@@ -582,8 +724,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   void initState() {
     super.initState();
     _diag = widget.initialDiag;
-    final initialText = widget.initialDiag?.latestLog ?? '正在读取 SMAPI 日志...';
-    _lines = initialText.split('\n');
+    _lines = const [LogLine(text: '正在读取 SMAPI 日志...', level: 'info')];
     _errorCount = widget.initialDiag?.errorCount ?? 0;
     _warnCount = widget.initialDiag?.warnCount ?? 0;
     _refreshLogs();
@@ -613,8 +754,18 @@ class _LogsSubPageState extends State<_LogsSubPage> {
           _diag = DiagnosticsSnapshot.fromJson(Map<String, dynamic>.from(diagRaw));
         }
         if (logRaw is Map) {
-          final text = (logRaw['filteredText'] ?? '').toString();
-          _lines = text.isEmpty ? const ['(无匹配日志行)'] : text.split('\n');
+          final rawLines = logRaw['lines'];
+          if (rawLines is List && rawLines.isNotEmpty) {
+            _lines = rawLines
+                .whereType<Map>()
+                .map((e) => LogLine.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+          } else {
+            final text = (logRaw['filteredText'] ?? '').toString();
+            _lines = text.isEmpty
+                ? const [LogLine(text: '(无匹配日志行)', level: 'info')]
+                : text.split('\n').map((t) => LogLine(text: t, level: 'info')).toList();
+          }
           _errorCount = (logRaw['errorCount'] as num?)?.toInt() ?? _diag?.errorCount ?? 0;
           _warnCount = (logRaw['warnCount'] as num?)?.toInt() ?? _diag?.warnCount ?? 0;
           _matchedLines = (logRaw['matchedLines'] as num?)?.toInt() ?? _lines.length;
@@ -630,10 +781,10 @@ class _LogsSubPageState extends State<_LogsSubPage> {
 
   Future<void> _copyReport() async {
     NativeBridge.instance.haptic('confirm');
-    final report = _diag?.redactedReport ?? _lines.join('\n');
+    final report = _diag?.redactedReport ?? _lines.map((l) => l.text).join('\n');
     try {
       await NativeBridge.instance.call('copyText', {'text': report});
-      widget.onToast('已复制脱敏诊断报告到剪贴板');
+      widget.onToast('已复制排错信息，可直接发给他人求助');
     } catch (e) {
       widget.onToast('复制失败：$e');
     }
@@ -643,7 +794,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     NativeBridge.instance.haptic();
     try {
       await NativeBridge.instance.call('copyText', {'text': line});
-      widget.onToast('已复制该行日志');
+      widget.onToast('已复制该行记录');
     } catch (_) {}
   }
 
@@ -653,50 +804,46 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     try {
       final res = await NativeBridge.instance.call('uploadLog');
       final url = res is Map ? res['url']?.toString() : null;
-      widget.onToast(url != null ? '已上传并复制链接：$url' : '上传完成');
+      widget.onToast(url != null ? '已生成并复制链接：$url' : '上传完成');
     } catch (e) {
-      widget.onToast('上传 smapi.io 失败：$e');
+      widget.onToast('生成日志链接失败：$e');
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
   }
 
-  static ({Color fg, Color? bg, FontWeight weight}) _classifyLine(
-    String line,
+  static ({Color fg, Color? bg, FontWeight weight}) _styleForLevel(
+    String level,
     ColorScheme cs,
     bool isDark,
   ) {
-    final upper = line.toUpperCase();
-    if (upper.contains(' ERROR ') ||
-        upper.contains(' ALERT ') ||
-        upper.contains(' CRITICAL ') ||
-        line.contains('Exception:')) {
-      return (
-        fg: cs.error,
-        bg: cs.errorContainer.withValues(alpha: isDark ? 0.34 : 0.48),
-        weight: FontWeight.w600,
-      );
+    switch (level) {
+      case 'error':
+        return (
+          fg: cs.error,
+          bg: cs.errorContainer.withValues(alpha: isDark ? 0.34 : 0.48),
+          weight: FontWeight.w600,
+        );
+      case 'warn':
+        final amber = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+        return (
+          fg: amber,
+          bg: amber.withValues(alpha: isDark ? 0.14 : 0.12),
+          weight: FontWeight.w600,
+        );
+      case 'trace':
+        return (
+          fg: cs.onSurfaceVariant.withValues(alpha: 0.72),
+          bg: null,
+          weight: FontWeight.w400,
+        );
+      default:
+        return (
+          fg: cs.onSurface,
+          bg: null,
+          weight: FontWeight.w500,
+        );
     }
-    if (upper.contains(' WARN ')) {
-      final amber = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
-      return (
-        fg: amber,
-        bg: amber.withValues(alpha: isDark ? 0.14 : 0.12),
-        weight: FontWeight.w600,
-      );
-    }
-    if (upper.contains(' TRACE ') || upper.contains(' DEBUG ')) {
-      return (
-        fg: cs.onSurfaceVariant.withValues(alpha: 0.72),
-        bg: null,
-        weight: FontWeight.w400,
-      );
-    }
-    return (
-      fg: cs.onSurface,
-      bg: null,
-      weight: FontWeight.w500,
-    );
   }
 
   @override
@@ -707,12 +854,12 @@ class _LogsSubPageState extends State<_LogsSubPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('SMAPI 日志与诊断', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: const Text('运行日志与排错', style: TextStyle(fontWeight: FontWeight.w700)),
           actions: [
             IconButton(
               onPressed: _loading ? null : _refreshLogs,
               icon: const Icon(Icons.refresh_rounded),
-              tooltip: '刷新日志',
+              tooltip: '刷新记录',
             ),
           ],
         ),
@@ -723,13 +870,13 @@ class _LogsSubPageState extends State<_LogsSubPage> {
             Row(
               children: [
                 _Pill(
-                  label: 'ERR $_errorCount',
+                  label: '错误 $_errorCount',
                   bg: _errorCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
                   fg: _errorCount > 0 ? cs.onErrorContainer : cs.onSurfaceVariant,
                 ),
                 const SizedBox(width: 8),
                 _Pill(
-                  label: 'WARN $_warnCount',
+                  label: '提醒 $_warnCount',
                   bg: _warnCount > 0
                       ? (isDark ? const Color(0xFF4D3800) : const Color(0xFFFFEDC2))
                       : cs.surfaceContainerHighest,
@@ -753,7 +900,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   child: FilledButton.tonalIcon(
                     onPressed: _copyReport,
                     icon: const Icon(Icons.copy_rounded, size: 17),
-                    label: const Text('复制脱敏报告'),
+                    label: const Text('复制排错信息'),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -767,7 +914,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.cloud_upload_outlined, size: 17),
-                    label: Text(_uploading ? '上传中...' : '上传 smapi.io'),
+                    label: Text(_uploading ? '生成中...' : '生成分享链接'),
                   ),
                 ),
               ],
@@ -782,7 +929,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 onSubmitted: (_) => _refreshLogs(),
                 style: const TextStyle(fontSize: 13.5),
                 decoration: InputDecoration(
-                  hintText: '搜索 Mod 名称、关键字或异常...',
+                  hintText: '搜索模组名或报错关键词...',
                   prefixIcon: const Icon(Icons.search_rounded, size: 20),
                   suffixIcon: IconButton(
                     onPressed: () {
@@ -804,9 +951,9 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 children: [
                   for (final entry in const [
                     ('all', '全部'),
-                    ('problems', '仅错误与警告'),
-                    ('error', '仅 ERROR'),
-                    ('warn', '仅 WARN'),
+                    ('problems', '错误与提醒'),
+                    ('error', '仅错误'),
+                    ('warn', '仅提醒'),
                   ])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
@@ -840,10 +987,9 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                     child: Row(
                       children: [
                         Text(
-                          'SMAPI-latest.txt',
+                          '最新运行日志',
                           style: TextStyle(
-                            fontSize: 11.5,
-                            fontFamily: 'monospace',
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: cs.onSurfaceVariant,
                           ),
@@ -864,10 +1010,10 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                             itemCount: _lines.length,
                             itemBuilder: (context, idx) {
                               final line = _lines[idx];
-                              final style = _classifyLine(line, cs, isDark);
+                              final style = _styleForLevel(line.level, cs, isDark);
                               return InkWell(
                                 borderRadius: BorderRadius.circular(6),
-                                onLongPress: () => _copyLine(line),
+                                onLongPress: () => _copyLine(line.text),
                                 child: Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
@@ -878,7 +1024,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                                         )
                                       : null,
                                   child: Text(
-                                    line,
+                                    line.text,
                                     style: TextStyle(
                                       fontFamily: 'monospace',
                                       fontSize: 11.2,
@@ -902,7 +1048,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('最近托管异常记录', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    const Text('最近异常记录', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     SelectableText(
                       _diag!.crashSummary,
@@ -920,7 +1066,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Android 进程退出原因 (ExitReasons)',
+                    const Text('上次闪退原因',
                         style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     SelectableText(
@@ -935,6 +1081,258 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PluginConfigSheet extends StatefulWidget {
+  final ModFixPlugin plugin;
+  final bool hotReload;
+  final List<Map<String, dynamic>> schema;
+  final Map<String, dynamic> initialConfig;
+  final VoidCallback onSaved;
+  final void Function(String msg) onError;
+
+  const _PluginConfigSheet({
+    required this.plugin,
+    required this.hotReload,
+    required this.schema,
+    required this.initialConfig,
+    required this.onSaved,
+    required this.onError,
+  });
+
+  @override
+  State<_PluginConfigSheet> createState() => _PluginConfigSheetState();
+}
+
+class _PluginConfigSheetState extends State<_PluginConfigSheet> {
+  late Map<String, dynamic> _cfg;
+  final Map<String, TextEditingController> _textCtrls = {};
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cfg = Map<String, dynamic>.from(widget.initialConfig);
+    for (final field in widget.schema) {
+      final key = (field['key'] ?? '').toString();
+      final type = (field['type'] ?? '').toString().toLowerCase();
+      if (key.isEmpty) continue;
+      if (type == 'string' || ((type == 'int' || type == 'double' || type == 'number') && (field['min'] == null || field['max'] == null))) {
+        _textCtrls[key] = TextEditingController(text: (_cfg[key] ?? field['default'] ?? '').toString());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in _textCtrls.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      for (final field in widget.schema) {
+        final key = (field['key'] ?? '').toString();
+        final ctrl = _textCtrls[key];
+        if (ctrl == null) continue;
+        final type = (field['type'] ?? '').toString().toLowerCase();
+        if (type == 'int') {
+          final parsed = int.tryParse(ctrl.text.trim());
+          if (parsed != null) _cfg[key] = parsed;
+        } else if (type == 'double' || type == 'number') {
+          final parsed = double.tryParse(ctrl.text.trim());
+          if (parsed != null) _cfg[key] = parsed;
+        } else {
+          _cfg[key] = ctrl.text;
+        }
+      }
+      await NativeBridge.instance.call('savePluginConfig', {
+        'pluginId': widget.plugin.id,
+        'config': _cfg,
+      });
+      NativeBridge.instance.haptic('confirm');
+      widget.onSaved();
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      widget.onError('保存失败：$e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _buildField(Map<String, dynamic> field, ColorScheme cs) {
+    final key = (field['key'] ?? '').toString();
+    final type = (field['type'] ?? 'string').toString().toLowerCase();
+    final title = (field['title'] ?? key).toString();
+    final subtitle = (field['subtitle'] ?? '').toString();
+
+    if (type == 'bool') {
+      final fallback = field['default'] == true;
+      final val = _cfg[key] is bool ? _cfg[key] as bool : fallback;
+      return SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(title),
+        subtitle: subtitle.isNotEmpty ? Text(subtitle) : null,
+        value: val,
+        onChanged: (v) => setState(() => _cfg[key] = v),
+      );
+    }
+
+    if (type == 'int' || type == 'double' || type == 'number') {
+      final minNum = (field['min'] as num?)?.toDouble();
+      final maxNum = (field['max'] as num?)?.toDouble();
+      if (minNum != null && maxNum != null && maxNum > minNum) {
+        final step = (field['step'] as num?)?.toDouble();
+        final divisions = (step != null && step > 0) ? ((maxNum - minNum) / step).round().clamp(1, 100) : null;
+        final fallback = (field['default'] as num?)?.toDouble() ?? minNum;
+        final cur = ((_cfg[key] as num?)?.toDouble() ?? fallback).clamp(minNum, maxNum);
+        final display = (field['display'] ?? '').toString().toLowerCase();
+        final unit = (field['unit'] ?? '').toString();
+
+        String formatted;
+        if (display == 'percent') {
+          formatted = '${(cur * 100).round()}%';
+        } else if (type == 'int') {
+          formatted = '${cur.round()}${unit.isNotEmpty ? ' $unit' : ''}';
+        } else {
+          formatted = '${cur.toStringAsFixed(2)}${unit.isNotEmpty ? ' $unit' : ''}';
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w500))),
+                Text(formatted, style: TextStyle(fontSize: 13, color: cs.primary, fontWeight: FontWeight.w600)),
+              ],
+            ),
+            if (subtitle.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              ),
+            Slider(
+              value: cur,
+              min: minNum,
+              max: maxNum,
+              divisions: divisions,
+              onChanged: (v) => setState(() {
+                _cfg[key] = type == 'int' ? v.round() : double.parse(v.toStringAsFixed(2));
+              }),
+            ),
+          ],
+        );
+      }
+
+      // Unbounded number -> TextField
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: TextField(
+          controller: _textCtrls[key],
+          keyboardType: TextInputType.numberWithOptions(decimal: type != 'int'),
+          decoration: InputDecoration(
+            labelText: title,
+            helperText: subtitle.isNotEmpty ? subtitle : null,
+            border: const OutlineInputBorder(),
+          ),
+        ),
+      );
+    }
+
+    if ((type == 'enum' || type == 'select') && field['options'] is List) {
+      final opts = (field['options'] as List).map((e) {
+        if (e is Map) {
+          return (value: (e['value'] ?? '').toString(), label: (e['label'] ?? e['value'] ?? '').toString());
+        }
+        return (value: e.toString(), label: e.toString());
+      }).toList();
+      if (opts.isEmpty) return const SizedBox.shrink();
+      final cur = (_cfg[key] ?? field['default'] ?? opts.first.value).toString();
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
+            if (subtitle.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final o in opts)
+                  ChoiceChip(
+                    label: Text(o.label),
+                    selected: cur == o.value,
+                    onSelected: (_) => setState(() => _cfg[key] = o.value),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Default: string TextField
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: TextField(
+        controller: _textCtrls[key],
+        decoration: InputDecoration(
+          labelText: title,
+          helperText: subtitle.isNotEmpty ? subtitle : null,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final displayName = widget.plugin.name.isNotEmpty ? widget.plugin.name : widget.plugin.id;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(displayName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(
+              widget.hotReload ? '保存后切回游戏即生效' : '保存后下次启动游戏生效',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 12),
+            for (final field in widget.schema) _buildField(field, cs),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? '保存中...' : '保存设置'),
+                ),
+              ],
+            ),
           ],
         ),
       ),

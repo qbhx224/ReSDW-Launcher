@@ -38,40 +38,36 @@ public sealed class RpcDispatcher
     {
         switch (method)
         {
+            case "getLauncherSnapshot":
+            {
+                StardewApkTool.Refresh();
+                var mods = ModService.ScanMods();
+                var modFixes = ModFixService.ListPlugins();
+                var saves = SaveService.ListSaves();
+                var backups = SaveService.ListBackups();
+                var storage = BuildStorageInfo();
+                var diagnostics = DiagnosticsService.CaptureSnapshot();
+                var status = BuildStatusObject(mods, saves, modFixes);
+
+                return new
+                {
+                    status,
+                    mods = mods.Mods,
+                    modFixes,
+                    saves,
+                    backups,
+                    storage,
+                    diagnostics
+                };
+            }
+
             case "getStatus":
             {
                 StardewApkTool.Refresh();
                 var mods = ModService.ScanMods();
-                var saves = SaveService.ListSaves();
                 var modFixes = ModFixService.ListPlugins();
-                var settings = LauncherSettings.Load();
-                var (isDroitong, reason) = DroitongCompatibility.Detect();
-
-                return new
-                {
-                    gameInstalled = StardewApkTool.IsInstalled,
-                    gamePackage = StardewApkTool.CurrentPackageInfo?.PackageName ?? "",
-                    gameVersion = StardewApkTool.CurrentVersionString,
-                    gameSupported = StardewApkTool.IsGameVersionSupported,
-                    gameStore = StardewApkTool.StoreKind,
-                    smapiInstalled = BundledCoreManager.IsInstalled || !string.IsNullOrEmpty(BundledCoreManager.ReadBundledFingerprint()),
-                    smapiVersion = BundledCoreManager.GetInstalledSmapiVersion(),
-                    cloneReady = GameCloner.IsCloneUpToDate(),
-                    rustCoreVersion = NativeCoreInterop.Version,
-                    androidApi = (int)Build.VERSION.SdkInt,
-                    isDroitong,
-                    droitongReason = reason,
-                    enabledModCount = mods.Mods.Count(m => m.Enabled && !m.Broken),
-                    disabledModCount = mods.Mods.Count(m => !m.Enabled && !m.Broken),
-                    brokenModCount = mods.Mods.Count(m => m.Broken),
-                    modFixEnabledCount = modFixes.Count(f => f.Enabled),
-                    modFixTotalCount = modFixes.Count,
-                    saveCount = saves.Count,
-                    activeDataRoot = PathsConfig.ActiveDataRoot,
-                    launcherVersion = "0.2.0",
-                    activeProfile = settings.ActiveProfile,
-                    profiles = new[] { "默认配置" }
-                };
+                var saves = SaveService.ListSaves();
+                return BuildStatusObject(mods, saves, modFixes);
             }
 
             case "getMods":
@@ -135,6 +131,68 @@ public sealed class RpcDispatcher
                 _host.StartSafPicker(RequestPickModFixArchive);
                 return new { ok = true };
 
+            case "restoreBundledModFixes":
+            {
+                int restored = ModFixService.RestoreBundledPlugins();
+                return new { ok = true, count = restored };
+            }
+
+            case "deleteModFix":
+                ModFixService.DeletePlugin(payload["id"]?.ToString() ?? "");
+                return new { ok = true };
+
+            // --- v2 External Plugin Bus (ScreenKeyOverlay / SmartSaveBackup / MenuAutoFit / HeavyModPerfFix) ---
+            case "getScreenKeyState":
+                return PluginConfigService.GetScreenKeyState();
+
+            case "saveScreenKeyConfig":
+                return PluginConfigService.SaveScreenKeyConfig(payload["config"] as JObject ?? payload);
+
+            case "saveScreenKeyPreset":
+                return PluginConfigService.SaveScreenKeyPreset(payload["preset"] as JObject ?? payload);
+
+            case "createScreenKeyPreset":
+                return PluginConfigService.CreateScreenKeyPreset(
+                    payload["name"]?.ToString() ?? "",
+                    payload["copyFromPresetId"]?.ToString());
+
+            case "importScreenKeyShareCode":
+                return PluginConfigService.ImportScreenKeyShareCode(payload["code"]?.ToString() ?? "");
+
+            case "deleteScreenKeyPreset":
+                PluginConfigService.DeleteScreenKeyPreset(payload["id"]?.ToString() ?? "");
+                return new { ok = true };
+
+            case "encodeScreenKeyShareCode":
+            {
+                var preset = payload["preset"] as JObject ?? throw new ArgumentException("缺少预设数据");
+                string code = PluginConfigService.EncodePresetShareCode(preset);
+                CopyToClipboard(code);
+                return new { ok = true, code };
+            }
+
+            case "decodeScreenKeyShareCode":
+            {
+                var decoded = PluginConfigService.DecodePresetShareCode(payload["code"]?.ToString() ?? "");
+                return new { ok = true, preset = decoded };
+            }
+
+            case "getPluginConfig":
+                return PluginConfigService.ReadPluginConfig(payload["pluginId"]?.ToString() ?? "");
+
+            case "savePluginConfig":
+                return PluginConfigService.WritePluginConfig(
+                    payload["pluginId"]?.ToString() ?? "",
+                    payload["config"] as JObject ?? new JObject());
+
+            case "deleteQuickSave":
+                PluginConfigService.DeleteQuickSaveSlot(payload["folderName"]?.ToString() ?? "");
+                return new { ok = true };
+
+            case "restoreMorningBackup":
+                PluginConfigService.RestoreMorningRollingBackup(payload["folderName"]?.ToString() ?? "");
+                return new { ok = true };
+
             case "getSaves":
                 return SaveService.ListSaves();
 
@@ -180,18 +238,7 @@ public sealed class RpcDispatcher
             }
 
             case "getStorageInfo":
-                return new
-                {
-                    assembliesBytes = AtomicFile.ComputeDirectorySize(PathsConfig.AssembliesDir),
-                    assetsBytes = AtomicFile.ComputeDirectorySize(PathsConfig.AssetsDir),
-                    modsBytes = AtomicFile.ComputeDirectorySize(PathsConfig.ModsDir) + AtomicFile.ComputeDirectorySize(PathsConfig.DisabledModsDir),
-                    modFixesBytes = AtomicFile.ComputeDirectorySize(PathsConfig.ModFixesDir),
-                    savesBytes = AtomicFile.ComputeDirectorySize(PathsConfig.SavesDir),
-                    backupsBytes = AtomicFile.ComputeDirectorySize(PathsConfig.BackupsDir),
-                    cacheBytes = AtomicFile.ComputeDirectorySize(PathsConfig.CacheDir),
-                    externalDir = PathsConfig.ExternalFilesDir,
-                    activeDataRoot = PathsConfig.ActiveDataRoot
-                };
+                return BuildStorageInfo();
 
             case "clearCache":
                 AtomicFile.ClearDirectoryRecursive(PathsConfig.CacheDir);
@@ -243,6 +290,54 @@ public sealed class RpcDispatcher
         }
     }
 
+    private static object BuildStatusObject(ModScanResponseDto mods, List<SaveItemDto> saves, List<ModFixPluginDto> modFixes)
+    {
+        var (isDroitong, reason) = DroitongCompatibility.Detect();
+        int issueModCount = mods.Mods.Count(m => m.Broken || m.IsDuplicate || m.MissingDependencies.Count > 0);
+        return new
+        {
+            gameInstalled = StardewApkTool.IsInstalled,
+            gamePackage = StardewApkTool.CurrentPackageInfo?.PackageName ?? "",
+            gameVersion = StardewApkTool.CurrentVersionString,
+            gameSupported = StardewApkTool.IsGameVersionSupported,
+            minSupportedGameVersion = StardewApkTool.MinSupportedVersion.ToString(),
+            gameStore = StardewApkTool.StoreKind,
+            smapiInstalled = BundledCoreManager.IsInstalled || !string.IsNullOrEmpty(BundledCoreManager.ReadBundledFingerprint()),
+            smapiVersion = BundledCoreManager.GetInstalledSmapiVersion(),
+            cloneReady = GameCloner.IsCloneUpToDate(),
+            rustCoreVersion = NativeCoreInterop.Version,
+            androidApi = (int)Build.VERSION.SdkInt,
+            isDroitong,
+            droitongReason = reason,
+            totalModCount = mods.Mods.Count,
+            enabledModCount = mods.Mods.Count(m => m.Enabled && !m.Broken),
+            disabledModCount = mods.Mods.Count(m => !m.Enabled && !m.Broken),
+            brokenModCount = mods.Mods.Count(m => m.Broken),
+            issueModCount,
+            modFixEnabledCount = modFixes.Count(f => f.Enabled),
+            modFixTotalCount = modFixes.Count,
+            saveCount = saves.Count,
+            activeDataRoot = PathsConfig.ActiveDataRoot,
+            launcherVersion = StardewApkTool.GetLauncherVersionName(),
+            // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
+            // activeProfile = LauncherSettings.Load().ActiveProfile,
+            // profiles = new[] { "默认配置" }
+        };
+    }
+
+    private static object BuildStorageInfo() => new
+    {
+        assembliesBytes = AtomicFile.ComputeDirectorySize(PathsConfig.AssembliesDir),
+        assetsBytes = AtomicFile.ComputeDirectorySize(PathsConfig.AssetsDir),
+        modsBytes = AtomicFile.ComputeDirectorySize(PathsConfig.ModsDir) + AtomicFile.ComputeDirectorySize(PathsConfig.DisabledModsDir),
+        modFixesBytes = AtomicFile.ComputeDirectorySize(PathsConfig.ModFixesDir),
+        savesBytes = AtomicFile.ComputeDirectorySize(PathsConfig.SavesDir),
+        backupsBytes = AtomicFile.ComputeDirectorySize(PathsConfig.BackupsDir),
+        cacheBytes = AtomicFile.ComputeDirectorySize(PathsConfig.CacheDir),
+        externalDir = PathsConfig.ExternalFilesDir,
+        activeDataRoot = PathsConfig.ActiveDataRoot
+    };
+
     public Task PrepareAndLaunchGameAsync()
     {
         return Task.Run(() =>
@@ -250,16 +345,16 @@ public sealed class RpcDispatcher
             var settings = LauncherSettings.Load();
             if (settings.EnableLaunchPreflight)
             {
-                EmitProgress("preflight", "正在执行启动前 Mod 冲突与依赖预检...", 15);
+                EmitProgress("preflight", "正在检查模组状态...", 15);
                 var scan = ModService.ScanMods();
                 if (scan.DuplicateIds.Count > 0)
                 {
-                    EmitToast($"提示：发现 {scan.DuplicateIds.Count} 组重复 Mod UniqueID，建议在模组页清理");
+                    EmitToast($"提示：发现 {scan.DuplicateIds.Count} 组重复安装的模组，建议前往模组页清理");
                 }
             }
 
             GameCloner.EnsureReady((msg, pct) => EmitProgress("clone", msg, pct));
-            EmitProgress("launch", "正在拉起独立 :game 游戏进程...", 100, done: true);
+            EmitProgress("launch", "正在启动星露谷物语...", 100, done: true);
 
             var act = _host.HostActivity;
             act.RunOnUiThread(() =>
@@ -296,12 +391,12 @@ public sealed class RpcDispatcher
                 else if (importKind == "modfix")
                 {
                     int n = ModFixService.InstallFixArchive(tempFile);
-                    EmitToast($"已导入 {n} 个 SDWModFixes 兼容插件");
+                    EmitToast($"已导入 {n} 个手机适配补丁");
                 }
                 else
                 {
                     int n = ModService.InstallModArchive(tempFile);
-                    EmitToast($"已原子安装 {n} 个模组");
+                    EmitToast($"已安装 {n} 个模组");
                 }
                 _host.EmitEvent("refresh", "{}");
             }

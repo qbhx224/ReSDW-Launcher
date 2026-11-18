@@ -3,15 +3,18 @@ class GameStatus {
   final String gamePackage;
   final String gameVersion;
   final bool gameSupported;
+  final String minSupportedGameVersion;
   final String gameStore;
   final bool smapiInstalled;
   final String smapiVersion;
   final bool cloneReady;
   final String rustCoreVersion;
   final int androidApi;
+  final int totalModCount;
   final int enabledModCount;
   final int disabledModCount;
   final int brokenModCount;
+  final int issueModCount;
   final int modFixEnabledCount;
   final int modFixTotalCount;
   final int saveCount;
@@ -23,15 +26,18 @@ class GameStatus {
     required this.gamePackage,
     required this.gameVersion,
     required this.gameSupported,
+    required this.minSupportedGameVersion,
     required this.gameStore,
     required this.smapiInstalled,
     required this.smapiVersion,
     required this.cloneReady,
     required this.rustCoreVersion,
     required this.androidApi,
+    required this.totalModCount,
     required this.enabledModCount,
     required this.disabledModCount,
     required this.brokenModCount,
+    required this.issueModCount,
     required this.modFixEnabledCount,
     required this.modFixTotalCount,
     required this.saveCount,
@@ -44,20 +50,23 @@ class GameStatus {
         gamePackage: (j['gamePackage'] ?? '').toString(),
         gameVersion: (j['gameVersion'] ?? '').toString(),
         gameSupported: j['gameSupported'] == true,
+        minSupportedGameVersion: (j['minSupportedGameVersion'] ?? '').toString(),
         gameStore: (j['gameStore'] ?? 'play').toString(),
         smapiInstalled: j['smapiInstalled'] == true,
-        smapiVersion: (j['smapiVersion'] ?? '4.5.2.0').toString(),
+        smapiVersion: (j['smapiVersion'] ?? '').toString(),
         cloneReady: j['cloneReady'] == true,
-        rustCoreVersion: (j['rustCoreVersion'] ?? 'Managed C# Fallback').toString(),
+        rustCoreVersion: (j['rustCoreVersion'] ?? '').toString(),
         androidApi: (j['androidApi'] as num?)?.toInt() ?? 0,
+        totalModCount: (j['totalModCount'] as num?)?.toInt() ?? 0,
         enabledModCount: (j['enabledModCount'] as num?)?.toInt() ?? 0,
         disabledModCount: (j['disabledModCount'] as num?)?.toInt() ?? 0,
         brokenModCount: (j['brokenModCount'] as num?)?.toInt() ?? 0,
+        issueModCount: (j['issueModCount'] as num?)?.toInt() ?? 0,
         modFixEnabledCount: (j['modFixEnabledCount'] as num?)?.toInt() ?? 0,
         modFixTotalCount: (j['modFixTotalCount'] as num?)?.toInt() ?? 0,
         saveCount: (j['saveCount'] as num?)?.toInt() ?? 0,
         activeDataRoot: (j['activeDataRoot'] ?? '').toString(),
-        launcherVersion: (j['launcherVersion'] ?? '0.2.0').toString(),
+        launcherVersion: (j['launcherVersion'] ?? '').toString(),
       );
 }
 
@@ -123,6 +132,9 @@ class ModFixPlugin {
   final String targetModId;
   final String version;
   final bool enabled;
+  final bool configurable;
+  final String configEditor; // none | schema | screen_key_overlay
+  final bool hotReload;
 
   const ModFixPlugin({
     required this.id,
@@ -131,6 +143,9 @@ class ModFixPlugin {
     required this.targetModId,
     required this.version,
     required this.enabled,
+    this.configurable = false,
+    this.configEditor = 'none',
+    this.hotReload = false,
   });
 
   factory ModFixPlugin.fromJson(Map<String, dynamic> j) => ModFixPlugin(
@@ -140,6 +155,59 @@ class ModFixPlugin {
         targetModId: (j['targetModId'] ?? '').toString(),
         version: (j['version'] ?? '1.0.0').toString(),
         enabled: j['enabled'] == true,
+        configurable: j['configurable'] == true,
+        configEditor: (j['configEditor'] ?? 'none').toString(),
+        hotReload: j['hotReload'] == true,
+      );
+}
+
+class QuickSaveSnapshot {
+  final String saveFolderName;
+  final String locationName;
+  final String locationDisplayName;
+  final int timeOfDay;
+  final double stamina;
+  final int health;
+  final int dayOfMonth;
+  final String season;
+  final int year;
+  final String savedAtUtc;
+
+  const QuickSaveSnapshot({
+    required this.saveFolderName,
+    required this.locationName,
+    required this.locationDisplayName,
+    required this.timeOfDay,
+    required this.stamina,
+    required this.health,
+    required this.dayOfMonth,
+    required this.season,
+    required this.year,
+    required this.savedAtUtc,
+  });
+
+  String get formattedTime {
+    final h = timeOfDay ~/ 100;
+    final m = timeOfDay % 100;
+    final period = h < 12 ? '上午' : (h < 18 ? '下午' : (h < 24 ? '晚上' : '凌晨'));
+    final displayH = h >= 24 ? h - 24 : h;
+    return '$period ${displayH.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+  }
+
+  String get displayLocation =>
+      locationDisplayName.isNotEmpty ? locationDisplayName : locationName;
+
+  factory QuickSaveSnapshot.fromJson(Map<String, dynamic> j) => QuickSaveSnapshot(
+        saveFolderName: (j['SaveFolderName'] ?? '').toString(),
+        locationName: (j['LocationName'] ?? '').toString(),
+        locationDisplayName: (j['LocationDisplayName'] ?? '').toString(),
+        timeOfDay: (j['TimeOfDay'] as num?)?.toInt() ?? 600,
+        stamina: (j['Stamina'] as num?)?.toDouble() ?? 0,
+        health: (j['Health'] as num?)?.toInt() ?? 0,
+        dayOfMonth: (j['DayOfMonth'] as num?)?.toInt() ?? 1,
+        season: (j['Season'] ?? 'spring').toString(),
+        year: (j['Year'] as num?)?.toInt() ?? 1,
+        savedAtUtc: (j['SavedAtUtc'] ?? '').toString(),
       );
 }
 
@@ -153,6 +221,9 @@ class SaveItem {
   final int year;
   final String lastModified;
   final int sizeBytes;
+  final QuickSaveSnapshot? quickSave;
+  final bool hasMorningBackup;
+  final String morningBackupTime;
 
   const SaveItem({
     required this.folderName,
@@ -164,6 +235,9 @@ class SaveItem {
     required this.year,
     required this.lastModified,
     required this.sizeBytes,
+    this.quickSave,
+    this.hasMorningBackup = false,
+    this.morningBackupTime = '',
   });
 
   factory SaveItem.fromJson(Map<String, dynamic> j) => SaveItem(
@@ -176,6 +250,11 @@ class SaveItem {
         year: (j['year'] as num?)?.toInt() ?? 1,
         lastModified: (j['lastModified'] ?? '').toString(),
         sizeBytes: (j['sizeBytes'] as num?)?.toInt() ?? 0,
+        quickSave: j['quickSave'] is Map
+            ? QuickSaveSnapshot.fromJson(Map<String, dynamic>.from(j['quickSave'] as Map))
+            : null,
+        hasMorningBackup: j['hasMorningBackup'] == true,
+        morningBackupTime: (j['morningBackupTime'] ?? '').toString(),
       );
 }
 
@@ -216,7 +295,8 @@ class LauncherSettings {
   final bool enableDroitongFix;
   final bool enableGameThreadOrientation;
   final bool enableLaunchPreflight;
-  final String activeProfile;
+  // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
+  // final String activeProfile;
   final bool onboardingCompleted;
 
   const LauncherSettings({
@@ -229,7 +309,7 @@ class LauncherSettings {
     this.enableDroitongFix = true,
     this.enableGameThreadOrientation = true,
     this.enableLaunchPreflight = true,
-    this.activeProfile = '默认配置',
+    // this.activeProfile = '默认配置',
     this.onboardingCompleted = false,
   });
 
@@ -246,7 +326,7 @@ class LauncherSettings {
       enableDroitongFix: j['enableDroitongFix'] != false,
       enableGameThreadOrientation: j['enableGameThreadOrientation'] != false,
       enableLaunchPreflight: j['enableLaunchPreflight'] != false,
-      activeProfile: (j['activeProfile'] ?? '默认配置').toString(),
+      // activeProfile: (j['activeProfile'] ?? '默认配置').toString(),
       onboardingCompleted: j['onboardingCompleted'] == true,
     );
   }
@@ -261,7 +341,7 @@ class LauncherSettings {
         'enableDroitongFix': enableDroitongFix,
         'enableGameThreadOrientation': enableGameThreadOrientation,
         'enableLaunchPreflight': enableLaunchPreflight,
-        'activeProfile': activeProfile,
+        // 'activeProfile': activeProfile,
         'onboardingCompleted': onboardingCompleted,
       };
 
@@ -287,7 +367,7 @@ class LauncherSettings {
         enableDroitongFix: enableDroitongFix ?? this.enableDroitongFix,
         enableGameThreadOrientation: enableGameThreadOrientation ?? this.enableGameThreadOrientation,
         enableLaunchPreflight: enableLaunchPreflight ?? this.enableLaunchPreflight,
-        activeProfile: activeProfile,
+        // activeProfile: activeProfile,
         onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       );
 }
@@ -325,6 +405,18 @@ class StorageInfo {
         cacheBytes: (j['cacheBytes'] as num?)?.toInt() ?? 0,
         externalDir: (j['externalDir'] ?? '').toString(),
         activeDataRoot: (j['activeDataRoot'] ?? '').toString(),
+      );
+}
+
+class LogLine {
+  final String text;
+  final String level; // error | warn | trace | info
+
+  const LogLine({required this.text, this.level = 'info'});
+
+  factory LogLine.fromJson(Map<String, dynamic> j) => LogLine(
+        text: (j['text'] ?? '').toString(),
+        level: (j['level'] ?? 'info').toString(),
       );
 }
 

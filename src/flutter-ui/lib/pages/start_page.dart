@@ -29,18 +29,25 @@ class StartPage extends StatelessWidget {
     final isLiquid = LiquidStyleScope.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final ready = status != null && status!.gameInstalled && status!.gameSupported;
-    final enabledCount = mods.where((m) => m.enabled && !m.broken).length;
+    final enabledCount = status?.enabledModCount ?? 0;
+    final totalModCount = status?.totalModCount ?? 0;
     final issueMods = mods.where((m) => m.hasIssue).toList();
-    final issueCount = issueMods.length;
+    final issueCount = status?.issueModCount ?? issueMods.length;
+    final minGameVer = (status?.minSupportedGameVersion ?? '').isNotEmpty
+        ? status!.minSupportedGameVersion
+        : '最新';
+    final smapiLabel = (status?.smapiVersion ?? '').isNotEmpty
+        ? 'v${status!.smapiVersion}'
+        : '待准备';
     final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
     const headerContentHeight = 82.0;
 
     final subtitle = status == null
-        ? '正在检测本地运行环境...'
+        ? '正在检查游戏状态...'
         : status!.gameInstalled
-            ? '星露谷 ${status!.gameVersion} · SMAPI ${status!.smapiVersion}'
-            : '未检测到正版星露谷物语';
+            ? '星露谷 ${status!.gameVersion}${status!.smapiVersion.isNotEmpty ? ' · SMAPI ${status!.smapiVersion}' : ''}'
+            : '未检测到正版《星露谷物语》';
 
     return Stack(
       children: [
@@ -50,10 +57,10 @@ class StartPage extends StatelessWidget {
           children: [
               if (status != null && (!status!.gameInstalled || !status!.gameSupported)) ...[
                 ErrorBanner(
-                  title: status!.gameInstalled ? '游戏版本过旧或分包不完整' : '未检测到正版星露谷物语',
+                  title: status!.gameInstalled ? '当前游戏版本不支持启动' : '未检测到正版《星露谷物语》',
                   subtitle: status!.gameInstalled
-                      ? '当前版本 ${status!.gameVersion}，需要 1.6.15.0+ ARM64 完整正版应用'
-                      : '请先安装正版 com.chucklefish.stardewvalley 后下拉刷新',
+                      ? '检测到版本 ${status!.gameVersion}，暂不支持旧版，请更新至 $minGameVer 及以上正版游戏'
+                      : '请先安装 $minGameVer 及以上正版《星露谷物语》，再点击右侧刷新',
                   actionLabel: '刷新',
                   onAction: onRefresh,
                 ),
@@ -97,8 +104,8 @@ class StartPage extends StatelessWidget {
                               const SizedBox(height: 2),
                               Text(
                                 status?.cloneReady == true
-                                    ? '独立 :game 进程已就绪 · ${status!.rustCoreVersion}'
-                                    : '首次启动自动并行提取资产并校验 SMAPI 核心',
+                                    ? '游戏环境已就绪，点击下方按钮即可游玩'
+                                    : '首次启动会自动准备游戏文件，请稍候片刻',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -172,7 +179,7 @@ class StartPage extends StatelessWidget {
                         ),
                         icon: const Icon(Icons.play_arrow_rounded, size: 22),
                         label: Text(
-                          launching ? '正在准备游戏环境...' : '启动游戏 (SMAPI)',
+                          launching ? '正在准备游戏...' : '开始游戏',
                           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -199,7 +206,7 @@ class StartPage extends StatelessWidget {
                   Expanded(
                     child: StatTile(
                       icon: Icons.inventory_2_outlined,
-                      value: '${mods.length}',
+                      value: '$totalModCount',
                       label: '模组总数',
                       containerColor: cs.surfaceContainerHighest,
                       contentColor: cs.onSurface,
@@ -226,7 +233,7 @@ class StartPage extends StatelessWidget {
                     child: StatTile(
                       icon: Icons.warning_amber_rounded,
                       value: '$issueCount',
-                      label: '依赖与异常',
+                      label: '异常提醒',
                       containerColor: issueCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
                       contentColor: issueCount > 0 ? cs.onErrorContainer : cs.onSurface,
                       onTap: () => onNavigate(0, modFilter: issueCount > 0 ? 'issues' : 'all'),
@@ -238,12 +245,12 @@ class StartPage extends StatelessWidget {
               if (issueCount > 0) ...[
                 const SizedBox(height: 14),
                 ErrorBanner(
-                  title: '$issueCount 个模组存在依赖缺失、重复或损坏',
+                  title: '$issueCount 个模组需要处理',
                   subtitle: issueMods.first.broken
-                      ? '${issueMods.first.name}: manifest.json 解析失败'
+                      ? '${issueMods.first.name}：文件损坏，无法读取'
                       : issueMods.first.missingDependencies.isNotEmpty
-                          ? '${issueMods.first.name} 缺少前置: ${issueMods.first.missingDependencies.join(', ')}'
-                          : '${issueMods.first.name} 检测到重复 UniqueID',
+                          ? '${issueMods.first.name} 缺少前置：${issueMods.first.missingDependencies.join(', ')}'
+                          : '${issueMods.first.name} 存在重复安装的同名模组',
                   actionLabel: '查看',
                   onAction: () => onNavigate(0, modFilter: 'issues'),
                 ),
@@ -254,47 +261,29 @@ class StartPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('运行时概览', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    const Text('当前状态', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
                     InfoLine(
-                      label: '正版游戏本体',
+                      label: '游戏本体',
                       value: status?.gameInstalled == true
-                          ? '${status!.gameVersion} (${status!.gameStore == 'galaxy' ? 'Samsung' : 'Play'})'
+                          ? '${status!.gameVersion} (正版)'
                           : '未安装',
                     ),
                     InfoLine(
-                      label: '自编译 SMAPI 核心',
-                      value: status != null ? 'v${status!.smapiVersion}' : '待解压',
+                      label: 'SMAPI 版本',
+                      value: smapiLabel,
                     ),
                     InfoLine(
-                      label: 'SDWModFixes 兼容插件',
-                      value: '${status?.modFixEnabledCount ?? 0} / ${status?.modFixTotalCount ?? 0} 已启用',
-                    ),
-                    InfoLine(
-                      label: 'Rust 原生加速引擎',
-                      value: status?.rustCoreVersion ?? '检测中...',
-                      mono: true,
+                      label: '手机适配补丁',
+                      value: '${status?.modFixEnabledCount ?? 0} / ${status?.modFixTotalCount ?? 0} 已开启',
                     ),
                     const InfoLine(
-                      label: '数据存储目录',
-                      value: 'App 私有沙盒 (免额外权限)',
+                      label: '文件存放',
+                      value: '独立应用空间（免额外权限）',
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(Icons.bolt_rounded, size: 15, color: cs.onSurfaceVariant),
-                  const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Flutter Impeller 120Hz · 独立 :game 进程隔离运行',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                ),
-              ],
-            ),
           ],
         ),
         Positioned(
