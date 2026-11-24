@@ -103,9 +103,11 @@ class StartPage extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                status?.cloneReady == true
-                                    ? '游戏环境已就绪，点击下方按钮即可游玩'
-                                    : '首次启动会自动准备游戏文件，请稍候片刻',
+                                status?.smapiInstalled == false
+                                    ? '首次启动将自动在线下载最新 SMAPI 核心'
+                                    : status?.cloneReady == true
+                                        ? '游戏环境已就绪，点击下方按钮即可游玩'
+                                        : '首次启动会自动准备游戏文件，请稍候片刻',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

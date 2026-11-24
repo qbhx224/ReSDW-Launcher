@@ -37,13 +37,11 @@ public class SMAPIActivity : AndroidGameActivity
     // --- StardewValley.MainActivity contract members (rewritten by ActivityMemberRewriter) ---
     public bool IsDoingStorageMigration;
 
-    private readonly Dictionary<BroadcastReceiver, SafeScreenReceiver> _safeReceivers = new();
     private Assembly? _gameAssembly;
     private StartupOverlay? _startupOverlay;
     private MemoryMonitorOverlay? _memoryOverlay;
     private LauncherSettings _settings = new();
     private Action? _pendingPermissionCallback;
-    private bool _droitongActive;
 
     private static readonly string[] RequiredPermissions =
     {
@@ -74,13 +72,6 @@ public class SMAPIActivity : AndroidGameActivity
 
         base.OnCreate(savedInstanceState);
         Instance = this;
-
-        if (_settings.EnableDroitongFix)
-        {
-            var (isDroitong, _) = DroitongCompatibility.Detect();
-            _droitongActive = isDroitong;
-            DroitongCompatibility.ApplyMonoModFixIfNeeded();
-        }
 
         NativeLoadingInput.Install(this);
         _startupOverlay = new StartupOverlay(this);
@@ -500,27 +491,11 @@ public class SMAPIActivity : AndroidGameActivity
         _startupOverlay?.Attach();
     }
 
-    public override Intent? RegisterReceiver(BroadcastReceiver? receiver, IntentFilter? filter)
-    {
-        if (_droitongActive && receiver != null && receiver.GetType().Name.Contains("ScreenReceiver", StringComparison.Ordinal))
-        {
-            var wrapped = new SafeScreenReceiver(receiver);
-            _safeReceivers[receiver] = wrapped;
-            return base.RegisterReceiver(wrapped, filter);
-        }
-        return base.RegisterReceiver(receiver, filter);
-    }
-
     public override void UnregisterReceiver(BroadcastReceiver? receiver)
     {
         if (receiver == null) return;
         try
         {
-            if (_safeReceivers.Remove(receiver, out var wrapped))
-            {
-                base.UnregisterReceiver(wrapped);
-                return;
-            }
             base.UnregisterReceiver(receiver);
         }
         catch (Java.Lang.IllegalArgumentException ex)

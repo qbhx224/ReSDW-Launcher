@@ -292,9 +292,9 @@ class LauncherSettings {
   final bool enable8msBudgetPatch;
   final bool enableAdbLogThrottle;
   final bool enableMemoryOverlay;
-  final bool enableDroitongFix;
   final bool enableGameThreadOrientation;
   final bool enableLaunchPreflight;
+  final String downloadMirror; // auto | cnb | r2 | github
   // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
   // final String activeProfile;
   final bool onboardingCompleted;
@@ -306,9 +306,9 @@ class LauncherSettings {
     this.enable8msBudgetPatch = true,
     this.enableAdbLogThrottle = true,
     this.enableMemoryOverlay = false,
-    this.enableDroitongFix = true,
     this.enableGameThreadOrientation = true,
     this.enableLaunchPreflight = true,
+    this.downloadMirror = 'auto',
     // this.activeProfile = '默认配置',
     this.onboardingCompleted = false,
   });
@@ -323,9 +323,9 @@ class LauncherSettings {
       enable8msBudgetPatch: j['enable8msBudgetPatch'] != false,
       enableAdbLogThrottle: j['enableAdbLogThrottle'] != false,
       enableMemoryOverlay: j['enableMemoryOverlay'] == true,
-      enableDroitongFix: j['enableDroitongFix'] != false,
       enableGameThreadOrientation: j['enableGameThreadOrientation'] != false,
       enableLaunchPreflight: j['enableLaunchPreflight'] != false,
+      downloadMirror: (j['downloadMirror'] ?? 'auto').toString(),
       // activeProfile: (j['activeProfile'] ?? '默认配置').toString(),
       onboardingCompleted: j['onboardingCompleted'] == true,
     );
@@ -338,9 +338,9 @@ class LauncherSettings {
         'enable8msBudgetPatch': enable8msBudgetPatch,
         'enableAdbLogThrottle': enableAdbLogThrottle,
         'enableMemoryOverlay': enableMemoryOverlay,
-        'enableDroitongFix': enableDroitongFix,
         'enableGameThreadOrientation': enableGameThreadOrientation,
         'enableLaunchPreflight': enableLaunchPreflight,
+        'downloadMirror': downloadMirror,
         // 'activeProfile': activeProfile,
         'onboardingCompleted': onboardingCompleted,
       };
@@ -352,9 +352,9 @@ class LauncherSettings {
     bool? enable8msBudgetPatch,
     bool? enableAdbLogThrottle,
     bool? enableMemoryOverlay,
-    bool? enableDroitongFix,
     bool? enableGameThreadOrientation,
     bool? enableLaunchPreflight,
+    String? downloadMirror,
     bool? onboardingCompleted,
   }) =>
       LauncherSettings(
@@ -364,9 +364,9 @@ class LauncherSettings {
         enable8msBudgetPatch: enable8msBudgetPatch ?? this.enable8msBudgetPatch,
         enableAdbLogThrottle: enableAdbLogThrottle ?? this.enableAdbLogThrottle,
         enableMemoryOverlay: enableMemoryOverlay ?? this.enableMemoryOverlay,
-        enableDroitongFix: enableDroitongFix ?? this.enableDroitongFix,
         enableGameThreadOrientation: enableGameThreadOrientation ?? this.enableGameThreadOrientation,
         enableLaunchPreflight: enableLaunchPreflight ?? this.enableLaunchPreflight,
+        downloadMirror: downloadMirror ?? this.downloadMirror,
         // activeProfile: activeProfile,
         onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
       );
@@ -405,6 +405,101 @@ class StorageInfo {
         cacheBytes: (j['cacheBytes'] as num?)?.toInt() ?? 0,
         externalDir: (j['externalDir'] ?? '').toString(),
         activeDataRoot: (j['activeDataRoot'] ?? '').toString(),
+      );
+}
+
+class OnlineSmapiInfo {
+  final String version;
+  final String minGameVersion;
+  final String changelog;
+  final int sizeBytes;
+  final bool installed;
+  final String installedVersion;
+  final String status; // not_installed | update_available | up_to_date
+
+  const OnlineSmapiInfo({
+    required this.version,
+    required this.minGameVersion,
+    required this.changelog,
+    required this.sizeBytes,
+    required this.installed,
+    required this.installedVersion,
+    required this.status,
+  });
+
+  factory OnlineSmapiInfo.fromJson(Map<String, dynamic> j) => OnlineSmapiInfo(
+        version: (j['version'] ?? '').toString(),
+        minGameVersion: (j['minGameVersion'] ?? '').toString(),
+        changelog: (j['changelog'] ?? '').toString(),
+        sizeBytes: (j['sizeBytes'] as num?)?.toInt() ?? 0,
+        installed: j['installed'] == true,
+        installedVersion: (j['installedVersion'] ?? '').toString(),
+        status: (j['status'] ?? 'not_installed').toString(),
+      );
+}
+
+class OnlinePluginItem {
+  final String id;
+  final String name;
+  final String version;
+  final String description;
+  final String targetModId;
+  final int sizeBytes;
+  final bool installed;
+  final String installedVersion;
+  final String status; // not_installed | update_available | up_to_date
+
+  const OnlinePluginItem({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.description,
+    required this.targetModId,
+    required this.sizeBytes,
+    required this.installed,
+    required this.installedVersion,
+    required this.status,
+  });
+
+  factory OnlinePluginItem.fromJson(Map<String, dynamic> j) => OnlinePluginItem(
+        id: (j['id'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        version: (j['version'] ?? '1.0.0').toString(),
+        description: (j['description'] ?? '').toString(),
+        targetModId: (j['targetModId'] ?? '').toString(),
+        sizeBytes: (j['sizeBytes'] as num?)?.toInt() ?? 0,
+        installed: j['installed'] == true,
+        installedVersion: (j['installedVersion'] ?? '').toString(),
+        status: (j['status'] ?? 'not_installed').toString(),
+      );
+}
+
+class OnlineRegistryData {
+  final String updatedAt;
+  final String activeMirrorId;
+  final String activeMirrorName;
+  final OnlineSmapiInfo? smapi;
+  final List<OnlinePluginItem> plugins;
+
+  const OnlineRegistryData({
+    required this.updatedAt,
+    required this.activeMirrorId,
+    required this.activeMirrorName,
+    required this.smapi,
+    required this.plugins,
+  });
+
+  factory OnlineRegistryData.fromJson(Map<String, dynamic> j) => OnlineRegistryData(
+        updatedAt: (j['updatedAt'] ?? '').toString(),
+        activeMirrorId: (j['activeMirrorId'] ?? '').toString(),
+        activeMirrorName: (j['activeMirrorName'] ?? '').toString(),
+        smapi: j['smapi'] is Map
+            ? OnlineSmapiInfo.fromJson(Map<String, dynamic>.from(j['smapi'] as Map))
+            : null,
+        plugins: (j['plugins'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => OnlinePluginItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
       );
 }
 

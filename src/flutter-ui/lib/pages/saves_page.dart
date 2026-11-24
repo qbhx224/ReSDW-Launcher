@@ -86,6 +86,15 @@ class _SavesPageState extends State<SavesPage> {
     }
   }
 
+  Future<void> _shareSave(SaveItem save) async {
+    NativeBridge.instance.haptic('confirm');
+    try {
+      await NativeBridge.instance.call('exportAndShareSave', {'folderName': save.folderName});
+    } catch (e) {
+      widget.onToast('导出分享失败：$e');
+    }
+  }
+
   Future<void> _deleteQuickSave(SaveItem save) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -181,13 +190,13 @@ class _SavesPageState extends State<SavesPage> {
           edgeOffset: topPad + headerContentHeight,
           child: ListView(
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: EdgeInsets.fromLTRB(20, topPad + headerContentHeight + 6, 20, bottomPad + 92),
+            padding: EdgeInsets.fromLTRB(20, topPad + headerContentHeight + 6, 20, bottomPad + 44),
             children: [
               if (widget.saves.isEmpty)
                 const EmptyStateCard(
                   icon: Icons.folder_outlined,
                   title: '还没有游戏存档',
-                  subtitle: '启动游戏创建新农场，或点击右下角 + 号导入存档压缩包（不会覆盖现有进度）。',
+                  subtitle: '启动游戏创建新农场，或点击右上角 + 号导入存档压缩包（不会覆盖现有进度）。',
                 )
               else
                 for (final s in widget.saves) ...[
@@ -205,23 +214,19 @@ class _SavesPageState extends State<SavesPage> {
             child: ScreenHeader(
               title: '存档管理',
               subtitle: '共 ${widget.saves.length} 个本地存档',
+              trailing: HeaderActionButton(
+                icon: Icons.add_rounded,
+                tooltip: '导入存档压缩包',
+                onPressed: () async {
+                  NativeBridge.instance.haptic('confirm');
+                  try {
+                    await NativeBridge.instance.call('pickAndImportSave');
+                  } catch (e) {
+                    widget.onToast('导入失败：$e');
+                  }
+                },
+              ),
             ),
-          ),
-        ),
-        Positioned(
-          right: 20,
-          bottom: bottomPad + 14,
-          child: GlassFab(
-            icon: Icons.add_rounded,
-            tooltip: '导入存档压缩包',
-            onPressed: () async {
-              NativeBridge.instance.haptic('confirm');
-              try {
-                await NativeBridge.instance.call('pickAndImportSave');
-              } catch (e) {
-                widget.onToast('导入失败：$e');
-              }
-            },
           ),
         ),
       ],
@@ -507,20 +512,35 @@ class _SavesPageState extends State<SavesPage> {
                           children: [
                             Expanded(
                               child: FilledButton.tonalIcon(
-                                onPressed: () => _backupSave(save.folderName),
-                                icon: const Icon(Icons.backup_outlined, size: 17),
-                                label: const Text('一键备份'),
+                                onPressed: () => _shareSave(save),
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                ),
+                                icon: const Icon(Icons.ios_share_rounded, size: 16),
+                                label: const Text('导出分享', maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            OutlinedButton.icon(
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: () => _backupSave(save.folderName),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                ),
+                                icon: const Icon(Icons.backup_outlined, size: 16),
+                                label: const Text('本地备份', maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            OutlinedButton(
                               onPressed: () => _deleteSave(save),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: cs.error,
                                 side: BorderSide(color: cs.error.withValues(alpha: 0.45)),
+                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                minimumSize: const Size(44, 40),
                               ),
-                              icon: const Icon(Icons.delete_outline_rounded, size: 17),
-                              label: const Text('删除'),
+                              child: const Icon(Icons.delete_outline_rounded, size: 18),
                             ),
                           ],
                         ),

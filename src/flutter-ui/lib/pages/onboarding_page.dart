@@ -161,6 +161,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   Widget _buildWelcomePage(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLiquid = LiquidStyleScope.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 20),
@@ -170,7 +171,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
             GlassSurfaceCard(
               borderRadius: 32,
               padding: const EdgeInsets.all(24),
-              tintColor: cs.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.65),
+              tintColor: isLiquid
+                  ? cs.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.65)
+                  : cs.primaryContainer,
               child: Icon(Icons.grass_rounded, size: 68, color: cs.primary),
             ),
             const SizedBox(height: 28),
@@ -387,8 +390,8 @@ class _OnboardingPageState extends State<OnboardingPage> {
             subtitle: st == null
                 ? '正在检测运行环境...'
                 : !st.smapiInstalled
-                    ? '待安装 SMAPI 核心（后续支持在线获取）'
-                    : '${st.smapiVersion.isNotEmpty ? 'SMAPI v${st.smapiVersion}' : 'SMAPI 核心已就绪'} · ${st.modFixTotalCount > 0 ? '已安装 ${st.modFixTotalCount} 个兼容补丁' : '暂未安装兼容补丁'}',
+                    ? '未安装 SMAPI（进入后可一键在线下载或本地导入 ZIP）'
+                    : '${st.smapiVersion.isNotEmpty ? 'SMAPI v${st.smapiVersion}' : 'SMAPI 核心已就绪'} · ${st.modFixTotalCount > 0 ? '已安装 ${st.modFixTotalCount} 个兼容补丁' : '可在补丁中心按需下载'}',
           ),
           const SizedBox(height: 10),
           _CheckTile(
@@ -454,6 +457,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   Widget _buildCompletePage(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLiquid = LiquidStyleScope.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
@@ -463,7 +467,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
             GlassSurfaceCard(
               borderRadius: 32,
               padding: const EdgeInsets.all(22),
-              tintColor: cs.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.65),
+              tintColor: isLiquid
+                  ? cs.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.65)
+                  : cs.primaryContainer,
               child: Icon(Icons.check_circle_rounded, size: 68, color: cs.primary),
             ),
             const SizedBox(height: 24),
@@ -486,7 +492,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   SizedBox(height: 12),
                   _TipLine(num: '1', text: '首次在「启动」页点开始游戏时，会自动准备游戏文件，稍等几秒即可进入。'),
                   SizedBox(height: 9),
-                  _TipLine(num: '2', text: '在「Mod 管理」点右下角 + 号即可导入模组压缩包，长按任意模组可批量开关或删除。'),
+                  _TipLine(num: '2', text: '在「Mod 管理」点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关或删除。'),
                   SizedBox(height: 9),
                   _TipLine(num: '3', text: '也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。'),
                   SizedBox(height: 9),

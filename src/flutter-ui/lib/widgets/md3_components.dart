@@ -203,47 +203,83 @@ class GlassSurfaceCard extends StatelessWidget {
   }
 }
 
-/// Liquid Glass floating action button matching the bottom GlassTabBar optics.
-class GlassFab extends StatelessWidget {
+/// Minimalist 40x40 circular header action button (e.g. '+' import):
+/// - In `liquid` mode: uses real Impeller [GlassButton] optics matching the bottom bar.
+/// - In `classic` mode: uses a clean circular tonal surface button.
+class HeaderActionButton extends StatelessWidget {
   final IconData icon;
   final String? tooltip;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final bool showBadge;
 
-  const GlassFab({
+  const HeaderActionButton({
     super.key,
     required this.icon,
     this.tooltip,
     required this.onPressed,
+    this.showBadge = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final isLiquid = LiquidStyleScope.of(context);
     final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disabled = onPressed == null;
+    final iconColor = disabled ? cs.onSurface.withValues(alpha: 0.38) : cs.onSurface;
 
-    if (!isLiquid) {
-      return FloatingActionButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        backgroundColor: cs.primary,
-        foregroundColor: cs.onPrimary,
-        child: Icon(icon),
-      );
-    }
+    final Widget core = isLiquid
+        ? Opacity(
+            opacity: disabled ? 0.55 : 1.0,
+            child: GlassButton(
+              useOwnLayer: true,
+              width: 40,
+              height: 40,
+              iconSize: 21,
+              stretch: 0.18,
+              icon: Icon(icon, color: iconColor),
+              onTap: onPressed ?? () {},
+            ),
+          )
+        : Material(
+            color: cs.surfaceContainerHigh,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onPressed,
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Icon(icon, size: 21, color: iconColor),
+              ),
+            ),
+          );
 
     return Tooltip(
       message: tooltip ?? '',
-      child: GlassButton(
-        useOwnLayer: true,
-        width: 58,
-        height: 58,
-        shape: const LiquidRoundedSuperellipse(borderRadius: 20),
-        tintColor: cs.primary.withValues(alpha: isDark ? 0.72 : 0.82),
-        icon: Icon(icon, color: cs.onPrimary, size: 26),
-        iconColor: cs.onPrimary,
-        onTap: onPressed,
-      ),
+      child: showBadge
+          ? Stack(
+              clipBehavior: Clip.none,
+              children: [
+                core,
+                Positioned(
+                  right: 1,
+                  top: 1,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: 9,
+                      height: 9,
+                      decoration: BoxDecoration(
+                        color: cs.error,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: cs.surface, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : core,
     );
   }
 }

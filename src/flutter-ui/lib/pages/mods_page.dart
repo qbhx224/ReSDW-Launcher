@@ -318,7 +318,7 @@ class ModsPageState extends State<ModsPage> {
                   icon: Icons.extension_outlined,
                   title: widget.mods.isEmpty ? '还没有安装模组' : '没有找到匹配的模组',
                   subtitle: widget.mods.isEmpty
-                      ? '点击右下角 + 号导入模组压缩包（支持 .zip / .7z），系统会自动解压并检查所需前置。'
+                      ? '点击右上角 + 号导入模组压缩包（支持 .zip / .7z），系统会自动解压并检查所需前置。'
                       : '请尝试清空搜索内容或切换筛选条件。',
                 )
               else
@@ -404,6 +404,18 @@ class ModsPageState extends State<ModsPage> {
                               child: ScreenHeader(
                                 title: 'Mod 管理',
                                 subtitle: '共 ${widget.mods.length} 个模组 · 已启用 $enabledCount 个',
+                                trailing: HeaderActionButton(
+                                  icon: Icons.add_rounded,
+                                  tooltip: '导入 Mod 压缩包',
+                                  onPressed: () async {
+                                    NativeBridge.instance.haptic('confirm');
+                                    try {
+                                      await NativeBridge.instance.call('pickAndImportMod');
+                                    } catch (e) {
+                                      widget.onToast('打开选择器失败：$e');
+                                    }
+                                  },
+                                ),
                               ),
                             ),
                           ),
@@ -493,32 +505,14 @@ class ModsPageState extends State<ModsPage> {
           ),
         ),
 
-        // Bottom Floating Controls: Glass FAB (normal) <-> Liquid Glass Batch Bar (selection mode)
-        Positioned(
-          left: _selectionMode ? 18 : null,
-          right: _selectionMode ? 18 : 20,
-          bottom: bottomPad + 14,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            child: _selectionMode
-                ? _buildBatchActionBar(context)
-                : GlassFab(
-                    key: const ValueKey('mod_fab'),
-                    icon: Icons.add_rounded,
-                    tooltip: '导入 Mod 压缩包',
-                    onPressed: () async {
-                      NativeBridge.instance.haptic('confirm');
-                      try {
-                        await NativeBridge.instance.call('pickAndImportMod');
-                      } catch (e) {
-                        widget.onToast('打开选择器失败：$e');
-                      }
-                    },
-                  ),
+        // Bottom Floating Batch Action Bar (visible only in multi-select mode)
+        if (_selectionMode)
+          Positioned(
+            left: 18,
+            right: 18,
+            bottom: bottomPad + 14,
+            child: _buildBatchActionBar(context),
           ),
-        ),
       ],
     );
   }

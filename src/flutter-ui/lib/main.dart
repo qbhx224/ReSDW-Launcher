@@ -57,6 +57,12 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   String? _lastSyncedBarKey;
   DateTime? _lastBackAt;
 
+  // Silent cloud update check state (non-intrusive red dots)
+  bool _smapiUpdateAvailable = false;
+  String _latestSmapiVersion = '';
+  int _pluginUpdateCount = 0;
+  bool _silentChecking = false;
+
   @override
   void initState() {
     super.initState();
@@ -148,8 +154,36 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
           _diag = DiagnosticsSnapshot.fromJson(Map<String, dynamic>.from(snap['diagnostics'] as Map));
         }
       });
+      // Fire-and-forget silent update check (reuses 3-min registry cache, always compares live local versions)
+      unawaited(_silentCheckUpdates());
     } catch (e) {
       _showToast('刷新状态失败：$e');
+    }
+  }
+
+  Future<void> _silentCheckUpdates() async {
+    if (_silentChecking) return;
+    _silentChecking = true;
+    try {
+      final raw = await NativeBridge.instance.call('fetchOnlineRegistry', {'forceRefresh': false});
+      if (!mounted || raw is! Map) return;
+      final reg = OnlineRegistryData.fromJson(Map<String, dynamic>.from(raw));
+      final smapiHasUpdate = reg.smapi != null && reg.smapi!.status == 'update_available';
+      final smapiLatest = reg.smapi?.version ?? '';
+      final pluginUpdates = reg.plugins.where((p) => p.installed && p.status == 'update_available').length;
+      if (_smapiUpdateAvailable != smapiHasUpdate ||
+          _pluginUpdateCount != pluginUpdates ||
+          _latestSmapiVersion != smapiLatest) {
+        setState(() {
+          _smapiUpdateAvailable = smapiHasUpdate;
+          _latestSmapiVersion = smapiLatest;
+          _pluginUpdateCount = pluginUpdates;
+        });
+      }
+    } catch (_) {
+      // Silent failure on offline / timeout — never disturb the user
+    } finally {
+      _silentChecking = false;
     }
   }
 
@@ -286,7 +320,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
         title: 'ReSDW Launcher',
         debugShowCheckedModeBanner: false,
         scaffoldMessengerKey: _messengerKey,
-        theme: buildMd3Theme(scheme),
+        theme: buildMd3Theme(scheme, isLiquid: isLiquid),
         home: !_bootstrapped
             ? const AmbientGlassBackdrop(
                 child: Scaffold(
@@ -314,6 +348,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
             tabIndex: _tabIndex,
             isLiquid: isLiquid,
             issueCount: issueCount,
+            hasSmapiUpdates: _smapiUpdateAvailable || _pluginUpdateCount > 0,
             onTabSelected: (idx) {
               NativeBridge.instance.haptic();
               setState(() => _tabIndex = idx);
@@ -350,6 +385,9 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                 modFixes: _modFixes,
                 settings: _settings,
                 diag: _diag,
+                smapiUpdateAvailable: _smapiUpdateAvailable,
+                latestSmapiVersion: _latestSmapiVersion,
+                pluginUpdateCount: _pluginUpdateCount,
                 onRefresh: _refreshAll,
                 onSaveSettings: _saveSettings,
                 onToast: _showToast,
@@ -386,6 +424,7 @@ class _LauncherShell extends StatelessWidget {
   final int tabIndex;
   final bool isLiquid;
   final int issueCount;
+  final bool hasSmapiUpdates;
   final ValueChanged<int> onTabSelected;
   final List<Widget> pages;
 
@@ -393,6 +432,7 @@ class _LauncherShell extends StatelessWidget {
     required this.tabIndex,
     required this.isLiquid,
     required this.issueCount,
+    required this.hasSmapiUpdates,
     required this.onTabSelected,
     required this.pages,
   });
@@ -402,6 +442,14 @@ class _LauncherShell extends StatelessWidget {
     return Badge.count(
       count: issueCount,
       maxCount: 99,
+      child: Icon(icon),
+    );
+  }
+
+  Widget _smapiIcon(IconData icon) {
+    if (!hasSmapiUpdates) return Icon(icon);
+    return Badge(
+      smallSize: 7,
       child: Icon(icon),
     );
   }
@@ -450,6 +498,7 @@ class _LauncherShell extends StatelessWidget {
           ? _ClassicCapsuleBar(
               selectedIndex: tabIndex,
               issueCount: issueCount,
+              hasSmapiUpdates: hasSmapiUpdates,
               bottomMargin: navBottom,
               onSelected: onTabSelected,
             )
@@ -472,9 +521,9 @@ class _LauncherShell extends StatelessWidget {
                     activeIcon: Icon(Icons.play_arrow_rounded),
                     label: '启动',
                   ),
-                  const GlassTab(
-                    icon: Icon(Icons.memory_outlined),
-                    activeIcon: Icon(Icons.memory_rounded),
+                  GlassTab(
+                    icon: _smapiIcon(Icons.memory_outlined),
+                    activeIcon: _smapiIcon(Icons.memory_rounded),
                     label: 'SMAPI',
                   ),
                   const GlassTab(
@@ -536,12 +585,14 @@ class _AnimatedTabStack extends StatelessWidget {
 class _ClassicCapsuleBar extends StatelessWidget {
   final int selectedIndex;
   final int issueCount;
+  final bool hasSmapiUpdates;
   final double bottomMargin;
   final ValueChanged<int> onSelected;
 
   const _ClassicCapsuleBar({
     required this.selectedIndex,
     required this.issueCount,
+    required this.hasSmapiUpdates,
     required this.bottomMargin,
     required this.onSelected,
   });
@@ -628,13 +679,24 @@ class _ClassicCapsuleBar extends StatelessWidget {
                                                   : cs.onSurfaceVariant,
                                             ),
                                           )
-                                        : Icon(
-                                            i == selectedIndex ? _items[i].$2 : _items[i].$1,
-                                            size: 21,
-                                            color: i == selectedIndex
-                                                ? cs.onPrimaryContainer
-                                                : cs.onSurfaceVariant,
-                                          ),
+                                        : i == 3 && hasSmapiUpdates
+                                            ? Badge(
+                                                smallSize: 7,
+                                                child: Icon(
+                                                  i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                                                  size: 21,
+                                                  color: i == selectedIndex
+                                                      ? cs.onPrimaryContainer
+                                                      : cs.onSurfaceVariant,
+                                                ),
+                                              )
+                                            : Icon(
+                                                i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                                                size: 21,
+                                                color: i == selectedIndex
+                                                    ? cs.onPrimaryContainer
+                                                    : cs.onSurfaceVariant,
+                                              ),
                                   ),
                                   const SizedBox(height: 2),
                                   AnimatedDefaultTextStyle(

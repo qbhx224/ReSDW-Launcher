@@ -1,0 +1,431 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using ReSDW.Launcher.Core;
+
+namespace ReSDW.Launcher.Services;
+
+public sealed class MirrorEndpoint
+{
+    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
+    [JsonProperty("name")] public string Name { get; set; } = string.Empty;
+    [JsonProperty("baseUrl")] public string BaseUrl { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// 3-mirror online distribution client (Tencent CNB -> Cloudflare R2 -> GitHub Raw)
+/// for downloading and updating SMAPI-Android core and SDWModFixes plugins with strict SHA-256 verification.
+/// </summary>
+public static class OnlineRegistryService
+{
+    private static readonly HttpClient Http = new()
+    {
+        Timeout = TimeSpan.FromSeconds(18)
+    };
+
+    private static readonly List<MirrorEndpoint> DefaultMirrors = new()
+    {
+        new() { Id = "cnb", Name = "国内直连 (CNB)", BaseUrl = "https://cnb.cool/resdw/resdw-github-sync/-/git/raw/main" },
+        new() { Id = "r2", Name = "官方加速 (R2)", BaseUrl = "https://resdw.qbhx123.top" },
+        new() { Id = "github", Name = "GitHub 官方", BaseUrl = "https://raw.githubusercontent.com/qbhx224/resdw-registry/main" }
+    };
+
+    private static readonly object CacheLock = new();
+    private static JObject? _cachedRawRegistry;
+    private static DateTime _cacheAtUtc = DateTime.MinValue;
+    private static MirrorEndpoint? _lastWorkingMirror;
+    private static List<MirrorEndpoint> _dynamicMirrors = new();
+
+    static OnlineRegistryService()
+    {
+        Http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ReSDW-Launcher/1.0");
+    }
+
+    private static List<MirrorEndpoint> GetOrderedMirrors()
+    {
+        // Start from dynamic mirrors if fetched, merged with defaults so we never lose a fallback route
+        var pool = new List<MirrorEndpoint>();
+        foreach (var m in _dynamicMirrors.Concat(DefaultMirrors))
+        {
+            if (string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.BaseUrl)) continue;
+            if (!pool.Any(x => x.Id.Equals(m.Id, StringComparison.OrdinalIgnoreCase)))
+                pool.Add(new MirrorEndpoint { Id = m.Id, Name = m.Name, BaseUrl = m.BaseUrl.TrimEnd('/') });
+        }
+
+        string pref = (LauncherSettings.Load().DownloadMirror ?? "auto").Trim().ToLowerInvariant();
+        if (pref != "auto")
+        {
+            var preferred = pool.FirstOrDefault(m => m.Id.Equals(pref, StringComparison.OrdinalIgnoreCase));
+            if (preferred != null)
+            {
+                pool.Remove(preferred);
+                pool.Insert(0, preferred);
+                return pool;
+            }
+        }
+
+        // In auto mode, prioritize CNB first for Mainland China speed, or last working mirror if known
+        if (_lastWorkingMirror != null)
+        {
+            var last = pool.FirstOrDefault(m => m.Id.Equals(_lastWorkingMirror.Id, StringComparison.OrdinalIgnoreCase));
+            if (last != null)
+            {
+                pool.Remove(last);
+                pool.Insert(0, last);
+                return pool;
+            }
+        }
+
+        // Ensure default auto priority is cnb -> r2 -> github
+        var priority = new[] { "cnb", "r2", "github" };
+        return pool.OrderBy(m =>
+        {
+            int idx = Array.FindIndex(priority, p => p.Equals(m.Id, StringComparison.OrdinalIgnoreCase));
+            return idx >= 0 ? idx : 99;
+        }).ToList();
+    }
+
+    private static async Task<(JObject registry, MirrorEndpoint usedMirror)> FetchRawRegistryAsync(bool forceRefresh)
+    {
+        lock (CacheLock)
+        {
+            if (!forceRefresh && _cachedRawRegistry != null &&
+                (DateTime.UtcNow - _cacheAtUtc) < TimeSpan.FromMinutes(3) &&
+                _lastWorkingMirror != null)
+            {
+                return ((JObject)_cachedRawRegistry.DeepClone(), _lastWorkingMirror);
+            }
+        }
+
+        var mirrors = GetOrderedMirrors();
+        var errors = new List<string>();
+
+        foreach (var mirror in mirrors)
+        {
+            string url = $"{mirror.BaseUrl}/registry.json";
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                using var resp = await Http.GetAsync(url, cts.Token);
+                resp.EnsureSuccessStatusCode();
+                string json = await resp.Content.ReadAsStringAsync(cts.Token);
+                var parsed = JObject.Parse(json);
+
+                // Refresh dynamic mirrors from registry if provided
+                if (parsed["mirrors"] is JArray mArr)
+                {
+                    var next = new List<MirrorEndpoint>();
+                    foreach (var item in mArr.OfType<JObject>())
+                    {
+                        string id = item["id"]?.ToString()?.Trim() ?? "";
+                        string name = item["name"]?.ToString()?.Trim() ?? id;
+                        string baseUrl = item["baseUrl"]?.ToString()?.Trim().TrimEnd('/') ?? "";
+                        if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(baseUrl))
+                            next.Add(new MirrorEndpoint { Id = id, Name = name, BaseUrl = baseUrl });
+                    }
+                    if (next.Count > 0) _dynamicMirrors = next;
+                }
+
+                lock (CacheLock)
+                {
+                    _cachedRawRegistry = (JObject)parsed.DeepClone();
+                    _cacheAtUtc = DateTime.UtcNow;
+                    _lastWorkingMirror = mirror;
+                }
+                return (parsed, mirror);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{mirror.Name}: {ex.Message}");
+                PathsConfig.AppendLauncherLog($"Registry fetch failed on {mirror.Id} ({url}): {ex.Message}");
+            }
+        }
+
+        throw new IOException($"无法连接在线分发源，请检查网络或切换下载线路（{string.Join("；", errors)}）");
+    }
+
+    public static async Task<object> FetchRegistryStatusAsync(bool forceRefresh = false)
+    {
+        var (raw, usedMirror) = await FetchRawRegistryAsync(forceRefresh);
+
+        // Build SMAPI status
+        bool smapiInstalled = BundledCoreManager.IsInstalled;
+        string installedSmapiVer = BundledCoreManager.GetInstalledSmapiVersion();
+        object? smapiDto = null;
+        if (raw["smapi"] is JObject sm)
+        {
+            string remoteVer = sm["version"]?.ToString() ?? "";
+            string status = !smapiInstalled
+                ? "not_installed"
+                : (BundledCoreManager.CompareSemVer(remoteVer, installedSmapiVer) > 0 ? "update_available" : "up_to_date");
+
+            smapiDto = new
+            {
+                version = remoteVer,
+                minGameVersion = sm["minGameVersion"]?.ToString() ?? "",
+                changelog = sm["changelog"]?.ToString() ?? "",
+                path = sm["path"]?.ToString() ?? "",
+                sizeBytes = sm["sizeBytes"]?.Value<long>() ?? 0,
+                sha256 = sm["sha256"]?.ToString() ?? "",
+                installed = smapiInstalled,
+                installedVersion = installedSmapiVer,
+                status
+            };
+        }
+
+        // Map currently installed plugins by id
+        var installedMap = ModFixService.ListPlugins()
+            .ToDictionary(p => p.Id, p => p, StringComparer.OrdinalIgnoreCase);
+
+        var pluginsOut = new List<object>();
+        if (raw["plugins"] is JArray pArr)
+        {
+            foreach (var p in pArr.OfType<JObject>())
+            {
+                string id = p["id"]?.ToString() ?? "";
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                string remoteVer = p["version"]?.ToString() ?? "1.0.0";
+                bool hasLocal = installedMap.TryGetValue(id, out var local);
+                string localVer = local?.Version ?? "";
+                string status = !hasLocal
+                    ? "not_installed"
+                    : (BundledCoreManager.CompareSemVer(remoteVer, localVer) > 0 ? "update_available" : "up_to_date");
+
+                pluginsOut.Add(new
+                {
+                    id,
+                    name = p["name"]?.ToString() ?? id,
+                    version = remoteVer,
+                    description = p["description"]?.ToString() ?? "",
+                    targetModId = p["targetModId"]?.ToString() ?? "",
+                    configEditor = p["configEditor"]?.ToString() ?? "none",
+                    hotReload = p["hotReload"]?.Value<bool>() ?? false,
+                    path = p["path"]?.ToString() ?? "",
+                    sizeBytes = p["sizeBytes"]?.Value<long>() ?? 0,
+                    sha256 = p["sha256"]?.ToString() ?? "",
+                    installed = hasLocal,
+                    installedVersion = localVer,
+                    enabled = local?.Enabled ?? false,
+                    status
+                });
+            }
+        }
+
+        return new
+        {
+            updatedAt = raw["updatedAt"]?.ToString() ?? "",
+            activeMirrorId = usedMirror.Id,
+            activeMirrorName = usedMirror.Name,
+            mirrors = GetOrderedMirrors(),
+            smapi = smapiDto,
+            plugins = pluginsOut
+        };
+    }
+
+    public static async Task<string> InstallOnlineSmapiAsync(Action<string, int>? onProgress = null)
+    {
+        onProgress?.Invoke("正在获取最新 SMAPI 信息...", 8);
+        var (raw, _) = await FetchRawRegistryAsync(forceRefresh: true);
+        var sm = raw["smapi"] as JObject
+            ?? throw new InvalidOperationException("在线清单中未找到 SMAPI 核心信息");
+
+        string relPath = sm["path"]?.ToString() ?? "";
+        string expectedSha = sm["sha256"]?.ToString() ?? "";
+        string targetVer = sm["version"]?.ToString() ?? "";
+        if (string.IsNullOrWhiteSpace(relPath))
+            throw new InvalidOperationException("SMAPI 下载路径为空");
+
+        Directory.CreateDirectory(PathsConfig.StagingDir);
+        string tempZip = Path.Combine(PathsConfig.StagingDir, $"smapi-{Guid.NewGuid():N}.zip");
+        try
+        {
+            await DownloadVerifiedAsync(relPath, expectedSha, tempZip, pct =>
+            {
+                int mapped = 10 + (int)(pct * 0.72);
+                onProgress?.Invoke($"正在下载 SMAPI v{targetVer} ({pct}%)...", mapped);
+            });
+
+            onProgress?.Invoke("校验通过，正在安装 SMAPI 核心...", 88);
+            string installedVer = BundledCoreManager.InstallSmapiCoreArchive(tempZip, msg => onProgress?.Invoke(msg, 94));
+            onProgress?.Invoke($"SMAPI v{installedVer} 安装完成", 100);
+            return installedVer;
+        }
+        finally
+        {
+            AtomicFile.TryDeleteFile(tempZip);
+        }
+    }
+
+    public static async Task<string> InstallOnlinePluginAsync(string pluginId, Action<string, int>? onProgress = null)
+    {
+        if (string.IsNullOrWhiteSpace(pluginId))
+            throw new ArgumentException("插件 ID 不能为空");
+
+        onProgress?.Invoke("正在获取插件信息...", 5);
+        var (raw, _) = await FetchRawRegistryAsync(forceRefresh: false);
+
+        // Ensure shared library (SDWModFixes.Shared.dll) is installed or upgraded when cloud version is newer
+        string sharedDllPath = Path.Combine(PathsConfig.ModFixesDir, "SDWModFixes.Shared.dll");
+        if (raw["sharedLib"] is JObject sharedObj)
+        {
+            string sharedPath = sharedObj["path"]?.ToString() ?? "";
+            string sharedSha = sharedObj["sha256"]?.ToString() ?? "";
+            string remoteSharedVer = sharedObj["version"]?.ToString() ?? "";
+            bool needShared = !File.Exists(sharedDllPath);
+            if (!needShared && !string.IsNullOrWhiteSpace(remoteSharedVer))
+            {
+                try
+                {
+                    string localSharedVer = FileVersionInfo.GetVersionInfo(sharedDllPath).FileVersion ?? "";
+                    if (BundledCoreManager.CompareSemVer(remoteSharedVer, localSharedVer) > 0)
+                        needShared = true;
+                }
+                catch { }
+            }
+            if (needShared && !string.IsNullOrEmpty(sharedPath))
+            {
+                onProgress?.Invoke("正在更新插件基础共享库...", 15);
+                string sharedTmp = Path.Combine(PathsConfig.StagingDir, $"shared-{Guid.NewGuid():N}.zip");
+                try
+                {
+                    await DownloadVerifiedAsync(sharedPath, sharedSha, sharedTmp, null);
+                    ModFixService.InstallFixArchive(sharedTmp);
+                }
+                finally
+                {
+                    AtomicFile.TryDeleteFile(sharedTmp);
+                }
+            }
+        }
+
+        var plugins = raw["plugins"] as JArray;
+        var target = plugins?.OfType<JObject>()
+            .FirstOrDefault(p => string.Equals(p["id"]?.ToString(), pluginId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new FileNotFoundException($"在线仓库中未找到插件: {pluginId}");
+
+        string relPath = target["path"]?.ToString() ?? "";
+        string expectedSha = target["sha256"]?.ToString() ?? "";
+        string name = target["name"]?.ToString() ?? pluginId;
+        string ver = target["version"]?.ToString() ?? "";
+
+        Directory.CreateDirectory(PathsConfig.StagingDir);
+        string tempZip = Path.Combine(PathsConfig.StagingDir, $"plugin-{Guid.NewGuid():N}.zip");
+        try
+        {
+            await DownloadVerifiedAsync(relPath, expectedSha, tempZip, pct =>
+            {
+                int mapped = 20 + (int)(pct * 0.65);
+                onProgress?.Invoke($"正在下载 {name} ({pct}%)...", mapped);
+            });
+
+            onProgress?.Invoke($"校验通过，正在安装 {name}...", 90);
+            ModFixService.InstallFixArchive(tempZip);
+            onProgress?.Invoke($"已安装 {name} v{ver}", 100);
+            return name;
+        }
+        finally
+        {
+            AtomicFile.TryDeleteFile(tempZip);
+        }
+    }
+
+    public static async Task<List<object>> TestMirrorsAsync()
+    {
+        var mirrors = GetOrderedMirrors();
+        var tasks = mirrors.Select(async m =>
+        {
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"{m.BaseUrl}/registry.json");
+                using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                sw.Stop();
+                bool ok = resp.IsSuccessStatusCode;
+                return (object)new { id = m.Id, name = m.Name, baseUrl = m.BaseUrl, ok, latencyMs = (int)sw.ElapsedMilliseconds };
+            }
+            catch
+            {
+                sw.Stop();
+                return (object)new { id = m.Id, name = m.Name, baseUrl = m.BaseUrl, ok = false, latencyMs = -1 };
+            }
+        });
+        return (await Task.WhenAll(tasks)).ToList();
+    }
+
+    private static async Task DownloadVerifiedAsync(string relativePath, string expectedSha256, string destPath, Action<int>? onPercent)
+    {
+        string cleanRel = relativePath.TrimStart('/');
+        var mirrors = GetOrderedMirrors();
+        var errors = new List<string>();
+
+        foreach (var mirror in mirrors)
+        {
+            string url = $"{mirror.BaseUrl}/{cleanRel}";
+            try
+            {
+                AtomicFile.TryDeleteFile(destPath);
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+                using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                resp.EnsureSuccessStatusCode();
+
+                long total = resp.Content.Headers.ContentLength ?? -1;
+                long read = 0;
+                int lastPct = -1;
+
+                using (var input = await resp.Content.ReadAsStreamAsync(cts.Token))
+                using (var output = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    byte[] buffer = new byte[16384];
+                    int n;
+                    while ((n = await input.ReadAsync(buffer, cts.Token)) > 0)
+                    {
+                        await output.WriteAsync(buffer.AsMemory(0, n), cts.Token);
+                        read += n;
+                        if (total > 0 && onPercent != null)
+                        {
+                            int pct = (int)Math.Clamp(read * 100 / total, 0, 100);
+                            if (pct != lastPct)
+                            {
+                                lastPct = pct;
+                                onPercent(pct);
+                            }
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(expectedSha256))
+                {
+                    string actualSha = ComputeSha256Hex(destPath);
+                    if (!string.Equals(actualSha, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        AtomicFile.TryDeleteFile(destPath);
+                        throw new InvalidDataException($"文件校验失败 (SHA-256 不匹配)");
+                    }
+                }
+
+                onPercent?.Invoke(100);
+                lock (CacheLock) { _lastWorkingMirror = mirror; }
+                PathsConfig.AppendLauncherLog($"Downloaded & verified {cleanRel} via {mirror.Id}");
+                return;
+            }
+            catch (Exception ex)
+            {
+                AtomicFile.TryDeleteFile(destPath);
+                errors.Add($"{mirror.Name}: {ex.Message}");
+                PathsConfig.AppendLauncherLog($"Download failed via {mirror.Id} ({url}): {ex.Message}");
+            }
+        }
+
+        throw new IOException($"所有下载线路均失败：{string.Join("；", errors)}");
+    }
+
+    private static string ComputeSha256Hex(string filePath)
+    {
+        using var sha = SHA256.Create();
+        using var fs = File.OpenRead(filePath);
+        byte[] hash = sha.ComputeHash(fs);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+}

@@ -78,7 +78,7 @@ public static class GameCloner
             AtomicFile.WriteAllText(PathsConfig.ClonerStatePath, JsonConvert.SerializeObject(state, Formatting.Indented));
         }
 
-        onProgress?.Invoke("正在校验内置 SMAPI 4.5.2 核心...", 88);
+        onProgress?.Invoke("正在检查 SMAPI 模组核心...", 88);
         BundledCoreManager.EnsureInstalled(m => onProgress?.Invoke(m, 92));
         onProgress?.Invoke("启动环境已就绪", 100);
     }

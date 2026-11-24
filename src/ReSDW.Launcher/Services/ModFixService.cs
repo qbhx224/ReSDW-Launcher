@@ -31,20 +31,17 @@ public static class ModFixService
     public static List<ModFixPluginDto> ListPlugins()
     {
         PathsConfig.EnsureCoreDirectories();
-        try
-        {
-            BundledCoreManager.EnsureModFixesInstalled();
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"EnsureModFixesInstalled warning: {ex.Message}");
-        }
 
         var results = new List<ModFixPluginDto>();
         if (!Directory.Exists(PathsConfig.ModFixesDir)) return results;
 
-        var dllFiles = Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*.dll", SearchOption.AllDirectories)
-            .Concat(Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*.dll.disabled", SearchOption.AllDirectories))
+        var enumOpts = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible = true
+        };
+        var dllFiles = Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*.dll", enumOpts)
+            .Concat(Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*.dll.disabled", enumOpts))
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase);
 
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -150,15 +147,8 @@ public static class ModFixService
 
     public static bool IsPluginInstalled(string pluginId) => FindPluginDirectory(pluginId) != null;
 
-    public static int RestoreBundledPlugins()
-    {
-        BundledCoreManager.EnsureModFixesInstalled(force: true);
-        return ListPlugins().Count;
-    }
-
     /// <summary>
     /// Uninstalls a single ModFix plugin completely, including its directory (config, presets, quicksaves, rolling backups).
-    /// Records removal in ModFixes install state so future APK updates never resurrect it.
     /// </summary>
     public static void DeletePlugin(string pluginId)
     {
@@ -174,16 +164,12 @@ public static class ModFixService
 
         if (string.Equals(dirFull, rootFull, StringComparison.OrdinalIgnoreCase))
         {
-            // Loose DLL directly in ModFixes root: delete only its DLL files, never the ModFixes root itself
             AtomicFile.TryDeleteFile(Path.Combine(rootFull, pluginId + ".dll"));
             AtomicFile.TryDeleteFile(Path.Combine(rootFull, pluginId + ".dll.disabled"));
-            BundledCoreManager.RecordPluginRemoved(pluginId);
         }
         else
         {
-            string folderName = Path.GetFileName(dirFull);
             Directory.Delete(dirFull, recursive: true);
-            BundledCoreManager.RecordPluginRemoved(folderName);
         }
 
         PathsConfig.AppendLauncherLog($"Uninstalled ModFix plugin: {pluginId}");
@@ -273,8 +259,11 @@ public static class ModFixService
             }
         }
 
-        if (dllCount == 0)
+        if (dllCount == 0 && !File.Exists(Path.Combine(PathsConfig.ModFixesDir, SharedLibName)))
             throw new InvalidOperationException("压缩包内未找到任何兼容补丁 DLL");
+
+        if (Directory.Exists(Path.Combine(PathsConfig.ModFixesDir, "SmartSaveBackup")))
+            BundledCoreManager.MigrateAndCleanRetiredDisableSaveBackup();
 
         PathsConfig.AppendLauncherLog($"Imported {dllCount} ModFix plugin DLL(s) from archive");
         return dllCount;

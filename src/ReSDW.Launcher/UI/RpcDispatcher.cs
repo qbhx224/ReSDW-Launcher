@@ -26,6 +26,7 @@ public sealed class RpcDispatcher
     public const int RequestPickModArchive = 4001;
     public const int RequestPickSaveArchive = 4002;
     public const int RequestPickModFixArchive = 4003;
+    public const int RequestPickSmapiArchive = 4004;
 
     private readonly ILauncherUiHost _host;
 
@@ -131,11 +132,33 @@ public sealed class RpcDispatcher
                 _host.StartSafPicker(RequestPickModFixArchive);
                 return new { ok = true };
 
-            case "restoreBundledModFixes":
+            case "pickAndImportSmapi":
+                _host.StartSafPicker(RequestPickSmapiArchive);
+                return new { ok = true };
+
+            case "fetchOnlineRegistry":
+                return await OnlineRegistryService.FetchRegistryStatusAsync(
+                    payload["forceRefresh"]?.Value<bool>() ?? false);
+
+            case "installOnlineSmapi":
             {
-                int restored = ModFixService.RestoreBundledPlugins();
-                return new { ok = true, count = restored };
+                string ver = await OnlineRegistryService.InstallOnlineSmapiAsync((msg, pct) =>
+                    EmitDownloadProgress("smapi", msg, pct, done: pct >= 100));
+                _host.EmitEvent("refresh", "{}");
+                return new { ok = true, version = ver };
             }
+
+            case "installOnlineModFix":
+            {
+                string pluginId = payload["pluginId"]?.ToString() ?? "";
+                string name = await OnlineRegistryService.InstallOnlinePluginAsync(pluginId, (msg, pct) =>
+                    EmitDownloadProgress(pluginId, msg, pct, done: pct >= 100));
+                _host.EmitEvent("refresh", "{}");
+                return new { ok = true, name };
+            }
+
+            case "testDownloadMirrors":
+                return await OnlineRegistryService.TestMirrorsAsync();
 
             case "deleteModFix":
                 ModFixService.DeletePlugin(payload["id"]?.ToString() ?? "");
@@ -200,6 +223,30 @@ public sealed class RpcDispatcher
             {
                 string backup = SaveService.BackupSave(payload["folderName"]?.ToString() ?? "");
                 return new { ok = true, backupPath = backup };
+            }
+
+            case "exportAndShareSave":
+            {
+                string folderName = payload["folderName"]?.ToString() ?? "";
+                var (zipPath, fileName) = SaveService.ExportSaveForShare(folderName);
+                var act = _host.HostActivity;
+                act.RunOnUiThread(() =>
+                {
+                    var javaFile = new Java.IO.File(zipPath);
+                    var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(
+                        act, $"{act.PackageName}.fileprovider", javaFile);
+                    var shareIntent = new Intent(Intent.ActionSend);
+                    shareIntent.SetType("application/zip");
+                    shareIntent.PutExtra(Intent.ExtraStream, uri);
+                    shareIntent.PutExtra(Intent.ExtraSubject, fileName);
+                    shareIntent.PutExtra(Intent.ExtraTitle, fileName);
+                    shareIntent.ClipData = ClipData.NewRawUri(fileName, uri);
+                    shareIntent.AddFlags(ActivityFlags.GrantReadUriPermission);
+                    var chooser = Intent.CreateChooser(shareIntent, "分享星露谷存档");
+                    chooser?.AddFlags(ActivityFlags.GrantReadUriPermission);
+                    act.StartActivity(chooser);
+                });
+                return new { ok = true, fileName };
             }
 
             case "deleteSave":
@@ -292,7 +339,6 @@ public sealed class RpcDispatcher
 
     private static object BuildStatusObject(ModScanResponseDto mods, List<SaveItemDto> saves, List<ModFixPluginDto> modFixes)
     {
-        var (isDroitong, reason) = DroitongCompatibility.Detect();
         int issueModCount = mods.Mods.Count(m => m.Broken || m.IsDuplicate || m.MissingDependencies.Count > 0);
         return new
         {
@@ -302,13 +348,11 @@ public sealed class RpcDispatcher
             gameSupported = StardewApkTool.IsGameVersionSupported,
             minSupportedGameVersion = StardewApkTool.MinSupportedVersion.ToString(),
             gameStore = StardewApkTool.StoreKind,
-            smapiInstalled = BundledCoreManager.IsInstalled || !string.IsNullOrEmpty(BundledCoreManager.ReadBundledFingerprint()),
+            smapiInstalled = BundledCoreManager.IsInstalled,
             smapiVersion = BundledCoreManager.GetInstalledSmapiVersion(),
             cloneReady = GameCloner.IsCloneUpToDate(),
             rustCoreVersion = NativeCoreInterop.Version,
             androidApi = (int)Build.VERSION.SdkInt,
-            isDroitong,
-            droitongReason = reason,
             totalModCount = mods.Mods.Count,
             enabledModCount = mods.Mods.Count(m => m.Enabled && !m.Broken),
             disabledModCount = mods.Mods.Count(m => !m.Enabled && !m.Broken),
@@ -353,6 +397,14 @@ public sealed class RpcDispatcher
                 }
             }
 
+            // Auto-download latest SMAPI core if not yet installed
+            if (!BundledCoreManager.IsInstalled)
+            {
+                EmitProgress("smapi", "未检测到 SMAPI，正在在线下载最新版...", 20);
+                OnlineRegistryService.InstallOnlineSmapiAsync((msg, pct) =>
+                    EmitProgress("smapi", msg, 20 + (int)(pct * 0.3))).GetAwaiter().GetResult();
+            }
+
             GameCloner.EnsureReady((msg, pct) => EmitProgress("clone", msg, pct));
             EmitProgress("launch", "正在启动星露谷物语...", 100, done: true);
 
@@ -392,6 +444,11 @@ public sealed class RpcDispatcher
                 {
                     int n = ModFixService.InstallFixArchive(tempFile);
                     EmitToast($"已导入 {n} 个手机适配补丁");
+                }
+                else if (importKind == "smapi")
+                {
+                    string ver = BundledCoreManager.InstallSmapiCoreArchive(tempFile);
+                    EmitToast($"已安装 SMAPI v{ver}");
                 }
                 else
                 {
@@ -435,6 +492,12 @@ public sealed class RpcDispatcher
     {
         string json = JsonConvert.SerializeObject(new { stage, message, percent, done, error });
         _host.EmitEvent("launchProgress", json);
+    }
+
+    private void EmitDownloadProgress(string targetId, string message, int percent, bool done = false)
+    {
+        string json = JsonConvert.SerializeObject(new { targetId, message, percent, done });
+        _host.EmitEvent("downloadProgress", json);
     }
 
     private void EmitToast(string message)

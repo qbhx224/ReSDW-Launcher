@@ -10,6 +10,9 @@ class SmapiPage extends StatelessWidget {
   final List<ModFixPlugin> modFixes;
   final LauncherSettings settings;
   final DiagnosticsSnapshot? diag;
+  final bool smapiUpdateAvailable;
+  final String latestSmapiVersion;
+  final int pluginUpdateCount;
   final Future<void> Function() onRefresh;
   final Future<void> Function(LauncherSettings updated) onSaveSettings;
   final void Function(String msg) onToast;
@@ -20,6 +23,9 @@ class SmapiPage extends StatelessWidget {
     required this.modFixes,
     required this.settings,
     required this.diag,
+    this.smapiUpdateAvailable = false,
+    this.latestSmapiVersion = '',
+    this.pluginUpdateCount = 0,
     required this.onRefresh,
     required this.onSaveSettings,
     required this.onToast,
@@ -73,91 +79,17 @@ class SmapiPage extends StatelessWidget {
           physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
           padding: EdgeInsets.fromLTRB(20, topPad + headerContentHeight + 6, 20, bottomPad + 44),
           children: [
-            // Core status hero glass card
-          GlassSurfaceCard(
-            padding: const EdgeInsets.all(18),
-            borderRadius: 24,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(Icons.memory_rounded, color: cs.primary, size: 24),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            (status?.smapiVersion ?? '').isNotEmpty
-                                ? 'SMAPI v${status!.smapiVersion}'
-                                : 'SMAPI 模组核心',
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '模组加载核心 · 独立运行更稳定',
-                            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: status?.cloneReady == true
-                            ? cs.primaryContainer
-                            : cs.secondaryContainer,
-                        borderRadius: BorderRadius.circular(99),
-                      ),
-                      child: Text(
-                        status?.cloneReady == true ? '已就绪' : '待准备',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: status?.cloneReady == true
-                              ? cs.onPrimaryContainer
-                              : cs.onSecondaryContainer,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Divider(),
-                const SizedBox(height: 8),
-                InfoLine(
-                  label: '游戏版本',
-                  value: status?.gameInstalled == true ? status!.gameVersion : '未检测到',
-                ),
-                InfoLine(
-                  label: '手机适配补丁',
-                  value: '$enabledFixes / ${modFixes.length} 已开启',
-                ),
-                InfoLine(
-                  label: '系统版本接口',
-                  value: status != null ? 'Android (API ${status!.androidApi})' : '-',
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => _resetClone(context),
-                    icon: const Icon(Icons.sync_rounded, size: 18),
-                    label: const Text('修复并重新准备游戏文件'),
-                  ),
-                ),
-              ],
+            // Core status hero glass card with online download & local ZIP import
+            _SmapiCoreHeroCard(
+              status: status,
+              enabledFixes: enabledFixes,
+              totalFixes: modFixes.length,
+              smapiUpdateAvailable: smapiUpdateAvailable,
+              latestSmapiVersion: latestSmapiVersion,
+              onResetClone: () => _resetClone(context),
+              onRefresh: onRefresh,
+              onToast: onToast,
             ),
-          ),
           const SizedBox(height: 14),
 
           if (screenKeyPlugin != null) ...[
@@ -185,13 +117,17 @@ class SmapiPage extends StatelessWidget {
             iconBg: cs.secondaryContainer,
             iconFg: cs.onSecondaryContainer,
             title: '模组兼容补丁',
-            subtitle: '$enabledFixes / ${modFixes.length} 个手机端适配补丁已开启',
+            subtitle: modFixes.isEmpty
+                ? '前往下载中心挑选或导入手机端适配补丁'
+                : '已开启 $enabledFixes / ${modFixes.length} 个 · 支持在线下载',
+            showBadge: pluginUpdateCount > 0,
             onTap: () {
               NativeBridge.instance.haptic();
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => _ModFixesSubPage(
                     initialFixes: modFixes,
+                    initialPluginUpdateCount: pluginUpdateCount,
                     onRefresh: onRefresh,
                     onToast: onToast,
                   ),
@@ -257,12 +193,485 @@ class SmapiPage extends StatelessWidget {
   }
 }
 
+class _SmapiCoreHeroCard extends StatefulWidget {
+  final GameStatus? status;
+  final int enabledFixes;
+  final int totalFixes;
+  final bool smapiUpdateAvailable;
+  final String latestSmapiVersion;
+  final VoidCallback onResetClone;
+  final Future<void> Function() onRefresh;
+  final void Function(String msg) onToast;
+
+  const _SmapiCoreHeroCard({
+    required this.status,
+    required this.enabledFixes,
+    required this.totalFixes,
+    this.smapiUpdateAvailable = false,
+    this.latestSmapiVersion = '',
+    required this.onResetClone,
+    required this.onRefresh,
+    required this.onToast,
+  });
+
+  @override
+  State<_SmapiCoreHeroCard> createState() => _SmapiCoreHeroCardState();
+}
+
+class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
+  bool _checking = false;
+  bool _downloading = false;
+  int _progress = 0;
+  String _progressMsg = '';
+  StreamSubscription<NativeEvent>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = NativeBridge.instance.events.listen((ev) {
+      if (ev.name == 'downloadProgress' && ev.payload['targetId'] == 'smapi' && mounted) {
+        setState(() {
+          _progress = (ev.payload['percent'] as num?)?.toInt() ?? _progress;
+          _progressMsg = (ev.payload['message'] ?? '').toString();
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  static String _fmtSize(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+
+  Future<void> _checkAndUpdateSmapi() async {
+    if (_checking || _downloading) return;
+    NativeBridge.instance.haptic();
+    final smapiInstalled = widget.status?.smapiInstalled == true;
+
+    setState(() {
+      _checking = true;
+      _progressMsg = '正在检查云端版本...';
+    });
+
+    OnlineSmapiInfo? remoteSmapi;
+    try {
+      final raw = await NativeBridge.instance.call('fetchOnlineRegistry', {'forceRefresh': true});
+      if (raw is Map) {
+        final reg = OnlineRegistryData.fromJson(Map<String, dynamic>.from(raw));
+        remoteSmapi = reg.smapi;
+      }
+    } catch (e) {
+      widget.onToast('检查更新失败：$e');
+      if (mounted) {
+        setState(() {
+          _checking = false;
+          _progressMsg = '';
+        });
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+
+    if (!mounted) return;
+    if (remoteSmapi == null || remoteSmapi.version.isEmpty) {
+      widget.onToast('未能获取云端 SMAPI 版本信息');
+      return;
+    }
+
+    final sizeStr = _fmtSize(remoteSmapi.sizeBytes);
+    final sizeLabel = sizeStr.isNotEmpty ? '（$sizeStr）' : '';
+
+    // Not installed yet -> confirm cloud version and download
+    if (!smapiInstalled || remoteSmapi.status == 'not_installed') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('下载 SMAPI 核心'),
+          content: Text(
+            '即将从云端下载最新 SMAPI v${remoteSmapi!.version}$sizeLabel 并自动安装。'
+            '${remoteSmapi.changelog.isNotEmpty ? '\n\n更新说明：${remoteSmapi.changelog}' : ''}',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('立即下载')),
+          ],
+        ),
+      );
+      if (ok == true) await _downloadLatestSmapi();
+      return;
+    }
+
+    // Already up to date -> inform user, do NOT download automatically
+    if (remoteSmapi.status == 'up_to_date') {
+      final reinstall = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('已是最新版本'),
+          content: Text(
+            '当前 SMAPI 核心 v${remoteSmapi!.installedVersion.isNotEmpty ? remoteSmapi.installedVersion : remoteSmapi.version} 已是云端最新版本（v${remoteSmapi.version}），无需更新。',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('重新下载')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('知道了')),
+          ],
+        ),
+      );
+      if (reinstall == true) await _downloadLatestSmapi();
+      return;
+    }
+
+    // Newer cloud version available -> show version diff and let user confirm
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('发现新版 SMAPI'),
+        content: Text(
+          '当前版本：v${remoteSmapi!.installedVersion}\n'
+          '云端最新：v${remoteSmapi.version}$sizeLabel'
+          '${remoteSmapi.changelog.isNotEmpty ? '\n\n更新说明：\n${remoteSmapi.changelog}' : ''}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('暂不更新')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('立即更新')),
+        ],
+      ),
+    );
+    if (confirm == true) await _downloadLatestSmapi();
+  }
+
+  Future<void> _downloadLatestSmapi() async {
+    if (_downloading) return;
+    NativeBridge.instance.haptic('confirm');
+    setState(() {
+      _downloading = true;
+      _progress = 5;
+      _progressMsg = '正在连接下载线路...';
+    });
+    try {
+      final res = await NativeBridge.instance.call('installOnlineSmapi');
+      final ver = res is Map ? (res['version'] ?? '').toString() : '';
+      widget.onToast(ver.isNotEmpty ? '已安装最新 SMAPI v$ver' : 'SMAPI 下载安装完成');
+      await widget.onRefresh();
+    } catch (e) {
+      widget.onToast('下载失败：$e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _downloading = false;
+          _progress = 0;
+          _progressMsg = '';
+        });
+      }
+    }
+  }
+
+  Future<void> _importLocalSmapi() async {
+    NativeBridge.instance.haptic('confirm');
+    try {
+      await NativeBridge.instance.call('pickAndImportSmapi');
+    } catch (e) {
+      widget.onToast('无法打开文件选择器：$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final status = widget.status;
+    final smapiInstalled = status?.smapiInstalled == true;
+    final badgeText = !smapiInstalled
+        ? '未安装'
+        : (status?.cloneReady == true ? '已就绪' : '已安装');
+    final badgeBg = !smapiInstalled
+        ? cs.errorContainer
+        : (status?.cloneReady == true ? cs.primaryContainer : cs.secondaryContainer);
+    final badgeFg = !smapiInstalled
+        ? cs.onErrorContainer
+        : (status?.cloneReady == true ? cs.onPrimaryContainer : cs.onSecondaryContainer);
+
+    return GlassSurfaceCard(
+      padding: const EdgeInsets.all(18),
+      borderRadius: 24,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(Icons.memory_rounded, color: cs.primary, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      (status?.smapiVersion ?? '').isNotEmpty
+                          ? 'SMAPI v${status!.smapiVersion}'
+                          : 'SMAPI 模组核心',
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      smapiInstalled ? '支持在线升级或导入本地压缩包' : '请先在线下载最新版或导入 ZIP',
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: badgeFg),
+                ),
+              ),
+            ],
+          ),
+          if (_downloading) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _progressMsg.isNotEmpty ? _progressMsg : '正在下载最新 SMAPI...',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, color: cs.primary),
+                  ),
+                ),
+                Text(
+                  '$_progress%',
+                  style: TextStyle(fontSize: 12, fontFamily: 'monospace', fontWeight: FontWeight.w600, color: cs.primary),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(value: (_progress.clamp(3, 100)) / 100.0, minHeight: 6),
+            ),
+          ],
+          const SizedBox(height: 12),
+          const Divider(),
+          const SizedBox(height: 8),
+          InfoLine(
+            label: '游戏版本',
+            value: status?.gameInstalled == true ? status!.gameVersion : '未检测到',
+          ),
+          InfoLine(
+            label: '手机适配补丁',
+            value: '${widget.enabledFixes} / ${widget.totalFixes} 已开启',
+          ),
+          InfoLine(
+            label: '系统版本接口',
+            value: status != null ? 'Android (API ${status.androidApi})' : '-',
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: _SmapiActionTile(
+                  icon: smapiInstalled
+                      ? Icons.system_update_alt_rounded
+                      : Icons.cloud_download_outlined,
+                  label: _checking
+                      ? '检查中...'
+                      : !smapiInstalled
+                          ? '下载核心'
+                          : (widget.smapiUpdateAvailable ? '有新版本' : '检查更新'),
+                  emphasized: true,
+                  prominent: !smapiInstalled,
+                  showBadge: smapiInstalled && widget.smapiUpdateAvailable,
+                  disabled: _checking || _downloading,
+                  onTap: _checkAndUpdateSmapi,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _SmapiActionTile(
+                  icon: Icons.folder_zip_outlined,
+                  label: '导入 ZIP',
+                  disabled: _checking || _downloading,
+                  onTap: _importLocalSmapi,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _SmapiActionTile(
+                  icon: Icons.build_outlined,
+                  label: '修复文件',
+                  disabled: _checking || _downloading,
+                  onTap: widget.onResetClone,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmapiActionTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool emphasized;
+  final bool prominent;
+  final bool showBadge;
+  final bool disabled;
+  final VoidCallback onTap;
+
+  const _SmapiActionTile({
+    required this.icon,
+    required this.label,
+    this.emphasized = false,
+    this.prominent = false,
+    this.showBadge = false,
+    this.disabled = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLiquid = LiquidStyleScope.of(context);
+
+    final Color bg;
+    final Color fg;
+    if (prominent) {
+      bg = isLiquid ? cs.primary.withValues(alpha: isDark ? 0.88 : 0.92) : cs.primary;
+      fg = cs.onPrimary;
+    } else if (emphasized) {
+      bg = isLiquid
+          ? cs.primaryContainer.withValues(alpha: isDark ? 0.50 : 0.68)
+          : cs.primaryContainer;
+      fg = cs.onPrimaryContainer;
+    } else {
+      bg = isLiquid
+          ? (isDark
+              ? cs.surfaceContainerHighest.withValues(alpha: 0.42)
+              : Colors.white.withValues(alpha: 0.62))
+          : cs.surfaceContainerHigh;
+      fg = cs.onSurface;
+    }
+
+    final inner = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: disabled ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              showBadge
+                  ? Badge(
+                      smallSize: 7,
+                      child: Icon(icon, size: 20, color: fg),
+                    )
+                  : Icon(icon, size: 20, color: fg),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!isLiquid) {
+      return Opacity(
+        opacity: disabled ? 0.45 : 1.0,
+        child: Material(
+          color: bg,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          clipBehavior: Clip.antiAlias,
+          child: inner,
+        ),
+      );
+    }
+
+    final sheenTop = prominent
+        ? Colors.white.withValues(alpha: 0.16)
+        : (isDark ? Colors.white.withValues(alpha: 0.10) : Colors.white.withValues(alpha: 0.44));
+    final sheenBottom = Colors.white.withValues(alpha: 0.02);
+    final rim = prominent
+        ? Colors.white.withValues(alpha: 0.28)
+        : emphasized
+            ? (isDark
+                ? cs.primary.withValues(alpha: 0.32)
+                : Colors.white.withValues(alpha: 0.88))
+            : (isDark
+                ? Colors.white.withValues(alpha: 0.15)
+                : Colors.white.withValues(alpha: 0.90));
+
+    return Opacity(
+      opacity: disabled ? 0.45 : 1.0,
+      child: Container(
+        decoration: BoxDecoration(
+          color: bg,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.alphaBlend(sheenTop, bg),
+              Color.alphaBlend(sheenBottom, bg),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: rim, width: 1.0),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.045),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: inner,
+      ),
+    );
+  }
+}
+
 class _HubTile extends StatelessWidget {
   final IconData icon;
   final Color iconBg;
   final Color iconFg;
   final String title;
   final String subtitle;
+  final bool showBadge;
   final VoidCallback onTap;
 
   const _HubTile({
@@ -271,6 +680,7 @@ class _HubTile extends StatelessWidget {
     required this.iconFg,
     required this.title,
     required this.subtitle,
+    this.showBadge = false,
     required this.onTap,
   });
 
@@ -307,6 +717,17 @@ class _HubTile extends StatelessWidget {
               ],
             ),
           ),
+          if (showBadge) ...[
+            Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: cs.error,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
           Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
         ],
       ),
@@ -316,11 +737,13 @@ class _HubTile extends StatelessWidget {
 
 class _ModFixesSubPage extends StatefulWidget {
   final List<ModFixPlugin> initialFixes;
+  final int initialPluginUpdateCount;
   final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
 
   const _ModFixesSubPage({
     required this.initialFixes,
+    this.initialPluginUpdateCount = 0,
     required this.onRefresh,
     required this.onToast,
   });
@@ -333,13 +756,35 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
   late List<ModFixPlugin> _fixes;
   StreamSubscription<NativeEvent>? _eventSub;
 
+  int _tab = 0; // 0 = 已安装, 1 = 在线下载中心
+  OnlineRegistryData? _registry;
+  bool _loadingOnline = false;
+  bool _checkingUpdates = false;
+  String? _onlineError;
+  final Map<String, int> _downloadingPct = {};
+  bool _batchInstalling = false;
+
   @override
   void initState() {
     super.initState();
     _fixes = List.of(widget.initialFixes);
     _eventSub = NativeBridge.instance.events.listen((ev) {
-      if (ev.name == 'refresh' && mounted) {
+      if (!mounted) return;
+      if (ev.name == 'refresh') {
         _reload(syncParent: false);
+      } else if (ev.name == 'downloadProgress') {
+        final targetId = (ev.payload['targetId'] ?? '').toString();
+        final pct = (ev.payload['percent'] as num?)?.toInt() ?? 0;
+        final done = ev.payload['done'] == true;
+        if (targetId.isNotEmpty && targetId != 'smapi') {
+          setState(() {
+            if (done) {
+              _downloadingPct.remove(targetId);
+            } else {
+              _downloadingPct[targetId] = pct;
+            }
+          });
+        }
       }
     });
   }
@@ -360,7 +805,154 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
             .toList();
       });
     }
+    if (_registry != null) {
+      _loadOnlineRegistry(force: false);
+    }
     if (syncParent) await widget.onRefresh();
+  }
+
+  Future<void> _loadOnlineRegistry({bool force = false, bool refreshLocal = false}) async {
+    setState(() {
+      _loadingOnline = true;
+      _onlineError = null;
+    });
+    try {
+      final raw = await NativeBridge.instance.call('fetchOnlineRegistry', {'forceRefresh': force});
+      if (raw is Map && mounted) {
+        setState(() {
+          _registry = OnlineRegistryData.fromJson(Map<String, dynamic>.from(raw));
+        });
+      }
+      if (refreshLocal) {
+        final localRaw = await NativeBridge.instance.call('getModFixes');
+        if (localRaw is List && mounted) {
+          setState(() {
+            _fixes = localRaw
+                .whereType<Map>()
+                .map((e) => ModFixPlugin.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) setState(() => _onlineError = e.toString());
+    } finally {
+      if (mounted) setState(() => _loadingOnline = false);
+    }
+  }
+
+  Future<void> _installOnlinePlugin(OnlinePluginItem item) async {
+    if (_downloadingPct.containsKey(item.id)) return;
+    NativeBridge.instance.haptic('confirm');
+
+    // If plugin is already installed, verify latest cloud version before downloading
+    if (item.installed) {
+      try {
+        final raw = await NativeBridge.instance.call('fetchOnlineRegistry', {'forceRefresh': true});
+        if (raw is Map && mounted) {
+          final reg = OnlineRegistryData.fromJson(Map<String, dynamic>.from(raw));
+          setState(() => _registry = reg);
+          final latest = reg.plugins.where((p) => p.id.toLowerCase() == item.id.toLowerCase()).firstOrNull;
+          if (latest != null && latest.status == 'up_to_date') {
+            widget.onToast('「${item.name}」已是最新版 (v${latest.version})');
+            return;
+          }
+        }
+      } catch (_) {}
+    }
+
+    setState(() => _downloadingPct[item.id] = 5);
+    try {
+      await NativeBridge.instance.call('installOnlineModFix', {'pluginId': item.id});
+      widget.onToast(item.status == 'update_available' ? '已更新「${item.name}」' : '已安装「${item.name}」');
+      await _reload();
+      await _loadOnlineRegistry(force: false);
+    } catch (e) {
+      widget.onToast('下载「${item.name}」失败：$e');
+    } finally {
+      if (mounted) setState(() => _downloadingPct.remove(item.id));
+    }
+  }
+
+  Future<void> _checkPluginUpdates() async {
+    if (_checkingUpdates || _batchInstalling) return;
+    NativeBridge.instance.haptic();
+    setState(() => _checkingUpdates = true);
+    OnlineRegistryData? reg;
+    try {
+      final raw = await NativeBridge.instance.call('fetchOnlineRegistry', {'forceRefresh': true});
+      if (raw is Map && mounted) {
+        reg = OnlineRegistryData.fromJson(Map<String, dynamic>.from(raw));
+        setState(() => _registry = reg);
+      }
+    } catch (e) {
+      widget.onToast('检查更新失败：$e');
+      if (mounted) setState(() => _checkingUpdates = false);
+      return;
+    } finally {
+      if (mounted) setState(() => _checkingUpdates = false);
+    }
+
+    if (!mounted || reg == null) return;
+    final updatable = reg.plugins.where((p) => p.installed && p.status == 'update_available').toList();
+    if (updatable.isEmpty) {
+      widget.onToast('已安装的 ${_fixes.length} 个补丁均已是最新版本');
+      return;
+    }
+
+    final lines = updatable
+        .map((p) => '· ${p.name.isNotEmpty ? p.name : p.id}：v${p.installedVersion} → v${p.version}')
+        .join('\n');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('发现 ${updatable.length} 个补丁可更新'),
+        content: SingleChildScrollView(child: Text(lines)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('暂不更新')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('立即更新 (${updatable.length})'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await _installBatch(updatable, isUpdateOnly: true);
+    }
+  }
+
+  Future<void> _installBatch(List<OnlinePluginItem> targets, {bool isUpdateOnly = false}) async {
+    if (targets.isEmpty || _batchInstalling) return;
+    NativeBridge.instance.haptic('confirm');
+    setState(() => _batchInstalling = true);
+    int okCount = 0;
+    try {
+      for (final item in targets) {
+        if (!mounted) break;
+        setState(() => _downloadingPct[item.id] = 5);
+        try {
+          await NativeBridge.instance.call('installOnlineModFix', {'pluginId': item.id});
+          okCount++;
+        } catch (e) {
+          widget.onToast('「${item.name}」${isUpdateOnly ? '更新' : '安装'}失败：$e');
+        } finally {
+          if (mounted) setState(() => _downloadingPct.remove(item.id));
+        }
+      }
+      widget.onToast('已完成 $okCount / ${targets.length} 个兼容补丁${isUpdateOnly ? '更新' : '安装'}');
+      await _reload();
+      await _loadOnlineRegistry(force: false);
+    } finally {
+      if (mounted) setState(() => _batchInstalling = false);
+    }
+  }
+
+  static String _fmtSize(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   Future<void> _toggle(ModFixPlugin item, bool val) async {
@@ -466,24 +1058,20 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     }
   }
 
-  Future<void> _restoreBundled() async {
-    NativeBridge.instance.haptic('confirm');
-    try {
-      final res = await NativeBridge.instance.call('restoreBundledModFixes');
-      await _reload();
-      final cnt = (res is Map ? res['count'] : null) ?? _fixes.length;
-      widget.onToast('已恢复 $cnt 个内置兼容补丁');
-    } catch (e) {
-      widget.onToast('恢复失败：$e');
-    }
-  }
-
   Future<void> _importPlugin() async {
     NativeBridge.instance.haptic('confirm');
     try {
       await NativeBridge.instance.call('pickAndImportModFix');
     } catch (e) {
       widget.onToast('无法打开文件选择器：$e');
+    }
+  }
+
+  void _switchTab(int next) {
+    NativeBridge.instance.haptic();
+    setState(() => _tab = next);
+    if (next == 1 && !_loadingOnline) {
+      _loadOnlineRegistry(force: true, refreshLocal: true);
     }
   }
 
@@ -495,99 +1083,380 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           title: const Text('模组兼容补丁', style: TextStyle(fontWeight: FontWeight.w700)),
+          actions: [
+            if (_tab == 0 && _fixes.isNotEmpty) ...[
+              HeaderActionButton(
+                icon: Icons.system_update_alt_rounded,
+                tooltip: '检查已安装补丁更新',
+                showBadge: (_registry != null
+                        ? _registry!.plugins.where((p) => p.installed && p.status == 'update_available').length
+                        : widget.initialPluginUpdateCount) >
+                    0,
+                onPressed: (_checkingUpdates || _batchInstalling) ? null : _checkPluginUpdates,
+              ),
+              const SizedBox(width: 8),
+            ],
+            if (_tab == 1) ...[
+              HeaderActionButton(
+                icon: Icons.refresh_rounded,
+                tooltip: '刷新在线列表',
+                onPressed: _loadingOnline ? null : () => _loadOnlineRegistry(force: true, refreshLocal: true),
+              ),
+              const SizedBox(width: 8),
+            ],
+            HeaderActionButton(
+              icon: Icons.add_rounded,
+              tooltip: '本地导入补丁 ZIP',
+              onPressed: _importPlugin,
+            ),
+            const SizedBox(width: 14),
+          ],
         ),
-        floatingActionButton: GlassFab(
-          icon: Icons.add_rounded,
-          tooltip: '导入兼容补丁',
-          onPressed: _importPlugin,
-        ),
-        body: _fixes.isEmpty
-            ? Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const EmptyStateCard(
-                      icon: Icons.build_circle_outlined,
-                      title: '暂无兼容补丁',
-                      subtitle: '点击右下角 + 号导入补丁包，或恢复启动器自带的默认补丁。',
+        body: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<int>(
+                  segments: [
+                    ButtonSegment(
+                      value: 0,
+                      icon: const Icon(Icons.inventory_2_outlined, size: 17),
+                      label: Text('已安装 (${_fixes.length})'),
                     ),
-                    const SizedBox(height: 14),
-                    FilledButton.tonalIcon(
-                      onPressed: _restoreBundled,
-                      icon: const Icon(Icons.restore_rounded, size: 18),
-                      label: const Text('恢复内置适配补丁'),
+                    const ButtonSegment(
+                      value: 1,
+                      icon: Icon(Icons.cloud_download_outlined, size: 17),
+                      label: Text('在线下载中心'),
                     ),
                   ],
-                ),
-              )
-            : RefreshIndicator(
-                onRefresh: _reload,
-                child: ListView.separated(
-                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 96),
-                  itemCount: _fixes.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, i) {
-                    final f = _fixes[i];
-                    final displayName = f.name.isNotEmpty ? f.name : f.id;
-                    return GlassSurfaceCard(
-                      lightweight: true,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LetterAvatar(letter: displayName, active: f.enabled),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  displayName,
-                                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                                ),
-                                if (f.description.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    f.description,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurfaceVariant,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 2),
-                          if (f.configurable)
-                            IconButton(
-                              onPressed: () => _openPluginSettings(f),
-                              icon: Icon(Icons.tune_rounded, size: 19, color: cs.primary),
-                              tooltip: '配置此补丁',
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          IconButton(
-                            onPressed: () => _deletePlugin(f),
-                            icon: Icon(Icons.delete_outline_rounded, size: 19, color: cs.onSurfaceVariant),
-                            tooltip: '卸载此补丁',
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          Transform.scale(
-                            scale: 0.84,
-                            child: Switch(
-                              value: f.enabled,
-                              onChanged: (v) => _toggle(f, v),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
+                  selected: {_tab},
+                  onSelectionChanged: (s) => _switchTab(s.first),
                 ),
               ),
+            ),
+            Expanded(
+              child: _tab == 0 ? _buildInstalledTab(cs) : _buildOnlineTab(cs),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInstalledTab(ColorScheme cs) {
+    if (_fixes.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const EmptyStateCard(
+              icon: Icons.build_circle_outlined,
+              title: '暂未安装兼容补丁',
+              subtitle: '前往「在线下载中心」自由挑选需要的补丁，或点击右上角 + 号导入本地压缩包。',
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => _switchTab(1),
+              icon: const Icon(Icons.cloud_download_outlined, size: 18),
+              label: const Text('前往在线下载中心'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: ListView.separated(
+        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
+        itemCount: _fixes.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, i) {
+          final f = _fixes[i];
+          final displayName = f.name.isNotEmpty ? f.name : f.id;
+          return GlassSurfaceCard(
+            lightweight: true,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                LetterAvatar(letter: displayName, active: f.enabled),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                      ),
+                      if (f.description.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          f.description,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 2),
+                if (f.configurable)
+                  IconButton(
+                    onPressed: () => _openPluginSettings(f),
+                    icon: Icon(Icons.tune_rounded, size: 19, color: cs.primary),
+                    tooltip: '配置此补丁',
+                    visualDensity: VisualDensity.compact,
+                  ),
+                IconButton(
+                  onPressed: () => _deletePlugin(f),
+                  icon: Icon(Icons.delete_outline_rounded, size: 19, color: cs.onSurfaceVariant),
+                  tooltip: '卸载此补丁',
+                  visualDensity: VisualDensity.compact,
+                ),
+                Transform.scale(
+                  scale: 0.84,
+                  child: Switch(
+                    value: f.enabled,
+                    onChanged: (v) => _toggle(f, v),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildOnlineTab(ColorScheme cs) {
+    if (_loadingOnline && _registry == null) {
+      return const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 12),
+            Text('正在获取在线补丁清单...'),
+          ],
+        ),
+      );
+    }
+
+    if (_onlineError != null && _registry == null) {
+      return Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            EmptyStateCard(
+              icon: Icons.cloud_off_rounded,
+              title: '无法连接补丁仓库',
+              subtitle: _onlineError!,
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => _loadOnlineRegistry(force: true),
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('重试连接'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final reg = _registry;
+    if (reg == null || reg.plugins.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: EmptyStateCard(
+          icon: Icons.cloud_queue_rounded,
+          title: '在线清单暂无可用补丁',
+          subtitle: '请稍后下拉刷新重试。',
+        ),
+      );
+    }
+
+    final updatableList = reg.plugins.where((p) => p.installed && p.status == 'update_available').toList();
+    final missingList = reg.plugins.where((p) => !p.installed).toList();
+
+    return RefreshIndicator(
+      onRefresh: () => _loadOnlineRegistry(force: true, refreshLocal: true),
+      child: ListView(
+        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 36),
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bolt_rounded, size: 15, color: cs.primary),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  '线路：${reg.activeMirrorName.isNotEmpty ? reg.activeMirrorName : '自动'} · ${reg.plugins.length} 个',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ),
+              if (updatableList.isNotEmpty)
+                TextButton.icon(
+                  onPressed: _batchInstalling ? null : () => _installBatch(updatableList, isUpdateOnly: true),
+                  icon: _batchInstalling
+                      ? const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.system_update_alt_rounded, size: 16),
+                  label: Text(_batchInstalling ? '更新中...' : '一键更新 (${updatableList.length})'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                )
+              else if (missingList.isNotEmpty)
+                TextButton.icon(
+                  onPressed: _batchInstalling ? null : () => _installBatch(missingList),
+                  icon: _batchInstalling
+                      ? const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.download_for_offline_outlined, size: 16),
+                  label: Text(_batchInstalling ? '安装中...' : '全部安装 (${missingList.length})'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final item in reg.plugins) ...[
+            _buildOnlinePluginCard(cs, item),
+            const SizedBox(height: 10),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOnlinePluginCard(ColorScheme cs, OnlinePluginItem item) {
+    final pct = _downloadingPct[item.id];
+    final isDownloading = pct != null;
+    final sizeText = _fmtSize(item.sizeBytes);
+    final metaLine = item.status == 'update_available' && item.installedVersion.isNotEmpty
+        ? 'v${item.installedVersion} → v${item.version}${sizeText.isNotEmpty ? ' · $sizeText' : ''}'
+        : 'v${item.version}${sizeText.isNotEmpty ? ' · $sizeText' : ''}';
+
+    return GlassSurfaceCard(
+      lightweight: true,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              LetterAvatar(letter: item.name.isNotEmpty ? item.name : item.id, active: item.installed),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name.isNotEmpty ? item.name : item.id,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      metaLine,
+                      style: TextStyle(fontSize: 11, color: cs.primary, fontWeight: FontWeight.w600),
+                    ),
+                    if (item.description.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        item.description,
+                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.4),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isDownloading)
+                SizedBox(
+                  width: 58,
+                  child: Center(
+                    child: Text(
+                      '$pct%',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ),
+                )
+              else if (item.status == 'up_to_date')
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.check_rounded, size: 14, color: cs.onSurfaceVariant),
+                      const SizedBox(width: 3),
+                      Text(
+                        '已安装',
+                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                )
+              else if (item.status == 'update_available')
+                FilledButton(
+                  onPressed: _batchInstalling ? null : () => _installOnlinePlugin(item),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('更新', style: TextStyle(fontSize: 12.5)),
+                )
+              else
+                FilledButton.tonal(
+                  onPressed: _batchInstalling ? null : () => _installOnlinePlugin(item),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('下载', style: TextStyle(fontSize: 12.5)),
+                ),
+            ],
+          ),
+          if (isDownloading) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(value: (pct.clamp(5, 100)) / 100.0, minHeight: 5),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -670,13 +1539,6 @@ class _RuntimePatchesSubPageState extends State<_RuntimePatchesSubPage> {
                     subtitle: const Text('避免部分新系统手机在旋转屏幕时画面卡住'),
                     value: _s.enableGameThreadOrientation,
                     onChanged: (v) => _update(_s.copyWith(enableGameThreadOrientation: v)),
-                  ),
-                  const Divider(),
-                  SwitchListTile(
-                    title: const Text('华为 / 鸿蒙容器兼容', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: const Text('在鸿蒙卓易通等特殊环境下自动开启防闪退适配'),
-                    value: _s.enableDroitongFix,
-                    onChanged: (v) => _update(_s.copyWith(enableDroitongFix: v)),
                   ),
                   const Divider(),
                   SwitchListTile(
@@ -850,6 +1712,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isLiquid = LiquidStyleScope.of(context);
     return AmbientGlassBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -976,9 +1839,11 @@ class _LogsSubPageState extends State<_LogsSubPage> {
             GlassSurfaceCard(
               padding: const EdgeInsets.all(10),
               borderRadius: 20,
-              tintColor: isDark
-                  ? cs.surfaceContainerLowest.withValues(alpha: 0.78)
-                  : Colors.white.withValues(alpha: 0.78),
+              tintColor: isLiquid
+                  ? (isDark
+                      ? cs.surfaceContainerLowest.withValues(alpha: 0.72)
+                      : Colors.white.withValues(alpha: 0.78))
+                  : cs.surfaceContainerLowest,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -138,6 +138,77 @@ public static class SaveService
         return zipName;
     }
 
+    /// <summary>
+    /// Exports a clean PC/Mobile-compatible save archive (containing {folderName}/...)
+    /// into app cache for secure FileProvider sharing.
+    /// </summary>
+    public static (string zipPath, string fileName) ExportSaveForShare(string folderName)
+    {
+        string saveDir = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
+        if (!Directory.Exists(saveDir))
+            throw new DirectoryNotFoundException($"存档目录不存在: {folderName}");
+
+        string farmName = folderName;
+        int year = 0, day = 0;
+        string season = string.Empty;
+        string infoFile = Path.Combine(saveDir, "SaveGameInfo");
+        if (File.Exists(infoFile))
+        {
+            try
+            {
+                var doc = XDocument.Load(infoFile);
+                farmName = doc.Root?.Element("farmName")?.Value ?? folderName;
+                int.TryParse(doc.Root?.Element("yearForSaveGame")?.Value, out year);
+                int.TryParse(doc.Root?.Element("dayOfMonthForSaveGame")?.Value, out day);
+                season = doc.Root?.Element("seasonForSaveGame")?.Value ?? string.Empty;
+            }
+            catch { }
+        }
+
+        string safeFarm = SanitizeFileName(farmName);
+        string dateSuffix = year > 0 && day > 0 && !string.IsNullOrEmpty(season)
+            ? $"_Y{year}_{season}{day}"
+            : $"_{DateTime.Now:yyyyMMdd_HHmm}";
+        string fileName = $"{safeFarm}{dateSuffix}.zip";
+
+        string exportDir = Path.Combine(Android.App.Application.Context.CacheDir!.AbsolutePath, "share_exports");
+        Directory.CreateDirectory(exportDir);
+
+        // Prune stale export zips older than 1 hour
+        try
+        {
+            var cutoff = DateTime.UtcNow.AddHours(-1);
+            foreach (string old in Directory.EnumerateFiles(exportDir, "*.zip"))
+            {
+                if (File.GetLastWriteTimeUtc(old) < cutoff)
+                    AtomicFile.TryDeleteFile(old);
+            }
+        }
+        catch { }
+
+        string zipPath = Path.Combine(exportDir, fileName);
+        AtomicFile.TryDeleteFile(zipPath);
+
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            foreach (string file in Directory.EnumerateFiles(saveDir, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(saveDir, file).Replace('\\', '/');
+                archive.CreateEntryFromFile(file, $"{folderName}/{rel}", CompressionLevel.Optimal);
+            }
+        }
+
+        return (zipPath, fileName);
+    }
+
+    private static string SanitizeFileName(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "StardewSave";
+        var invalid = Path.GetInvalidFileNameChars();
+        var cleaned = new string(raw.Trim().Select(c => invalid.Contains(c) || c == '/' || c == '\\' ? '_' : c).ToArray());
+        return string.IsNullOrWhiteSpace(cleaned) ? "StardewSave" : cleaned;
+    }
+
     public static BackupMetadataDto? ReadBackupMetadata(string zipPath)
     {
         try

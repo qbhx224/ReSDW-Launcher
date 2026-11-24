@@ -72,6 +72,17 @@
             </intent-filter>
         </activity>
 
+        <!-- FileProvider for secure Android 10+ save archive sharing -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Process 2 (:game): Pure MonoGame + SMAPI Game Runtime Host (Zero WebView Memory Overhead) -->
         <activity
             android:name="com.resdw.launcher.SMAPIActivity"

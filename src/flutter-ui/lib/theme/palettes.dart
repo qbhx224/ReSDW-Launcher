@@ -260,7 +260,8 @@ ColorScheme resolveColorScheme({
   return isDark ? sageDark : sageLight;
 }
 
-ThemeData buildMd3Theme(ColorScheme scheme) {
+ThemeData buildMd3Theme(ColorScheme scheme, {bool isLiquid = true}) {
+  final isDark = scheme.brightness == Brightness.dark;
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -281,9 +282,82 @@ ThemeData buildMd3Theme(ColorScheme scheme) {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      systemOverlayStyle: scheme.brightness == Brightness.dark
+      systemOverlayStyle: isDark
           ? SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent)
           : SystemUiOverlayStyle.dark.copyWith(statusBarColor: Colors.transparent),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: isLiquid
+            ? BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.14)
+                    : Colors.white.withValues(alpha: 0.85),
+                width: 1.0,
+              )
+            : BorderSide.none,
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        side: WidgetStatePropertyAll(
+          BorderSide(
+            color: isLiquid
+                ? (isDark
+                    ? Colors.white.withValues(alpha: 0.16)
+                    : scheme.outlineVariant.withValues(alpha: 0.60))
+                : scheme.outlineVariant.withValues(alpha: 0.75),
+            width: 1.0,
+          ),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return isLiquid
+                ? scheme.primaryContainer.withValues(alpha: isDark ? 0.64 : 0.80)
+                : scheme.primaryContainer;
+          }
+          return isLiquid
+              ? (isDark
+                  ? scheme.surfaceContainerHigh.withValues(alpha: 0.45)
+                  : Colors.white.withValues(alpha: 0.56))
+              : scheme.surfaceContainerLow;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return scheme.onPrimaryContainer;
+          }
+          return scheme.onSurface;
+        }),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: isLiquid
+          ? (isDark
+              ? scheme.surfaceContainerHigh.withValues(alpha: 0.50)
+              : Colors.white.withValues(alpha: 0.62))
+          : scheme.surfaceContainerLow,
+      selectedColor: isLiquid
+          ? scheme.primaryContainer.withValues(alpha: isDark ? 0.64 : 0.82)
+          : scheme.primaryContainer,
+      side: BorderSide(
+        color: isLiquid
+            ? (isDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.white.withValues(alpha: 0.85))
+            : scheme.outlineVariant.withValues(alpha: 0.65),
+        width: 1.0,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     dividerTheme: DividerThemeData(
       color: scheme.outlineVariant.withValues(alpha: 0.45),

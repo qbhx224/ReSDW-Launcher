@@ -36,10 +36,14 @@ public static class PluginConfigService
     public static string ScreenKeyConfigPath => Path.Combine(ScreenKeyDir, "config.json");
     public static string ScreenKeyPresetsDir => Path.Combine(ScreenKeyDir, "presets");
 
-    public static bool IsSaveBackupPluginInstalled() => ModFixService.IsPluginInstalled("DisableSaveBackup");
+    public static bool IsSaveBackupPluginInstalled() =>
+        ModFixService.IsPluginInstalled("SmartSaveBackup") ||
+        ModFixService.IsPluginInstalled("DisableSaveBackup");
 
-    public static string SmartSaveDir => ModFixService.FindPluginDirectory("DisableSaveBackup")
-        ?? Path.Combine(PathsConfig.ModFixesDir, "DisableSaveBackup");
+    public static string SmartSaveDir =>
+        ModFixService.FindPluginDirectory("SmartSaveBackup") ??
+        ModFixService.FindPluginDirectory("DisableSaveBackup") ??
+        Path.Combine(PathsConfig.ModFixesDir, "SmartSaveBackup");
     public static string QuickSavesDir => Path.Combine(SmartSaveDir, "quicksaves");
     public static string RollingBackupsDir => Path.Combine(SmartSaveDir, "rolling");
 

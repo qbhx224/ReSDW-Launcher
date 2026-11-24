@@ -23,14 +23,14 @@ public sealed class LauncherSettings
     [JsonProperty("enableMemoryOverlay")]
     public bool EnableMemoryOverlay { get; set; } = false;
 
-    [JsonProperty("enableDroitongFix")]
-    public bool EnableDroitongFix { get; set; } = true;
-
     [JsonProperty("enableGameThreadOrientation")]
     public bool EnableGameThreadOrientation { get; set; } = true;
 
     [JsonProperty("enableLaunchPreflight")]
     public bool EnableLaunchPreflight { get; set; } = true;
+
+    [JsonProperty("downloadMirror")]
+    public string DownloadMirror { get; set; } = "auto"; // auto | cnb | r2 | github
 
     // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
     // [JsonProperty("activeProfile")]
