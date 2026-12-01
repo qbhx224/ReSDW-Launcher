@@ -24,6 +24,15 @@ public sealed class ModItemDto
     [JsonProperty("brokenReason")] public string? BrokenReason { get; set; }
     [JsonProperty("updateKeys")] public List<string> UpdateKeys { get; set; } = new();
     [JsonProperty("url")] public string Url { get; set; } = string.Empty;
+    [JsonProperty("installedAtMs")] public long InstalledAtMs { get; set; }
+}
+
+public sealed class ModInstallSummary
+{
+    public int InstalledCount { get; init; }
+    public int UpgradedCount { get; init; }
+    public int ConfigPreservedCount { get; init; }
+    public List<string> PreservedModNames { get; init; } = new();
 }
 
 public sealed class ModScanResponseDto
@@ -92,6 +101,8 @@ public static class ModService
                 m.DisabledDependencies = missing.Where(dep => disabledIds.Contains(dep)).ToList();
             }
 
+            ReadModTimestamps(list);
+
             list.Sort((a, b) =>
             {
                 int brokenCmp = b.Broken.CompareTo(a.Broken);
@@ -103,15 +114,47 @@ public static class ModService
             return new ModScanResponseDto { Ok = true, Mods = list, DuplicateIds = dups };
         }
 
-        // Enrich Rust scan result with DisabledDependencies
+        // Enrich Rust scan result with DisabledDependencies and install timestamps
         var rustDisabledIds = new HashSet<string>(
             parsed.Mods.Where(x => !x.Enabled && !x.Broken).Select(x => x.UniqueId),
             StringComparer.OrdinalIgnoreCase);
-        foreach (var m in parsed.Mods.Where(x => x.Enabled))
+        foreach (var m in parsed.Mods)
         {
-            m.DisabledDependencies = m.MissingDependencies.Where(dep => rustDisabledIds.Contains(dep)).ToList();
+            if (m.Enabled)
+            {
+                m.DisabledDependencies = m.MissingDependencies.Where(dep => rustDisabledIds.Contains(dep)).ToList();
+            }
         }
+        ReadModTimestamps(parsed.Mods);
         return parsed;
+    }
+
+    private static void ReadModTimestamps(List<ModItemDto> mods)
+    {
+        static void Read(ModItemDto mod) => mod.InstalledAtMs = GetModTimestampMs(mod.FolderPath);
+        if (mods.Count < 16)
+        {
+            mods.ForEach(Read);
+            return;
+        }
+        var options = new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(System.Environment.ProcessorCount, 2, 6) };
+        Parallel.ForEach(mods, options, Read);
+    }
+
+    private static long GetModTimestampMs(string folderPath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(folderPath)) return 0;
+            var dirTime = new DirectoryInfo(folderPath).LastWriteTimeUtc;
+            if (dirTime == DateTime.FromFileTimeUtc(0)) return 0;
+            var manifestTime = new FileInfo(Path.Combine(folderPath, "manifest.json")).LastWriteTimeUtc;
+            return new DateTimeOffset(manifestTime > dirTime ? manifestTime : dirTime).ToUnixTimeMilliseconds();
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     private static void ScanRoot(string root, bool enabled, List<ModItemDto> output)
@@ -140,6 +183,9 @@ public static class ModService
         }
     }
 
+    private static JToken? GetTokenIgnoreCase(JObject obj, string propertyName) =>
+        obj.GetValue(propertyName, StringComparison.OrdinalIgnoreCase);
+
     private static ModItemDto ParseManifest(string dir, string manifestPath, bool enabled)
     {
         string folderName = Path.GetFileName(dir);
@@ -147,34 +193,42 @@ public static class ModService
         {
             var settings = new JsonLoadSettings { CommentHandling = CommentHandling.Ignore };
             var obj = JObject.Parse(File.ReadAllText(manifestPath), settings);
-            string uniqueId = obj["UniqueID"]?.ToString() ?? obj["uniqueID"]?.ToString() ?? string.Empty;
+            string uniqueId = GetTokenIgnoreCase(obj, "UniqueID")?.ToString() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(uniqueId))
                 throw new InvalidDataException("manifest.json 缺少 UniqueID 字段");
 
             var reqDeps = new List<string>();
-            bool isContentPack = obj["ContentPackFor"] != null;
-            string? cpId = obj["ContentPackFor"]?["UniqueID"]?.ToString();
-            if (!string.IsNullOrWhiteSpace(cpId)) reqDeps.Add(cpId);
+            var contentPack = GetTokenIgnoreCase(obj, "ContentPackFor") as JObject;
+            if (contentPack != null)
+            {
+                string? cpId = GetTokenIgnoreCase(contentPack, "UniqueID")?.ToString();
+                if (!string.IsNullOrWhiteSpace(cpId)) reqDeps.Add(cpId);
+            }
 
-            if (obj["Dependencies"] is JArray deps)
+            if (GetTokenIgnoreCase(obj, "Dependencies") is JArray deps)
             {
                 foreach (var d in deps.OfType<JObject>())
                 {
-                    bool required = d["IsRequired"]?.Value<bool>() ?? true;
-                    string? depId = d["UniqueID"]?.ToString();
+                    bool required = GetTokenIgnoreCase(d, "IsRequired")?.Value<bool>() ?? true;
+                    string? depId = GetTokenIgnoreCase(d, "UniqueID")?.ToString();
                     if (required && !string.IsNullOrWhiteSpace(depId)) reqDeps.Add(depId);
                 }
             }
 
             string version = "0.0.0";
-            var verToken = obj["Version"];
+            var verToken = GetTokenIgnoreCase(obj, "Version");
             if (verToken?.Type == JTokenType.String)
                 version = verToken.ToString();
-            else if (verToken is JObject vo)
-                version = $"{vo["MajorVersion"] ?? 0}.{vo["MinorVersion"] ?? 0}.{vo["PatchVersion"] ?? 0}";
+            else if (verToken is JObject versionObject)
+            {
+                var major = GetTokenIgnoreCase(versionObject, "MajorVersion") ?? 0;
+                var minor = GetTokenIgnoreCase(versionObject, "MinorVersion") ?? 0;
+                var patch = GetTokenIgnoreCase(versionObject, "PatchVersion") ?? 0;
+                version = $"{major}.{minor}.{patch}";
+            }
 
             var updateKeys = new List<string>();
-            if (obj["UpdateKeys"] is JArray ukArr)
+            if (GetTokenIgnoreCase(obj, "UpdateKeys") is JArray ukArr)
             {
                 foreach (var k in ukArr)
                 {
@@ -188,14 +242,14 @@ public static class ModService
             return new ModItemDto
             {
                 UniqueId = uniqueId,
-                Name = obj["Name"]?.ToString() ?? folderName,
-                Author = obj["Author"]?.ToString() ?? "Unknown",
+                Name = GetTokenIgnoreCase(obj, "Name")?.ToString() ?? folderName,
+                Author = GetTokenIgnoreCase(obj, "Author")?.ToString() ?? "Unknown",
                 Version = version,
-                Description = obj["Description"]?.ToString() ?? string.Empty,
+                Description = GetTokenIgnoreCase(obj, "Description")?.ToString() ?? string.Empty,
                 FolderPath = dir,
                 Enabled = enabled,
                 HasConfig = File.Exists(Path.Combine(dir, "config.json")),
-                IsContentPack = isContentPack,
+                IsContentPack = contentPack != null,
                 RequiredDependencies = reqDeps,
                 UpdateKeys = updateKeys,
                 Url = url
@@ -242,13 +296,18 @@ public static class ModService
         return string.Empty;
     }
 
-    public static void ToggleMod(string folderPath, bool enable)
+    public static bool ToggleMod(string folderPath, bool enable) =>
+        ToggleModWithPath(folderPath, enable, allowCopyFallback: true) != null;
+
+    internal static string? ToggleModWithPath(string folderPath, bool enable, bool allowCopyFallback = false)
     {
         EnsureInsideAllowedRoots(folderPath);
         if (!Directory.Exists(folderPath))
             throw new DirectoryNotFoundException("找不到目标模组目录");
 
         string targetRoot = enable ? PathsConfig.ModsDir : PathsConfig.DisabledModsDir;
+        if (Path.GetFullPath(folderPath).StartsWith(Path.GetFullPath(targetRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            return null;
         Directory.CreateDirectory(targetRoot);
         string baseName = Path.GetFileName(folderPath);
         string dest = Path.Combine(targetRoot, baseName);
@@ -258,8 +317,9 @@ public static class ModService
             dest = Path.Combine(targetRoot, $"{baseName}_{suffix++}");
         }
 
-        MoveDirectorySafe(folderPath, dest);
+        MoveDirectorySafe(folderPath, dest, allowCopyFallback);
         PruneEmptyParent(Path.GetDirectoryName(folderPath));
+        return dest;
     }
 
     public static bool EnableModByUniqueId(string uniqueId)
@@ -298,10 +358,14 @@ public static class ModService
 
     /// <summary>
     /// Atomic multi-mod archive installer using same-partition .staging directory for instant atomic moves.
+    /// Automatically preserves & merges existing config.json when upgrading an installed Mod with the same UniqueID.
     /// </summary>
-    public static int InstallModArchive(string archiveFilePath)
+    public static int InstallModArchive(string archiveFilePath) =>
+        InstallModArchiveDetailed(archiveFilePath).InstalledCount;
+
+    public static ModInstallSummary InstallModArchiveDetailed(string archiveFilePath)
     {
-        PathsConfig.EnsureCoreDirectories();
+        PathsConfig.EnsureCoreDirectories(force: true);
         string stageDir = Path.Combine(PathsConfig.StagingDir, $"mod-stage-{Guid.NewGuid():N}");
         Directory.CreateDirectory(stageDir);
 
@@ -322,6 +386,8 @@ public static class ModService
 
             var stagedMods = new List<ModItemDto>();
             ScanRoot(stageDir, enabled: true, stagedMods);
+            foreach (var mod in stagedMods.Where(m => m.Broken))
+                PathsConfig.AppendLauncherLog($"Skipped broken mod directory '{Path.GetFileName(mod.FolderPath)}': {mod.BrokenReason}");
             var validMods = stagedMods.Where(m => !m.Broken).ToList();
             if (validMods.Count == 0)
             {
@@ -329,12 +395,21 @@ public static class ModService
                 throw new InvalidOperationException($"无法安装模组压缩包：{reason}");
             }
 
+            // Match existing mods across BOTH Mods/ and DisabledMods/ (preferring enabled if duplicated)
             var existingById = ScanMods().Mods
-                .Where(m => m.Enabled && !m.Broken)
+                .Where(m => !m.Broken && !string.IsNullOrWhiteSpace(m.UniqueId))
                 .GroupBy(m => m.UniqueId, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.First().FolderPath, StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderByDescending(x => x.Enabled).First().FolderPath,
+                    StringComparer.OrdinalIgnoreCase);
 
             int installed = 0;
+            int upgraded = 0;
+            int configPreserved = 0;
+            var preservedNames = new List<string>();
+            DateTime nowUtc = DateTime.UtcNow;
+
             foreach (var mod in validMods)
             {
                 string targetDir;
@@ -360,8 +435,26 @@ public static class ModService
                 {
                     // Same-partition staging makes MoveDirectorySafe O(1) atomic rename
                     MoveDirectorySafe(mod.FolderPath, targetDir);
-                    if (backupDir != null && Directory.Exists(backupDir))
-                        Directory.Delete(backupDir, recursive: true);
+
+                    if (backupDir != null)
+                    {
+                        upgraded++;
+                        string oldCfg = Path.Combine(backupDir, "config.json");
+                        if (File.Exists(oldCfg))
+                        {
+                            string newCfg = Path.Combine(targetDir, "config.json");
+                            if (PreserveModConfig(oldCfg, newCfg))
+                            {
+                                configPreserved++;
+                                preservedNames.Add(string.IsNullOrWhiteSpace(mod.Name) ? mod.UniqueId : mod.Name);
+                            }
+                        }
+                        if (Directory.Exists(backupDir))
+                            Directory.Delete(backupDir, recursive: true);
+                    }
+
+                    // Update directory timestamp so "最近安装" sort always surfaces newly installed/upgraded mods first
+                    try { Directory.SetLastWriteTimeUtc(targetDir, nowUtc); } catch { }
                     installed++;
                 }
                 catch
@@ -373,11 +466,80 @@ public static class ModService
                 }
             }
 
-            return installed;
+            return new ModInstallSummary
+            {
+                InstalledCount = installed,
+                UpgradedCount = upgraded,
+                ConfigPreservedCount = configPreserved,
+                PreservedModNames = preservedNames
+            };
         }
         finally
         {
             try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true); } catch { }
+        }
+    }
+
+    /// <summary>
+    /// Preserves the user's previous config.json during an in-place Mod upgrade.
+    /// If the new Mod version also ships a default config.json, merges user values on top of
+    /// the new defaults so newly introduced config keys are retained alongside user preferences.
+    /// </summary>
+    private static bool PreserveModConfig(string oldCfgPath, string newCfgPath)
+    {
+        try
+        {
+            if (!File.Exists(newCfgPath))
+            {
+                File.Copy(oldCfgPath, newCfgPath, overwrite: true);
+                return true;
+            }
+
+            string oldRaw = File.ReadAllText(oldCfgPath);
+            string newRaw = File.ReadAllText(newCfgPath);
+            var loadOpts = new JsonLoadSettings { CommentHandling = CommentHandling.Ignore };
+            if (JToken.Parse(oldRaw, loadOpts) is JObject oldObj &&
+                JToken.Parse(newRaw, loadOpts) is JObject newObj)
+            {
+                MergeUserConfigOntoDefault(newObj, oldObj);
+                AtomicFile.WriteAllText(newCfgPath, newObj.ToString(Formatting.Indented));
+                return true;
+            }
+
+            File.Copy(oldCfgPath, newCfgPath, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            try
+            {
+                File.Copy(oldCfgPath, newCfgPath, overwrite: true);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    private static void MergeUserConfigOntoDefault(JObject targetDefault, JObject userOld)
+    {
+        foreach (var prop in userOld.Properties())
+        {
+            var existing = targetDefault.Property(prop.Name, StringComparison.OrdinalIgnoreCase);
+            if (existing != null && existing.Value is JObject defChild && prop.Value is JObject oldChild)
+            {
+                MergeUserConfigOntoDefault(defChild, oldChild);
+            }
+            else if (existing != null)
+            {
+                existing.Value = prop.Value.DeepClone();
+            }
+            else
+            {
+                targetDefault[prop.Name] = prop.Value.DeepClone();
+            }
         }
     }
 
@@ -418,6 +580,76 @@ public static class ModService
         }
 
         return zipName;
+    }
+
+    public static (string zipName, int backedUpCount) BackupMods(IEnumerable<string> folderPaths)
+    {
+        var distinctPaths = (folderPaths ?? Array.Empty<string>())
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (distinctPaths.Count == 0)
+            throw new ArgumentException("请先选择要备份的模组");
+
+        if (distinctPaths.Count == 1)
+            return (BackupMod(distinctPaths[0]), 1);
+
+        var validDirs = new List<(string fullPath, string folderName, string displayName)>();
+        var usedFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string rawPath in distinctPaths)
+        {
+            string full = Path.GetFullPath(rawPath);
+            EnsureInsideAllowedRoots(full);
+            if (!Directory.Exists(full)) continue;
+
+            string baseFolder = Path.GetFileName(full);
+            string manifestPath = Path.Combine(full, "manifest.json");
+            var info = File.Exists(manifestPath) ? ParseManifest(full, manifestPath, true) : null;
+
+            string entryFolder = baseFolder;
+            int suffix = 2;
+            while (!usedFolderNames.Add(entryFolder))
+                entryFolder = $"{baseFolder}_{suffix++}";
+
+            validDirs.Add((full, entryFolder, info?.Name ?? baseFolder));
+        }
+
+        if (validDirs.Count == 0)
+            throw new DirectoryNotFoundException("找不到可备份的模组目录");
+
+        if (validDirs.Count == 1)
+            return (BackupMod(validDirs[0].fullPath), 1);
+
+        Directory.CreateDirectory(PathsConfig.BackupsDir);
+        string zipName = $"mods_batch_{validDirs.Count}_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
+        string zipPath = Path.Combine(PathsConfig.BackupsDir, zipName);
+
+        using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
+        var meta = new BackupMetadataDto
+        {
+            Type = "mod",
+            Name = $"批量模组备份（{validDirs.Count} 个）",
+            UniqueId = string.Empty,
+            FolderName = string.Empty,
+            GameVersion = StardewApkTool.CurrentVersionString,
+            CreatedAt = DateTime.UtcNow.ToString("O")
+        };
+        var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
+        using (var sw = new StreamWriter(metaEntry.Open()))
+            sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
+
+        foreach (var (fullPath, entryFolder, _) in validDirs)
+        {
+            foreach (string file in Directory.EnumerateFiles(fullPath, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(fullPath, file).Replace('\\', '/');
+                archive.CreateEntryFromFile(file, $"{entryFolder}/{rel}", CompressionLevel.Optimal);
+            }
+        }
+
+        return (zipName, validDirs.Count);
     }
 
     public static int RestoreModBackup(string backupFileName)
@@ -536,13 +768,13 @@ public static class ModService
         catch { }
     }
 
-    private static void MoveDirectorySafe(string src, string dst)
+    internal static void MoveDirectorySafe(string src, string dst, bool allowCopyFallback = true)
     {
         try
         {
             Directory.Move(src, dst);
         }
-        catch (IOException)
+        catch (IOException) when (allowCopyFallback)
         {
             CopyDirectory(src, dst);
             Directory.Delete(src, recursive: true);

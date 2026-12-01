@@ -1,78 +1,146 @@
+[CmdletBinding()]
 param(
-    [switch]$SkipFlutterBuild
+    [string]$AndroidSdk,
+    [string]$JavaHome,
+    [string]$NdkPath,
+    [switch]$SkipFlutterBuild,
+    [switch]$SkipChecks
 )
 
-$ErrorActionPreference = "Stop"
-$flutterDir = "f:\Users\Qbhx\Desktop\ReSDW pj\src\flutter-ui"
-$outDir = "f:\Users\Qbhx\Desktop\ReSDW pj\src\ReSDW.Launcher\ThirdParty\flutter"
-$nativeDir = Join-Path $outDir "native\arm64-v8a"
-$gradleCache = if ($env:GRADLE_USER_HOME) { Join-Path $env:GRADLE_USER_HOME "caches\modules-2\files-2.1" } else { Join-Path $env:USERPROFILE ".gradle\caches\modules-2\files-2.1" }
+$ErrorActionPreference = 'Stop'
+$flutterDir = $PSScriptRoot
+$repoRoot = Split-Path (Split-Path $flutterDir -Parent) -Parent
+$outDir = Join-Path $repoRoot 'src\ReSDW.Launcher\ThirdParty\flutter'
+$nativeDir = Join-Path $outDir 'native\arm64-v8a'
+$gradleHome = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $env:USERPROFILE '.gradle' }
+$gradleCache = Join-Path $gradleHome 'caches\modules-2\files-2.1'
 
-if (-not $SkipFlutterBuild) {
-    $env:ANDROID_HOME = "D:\Runtimes\Android\Sdk"
-    $env:JAVA_HOME = "D:\IDEs\Android\jbr"
-    $env:FLUTTER_STORAGE_BASE_URL = "https://storage.flutter-io.cn"
-    $env:PUB_HOSTED_URL = "https://pub.flutter-io.cn"
-    Push-Location $flutterDir
-    try {
-        flutter build aar --no-pub --no-debug --no-profile --target-platform android-arm64
-        if ($LASTEXITCODE -ne 0) { throw "flutter build aar failed with exit code $LASTEXITCODE" }
-    } finally {
-        Pop-Location
+function Resolve-ToolDirectory($explicitPath, $candidates, $requiredItem, $parameter) {
+    if ($explicitPath) {
+        $candidates = @($explicitPath)
+    }
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path -LiteralPath (Join-Path $candidate $requiredItem))) {
+            return (Resolve-Path -LiteralPath $candidate).Path
+        }
+    }
+    throw "Cannot locate $requiredItem. Supply -$parameter with a valid directory."
+}
+
+$adb = Get-Command adb -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$java = Get-Command java -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+$sdkOptions = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, (Join-Path $env:LOCALAPPDATA 'Android\Sdk'))
+if ($adb) { $sdkOptions += Split-Path (Split-Path $adb.Source -Parent) -Parent }
+$javaOptions = @($env:JAVA_HOME, (Join-Path $env:ProgramFiles 'Android\Android Studio\jbr'))
+if ($java) { $javaOptions += Split-Path (Split-Path $java.Source -Parent) -Parent }
+$AndroidSdk = Resolve-ToolDirectory $AndroidSdk $sdkOptions 'platforms' 'AndroidSdk'
+$JavaHome = Resolve-ToolDirectory $JavaHome $javaOptions 'bin\javac.exe' 'JavaHome'
+
+if (-not $NdkPath) { $NdkPath = $env:ANDROID_NDK_HOME }
+if (-not $NdkPath) {
+    $ndkRoot = Join-Path $AndroidSdk 'ndk'
+    if (Test-Path -LiteralPath $ndkRoot -PathType Container) {
+        $latestNdk = Get-ChildItem -LiteralPath $ndkRoot -Directory |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+(?:\.\d+)?$' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            Select-Object -First 1
+        if ($latestNdk) { $NdkPath = $latestNdk.FullName }
     }
 }
 
-New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+function Invoke-Flutter([string[]]$commandArgs) {
+    & $flutter @commandArgs | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "flutter $($commandArgs -join ' ') failed with exit code $LASTEXITCODE"
+    }
+}
+
+if (-not ($SkipFlutterBuild -and $SkipChecks)) {
+    $flutterCommand = Get-Command flutter -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $flutter = if ($flutterCommand) { $flutterCommand.Source } elseif ($env:FLUTTER_ROOT) { Join-Path $env:FLUTTER_ROOT 'bin\flutter.bat' }
+    if (-not $flutter -or -not (Test-Path -LiteralPath $flutter -PathType Leaf)) {
+        throw 'Flutter was not found. Add flutter to PATH or set FLUTTER_ROOT.'
+    }
+    $previousAndroidHome = $env:ANDROID_HOME
+    $previousAndroidSdkRoot = $env:ANDROID_SDK_ROOT
+    $previousJavaHome = $env:JAVA_HOME
+    $env:ANDROID_HOME = $AndroidSdk
+    $env:ANDROID_SDK_ROOT = $AndroidSdk
+    $env:JAVA_HOME = $JavaHome
+    Push-Location -LiteralPath $flutterDir
+    try {
+        if (-not (Test-Path -LiteralPath '.dart_tool\package_config.json' -PathType Leaf)) {
+            Invoke-Flutter @('pub', 'get')
+        }
+        if (-not $SkipChecks) {
+            Invoke-Flutter @('analyze')
+            Invoke-Flutter @('test')
+        }
+        if (-not $SkipFlutterBuild) {
+            Invoke-Flutter @('build', 'aar', '--no-debug', '--no-profile', '--target-platform', 'android-arm64')
+        }
+    }
+    finally {
+        Pop-Location
+        $env:ANDROID_HOME = $previousAndroidHome
+        $env:ANDROID_SDK_ROOT = $previousAndroidSdkRoot
+        $env:JAVA_HOME = $previousJavaHome
+    }
+}
+
+function Get-GradleArtifact($group, $artifact, $version, $extension) {
+    $directory = Join-Path $gradleCache "$group\$artifact\$version"
+    $name = "$artifact-$version.$extension"
+    if (Test-Path -LiteralPath $directory -PathType Container) {
+        $file = Get-ChildItem -LiteralPath $directory -Recurse -File -Filter $name |
+            Select-Object -First 1
+        if ($file) { return $file.FullName }
+    }
+    throw "Missing Gradle artifact $name under $directory. Build the Flutter AAR first."
+}
+
+$moduleRepo = Join-Path $flutterDir 'build\host\outputs\repo\com\resdw\resdw_flutter_ui\flutter_release\1.0'
+$appAar = Join-Path $moduleRepo 'flutter_release-1.0.aar'
+if (-not (Test-Path -LiteralPath $appAar -PathType Leaf)) { throw "Missing Flutter AAR: $appAar" }
+[xml]$pom = Get-Content -LiteralPath (Join-Path $moduleRepo 'flutter_release-1.0.pom') -Raw
+$engineVersion = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq 'flutter_embedding_release' }).version
+if (-not $engineVersion) { throw 'Cannot determine flutter_embedding_release version from POM.' }
+
+$artifacts = [ordered]@{
+    'flutter_release.aar' = $appAar
+    'flutter_embedding_release.jar' = (Get-GradleArtifact 'io.flutter' 'flutter_embedding_release' $engineVersion 'jar')
+    'relinker-1.4.5.aar' = (Get-GradleArtifact 'com.getkeepsafe.relinker' 'relinker' '1.4.5' 'aar')
+    'window-1.2.0.aar' = (Get-GradleArtifact 'androidx.window' 'window' '1.2.0' 'aar')
+    'window-java-1.2.0.aar' = (Get-GradleArtifact 'androidx.window' 'window-java' '1.2.0' 'aar')
+    'exifinterface-1.4.1.aar' = (Get-GradleArtifact 'androidx.exifinterface' 'exifinterface' '1.4.1' 'aar')
+}
+$armJar = Get-GradleArtifact 'io.flutter' 'arm64_v8a_release' $engineVersion 'jar'
+
 New-Item -ItemType Directory -Force -Path $nativeDir | Out-Null
-
-# 1. Copy compiled Flutter module AAR (libapp.so + flutter_assets + GLSL liquid glass shaders)
-$appAar = Join-Path $flutterDir "build\host\outputs\repo\com\resdw\resdw_flutter_ui\flutter_release\1.0\flutter_release-1.0.aar"
-if (-not (Test-Path $appAar)) { throw "Missing Flutter AAR: $appAar" }
-Copy-Item $appAar (Join-Path $outDir "flutter_release.aar") -Force
-
-# 2. Parse exact engine version from POM
-$pomPath = Join-Path $flutterDir "build\host\outputs\repo\com\resdw\resdw_flutter_ui\flutter_release\1.0\flutter_release-1.0.pom"
-[xml]$pom = Get-Content $pomPath
-$engVer = ($pom.project.dependencies.dependency | Where-Object { $_.artifactId -eq "flutter_embedding_release" }).version
-if (-not $engVer) { throw "Cannot determine flutter_embedding_release version from POM" }
-Write-Host "Flutter Engine Version: $engVer"
-
-# 3. Copy flutter_embedding_release JAR
-$embJar = (Get-ChildItem (Join-Path $gradleCache "io.flutter\flutter_embedding_release\$engVer") -Recurse -Filter "*.jar" | Select-Object -First 1).FullName
-Copy-Item $embJar (Join-Path $outDir "flutter_embedding_release.jar") -Force
-
-# 4. Extract libflutter.so (arm64-v8a) from arm64_v8a_release JAR
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$armJar = (Get-ChildItem (Join-Path $gradleCache "io.flutter\arm64_v8a_release\$engVer") -Recurse -Filter "*.jar" | Select-Object -First 1).FullName
-$z = [System.IO.Compression.ZipFile]::OpenRead($armJar)
+$soOut = Join-Path $nativeDir 'libflutter.so'
+$zip = [System.IO.Compression.ZipFile]::OpenRead($armJar)
 try {
-    $entry = $z.GetEntry("lib/arm64-v8a/libflutter.so")
+    $entry = $zip.GetEntry('lib/arm64-v8a/libflutter.so')
     if (-not $entry) { throw "lib/arm64-v8a/libflutter.so not found in $armJar" }
-    $soOut = Join-Path $nativeDir "libflutter.so"
     [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $soOut, $true)
-} finally {
-    $z.Dispose()
+}
+finally {
+    $zip.Dispose()
 }
 
-# 4b. Strip unstripped debug symbols from libflutter.so (165MB -> ~11.7MB, keeps 64KB ELF alignment)
-$stripExe = "D:\Runtimes\Android\Sdk\ndk\28.2.13676358\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe"
-if (Test-Path $stripExe) {
-    & $stripExe --strip-unneeded (Join-Path $nativeDir "libflutter.so")
+$stripExe = if ($NdkPath) { Join-Path $NdkPath 'toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-strip.exe' }
+if ($stripExe -and (Test-Path -LiteralPath $stripExe -PathType Leaf)) {
+    & $stripExe --strip-unneeded $soOut | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "llvm-strip failed with exit code $LASTEXITCODE" }
+}
+else {
+    Write-Warning 'Android NDK llvm-strip.exe was not found. libflutter.so was copied with its debug symbols.'
 }
 
-# 5. Copy non-NuGet transitive AARs required by flutter_embedding_release
-$extras = @(
-    @{ Rel = "com.getkeepsafe.relinker\relinker\1.4.5"; Out = "relinker-1.4.5.aar" },
-    @{ Rel = "androidx.window\window\1.2.0"; Out = "window-1.2.0.aar" },
-    @{ Rel = "androidx.window\window-java\1.2.0"; Out = "window-java-1.2.0.aar" },
-    @{ Rel = "androidx.exifinterface\exifinterface\1.4.1"; Out = "exifinterface-1.4.1.aar" }
-)
-foreach ($x in $extras) {
-    $dir = Join-Path $gradleCache $x.Rel
-    $file = Get-ChildItem $dir -Recurse -Include "*.aar","*.jar" | Where-Object { $_.Name -notlike "*-sources*" -and $_.Name -notlike "*-javadoc*" } | Select-Object -First 1
-    if (-not $file) { throw "Missing transitive artifact under $dir" }
-    Copy-Item $file.FullName (Join-Path $outDir $x.Out) -Force
+foreach ($artifact in $artifacts.GetEnumerator()) {
+    Copy-Item -LiteralPath $artifact.Value -Destination (Join-Path $outDir $artifact.Key) -Force
 }
-
-Write-Host "Synced Flutter artifacts to $outDir :"
-Get-ChildItem $outDir -Recurse -File | Select-Object Name, Length
+Write-Host "Synced Flutter engine $engineVersion and Release AAR to $outDir"
+[pscustomobject]@{ AndroidSdk = $AndroidSdk; JavaHome = $JavaHome }

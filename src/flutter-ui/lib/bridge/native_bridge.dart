@@ -6,6 +6,21 @@ class NativeEvent {
   final String name;
   final Map<String, dynamic> payload;
   const NativeEvent(this.name, this.payload);
+
+  String get code => (payload['code'] ?? '').toString();
+  String get message => (payload['message'] ?? '').toString();
+}
+
+int requireRpcCount(Object? response, String field, String action) {
+  if (response is! Map || response['ok'] != true) {
+    throw FormatException('$action回包无效：服务未确认操作成功');
+  }
+  final value = response[field];
+  if (value is num && value.isFinite && value >= 0) {
+    final count = value.toInt();
+    if (count == value) return count;
+  }
+  throw FormatException('$action回包无效：$field 必须是非负整数');
 }
 
 class NativeBridge {

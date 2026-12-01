@@ -41,14 +41,18 @@ public static class GameCloner
 
     public static void ResetCloneState()
     {
+        using var assembliesLock = SmapiCoreManager.LockAssemblies();
         AtomicFile.TryDeleteFile(PathsConfig.ClonerStatePath);
         AtomicFile.TryDeleteFile(PathsConfig.BundledCoreVersionPath);
         AtomicFile.TryDeleteFile(PathsConfig.ModFixesInstallStatePath);
+        StorageMaintenance.ClearSmapiRewriteCache();
     }
 
     public static void EnsureReady(Action<string, int>? onProgress = null)
     {
-        PathsConfig.EnsureCoreDirectories();
+        using var assembliesLock = SmapiCoreManager.LockAssemblies();
+        SmapiCoreManager.RecoverPendingUpdate();
+        PathsConfig.EnsureCoreDirectories(force: true);
         StardewApkTool.Refresh();
 
         if (!StardewApkTool.IsInstalled)
@@ -76,10 +80,11 @@ public static class GameCloner
                 GameLastUpdateTime = StardewApkTool.GameLastUpdateTime
             };
             AtomicFile.WriteAllText(PathsConfig.ClonerStatePath, JsonConvert.SerializeObject(state, Formatting.Indented));
+            StorageMaintenance.ClearSmapiRewriteCache();
         }
 
         onProgress?.Invoke("正在检查 SMAPI 模组核心...", 88);
-        BundledCoreManager.EnsureInstalled(m => onProgress?.Invoke(m, 92));
+        SmapiCoreManager.EnsureInstalled(m => onProgress?.Invoke(m, 92));
         onProgress?.Invoke("启动环境已就绪", 100);
     }
 }

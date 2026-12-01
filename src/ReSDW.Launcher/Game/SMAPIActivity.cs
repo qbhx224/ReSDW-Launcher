@@ -15,9 +15,12 @@ using ReSDW.Launcher.Services;
 namespace ReSDW.Launcher.Game;
 
 /// <summary>
-/// Isolated (:game process) AndroidGameActivity host for Stardew Valley 1.6.15.3 + SMAPI 4.5.2.
-/// Implements the complete StardewValley.MainActivity host contract required by ActivityMemberRewriter
-/// as well as SMAPI 4.5.2 mobile hooks (ReportStartupProgress, SetLoadingInputBlocked).
+/// Pure Android host shell (:game isolated process) for Stardew Valley 1.6.15.3 + SMAPI-Android.
+/// Responsibilities are strictly bounded to:
+/// - AndroidGameActivity lifecycle, immersive display cutout, permissions, and input/startup overlays;
+/// - StardewValley.MainActivity host contract required by ActivityMemberRewriter;
+/// - Passing standard CLI options (--mods-path, --task-budget-ms, --adb-log-limit, --[no-]game-thread-orientation)
+///   to StardewModdingAPI.Program.Main without monkey-patching SMAPI internals.
 /// </summary>
 [Activity(
     Name = "com.resdw.launcher.SMAPIActivity",
@@ -42,6 +45,7 @@ public class SMAPIActivity : AndroidGameActivity
     private MemoryMonitorOverlay? _memoryOverlay;
     private LauncherSettings _settings = new();
     private Action? _pendingPermissionCallback;
+    private volatile bool _startupReadyReported;
 
     private static readonly string[] RequiredPermissions =
     {
@@ -59,7 +63,6 @@ public class SMAPIActivity : AndroidGameActivity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         DiagnosticsService.InstallCrashHandlers("game");
-        // Explicitly disable UI-thread rendering before base.OnCreate so MonoGame boots on a dedicated game thread.
         RenderOnUIThread = false;
         // Use DynamicMethod (skipVisibility: true) instead of MonoMod's Cecil generator,
         // avoiding .NET 9.0.10+ Mono rejection of MonoMod's malformed IgnoresAccessChecksTo attribute.
@@ -74,11 +77,9 @@ public class SMAPIActivity : AndroidGameActivity
         Instance = this;
 
         NativeLoadingInput.Install(this);
-        _startupOverlay = new StartupOverlay(this);
-        _startupOverlay.Attach();
-
         try
         {
+            SmapiCoreManager.HoldGameProcessLock();
             BootStardewAndSmapi();
         }
         catch (Exception ex)
@@ -91,17 +92,19 @@ public class SMAPIActivity : AndroidGameActivity
 
     private void BootStardewAndSmapi()
     {
-        // 1. Ensure cloned game + bundled SMAPI core are ready
-        GameCloner.EnsureReady((msg, _) => _startupOverlay?.Report(msg, 0, false));
-        BundledCoreManager.InstallAssemblyResolver();
+        SmapiCoreManager.RecoverPendingUpdateIfNeeded();
+        _startupOverlay = new StartupOverlay(this);
+        _startupOverlay.Attach();
 
-        // 2. Load MonoGame & register Harmony patches (TitleContainer.OpenStream + GameThreadOrientation)
+        // 1. Ensure cloned game + SMAPI core are ready
+        GameCloner.EnsureReady((msg, _) => _startupOverlay?.Report(msg, 0, false));
+        using var assembliesLock = SmapiCoreManager.LockAssemblies();
+        SmapiCoreManager.InstallAssemblyResolver();
+
+        // 2. Load MonoGame & register host TitleContainer.OpenStream asset redirect
         GameAssemblyManager.LoadAssembly("MonoGame.Framework.dll");
         var harmony = new Harmony("ReSDW.GameHost");
-        harmony.PatchAll(typeof(GameAssetManager).Assembly);
-
-        if (_settings.EnableGameThreadOrientation)
-            GameThreadOrientation.Install(harmony);
+        harmony.CreateClassProcessor(typeof(GameAssetManager)).Patch();
 
         // 3. Load Cecil-rewritten StardewValley.dll and bind MainActivity.instance = this
         _gameAssembly = GameAssemblyManager.LoadAssembly("StardewValley.dll");
@@ -110,7 +113,6 @@ public class SMAPIActivity : AndroidGameActivity
         mainActivityType.GetField("instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
             ?.SetValue(null, this);
 
-        // Patch CheckStorageMigration as belt-and-suspenders safety
         var checkMig = mainActivityType.GetMethod("CheckStorageMigration", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         if (checkMig != null)
         {
@@ -123,29 +125,32 @@ public class SMAPIActivity : AndroidGameActivity
         SetupDisplaySettings();
         SetPaddingForMenus();
 
-        // 5. Optional FPS & memory overlay
+        // 5. Optional host FPS & memory overlay
         if (_settings.EnableMemoryOverlay)
         {
             MemoryMonitorOverlay.PatchGameRunnerDraw(_gameAssembly, harmony);
             _memoryOverlay = new MemoryMonitorOverlay(this);
         }
 
-        // 6. Load self-compiled SMAPI-Android 4.5.2, apply hooks & performance patchers, and invoke Program.Main
+        // 6. Hand off cleanly to SMAPI-Android via standard CLI arguments (zero SMAPI monkey-patching)
         var smapiAssembly = Assembly.LoadFrom(PathsConfig.SmapiDllPath);
-        PatchCecilReadModuleForIsolatedProcess(harmony);
-        PatchNet9AndroidConsoleColor(smapiAssembly, harmony);
-        PatchSmapiAndroidStartupBridge(smapiAssembly, harmony);
-        SmapiPerformancePatcher.Apply(smapiAssembly, _settings.Enable8msBudgetPatch, _settings.EnableAdbLogThrottle);
-
         var programType = smapiAssembly.GetType("StardewModdingAPI.Program")
             ?? throw new InvalidOperationException("StardewModdingAPI.Program not found");
         var mainMethod = programType.GetMethod("Main", BindingFlags.Static | BindingFlags.Public)
             ?? throw new InvalidOperationException("StardewModdingAPI.Program.Main not found");
 
         string modsPath = Intent?.GetStringExtra("mods-path") ?? PathsConfig.ModsDir;
+        var smapiArgs = new List<string>
+        {
+            "--mods-path", modsPath,
+            "--task-budget-ms", _settings.Enable8msBudgetPatch ? "8" : "32",
+            "--adb-log-limit", _settings.EnableAdbLogThrottle ? "24" : "0",
+            _settings.EnableGameThreadOrientation ? "--game-thread-orientation" : "--no-game-thread-orientation"
+        };
+
         PathsConfig.AppendLauncherLog(
-            $"Handing off to StardewModdingAPI.Program.Main(--mods-path {modsPath}) [Storage=Private]");
-        mainMethod.Invoke(null, new object[] { new[] { "--mods-path", modsPath } });
+            $"Handing off to StardewModdingAPI.Program.Main({string.Join(' ', smapiArgs)}) [Storage=Private]");
+        mainMethod.Invoke(null, new object[] { smapiArgs.ToArray() });
 
         _memoryOverlay?.Attach();
         StartBootWatchdog(smapiAssembly);
@@ -158,13 +163,19 @@ public class SMAPIActivity : AndroidGameActivity
             await Task.Delay(5000);
             try
             {
+                const BindingFlags StaticMembers = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
                 var loaderType = smapiAssembly.GetType("StardewModdingAPI.Mobile.AndroidModLoaderManager");
                 var contentType = smapiAssembly.GetType("StardewModdingAPI.Mobile.AndroidContentLoaderManager");
-                var modStatus = loaderType?.GetProperty("CurrentStatus", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
-                var contentState = contentType?.GetProperty("LoadState", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null);
+                var modStatusProperty = loaderType?.GetProperty("CurrentStatus", StaticMembers);
+                var contentStateField = contentType?.GetField("LoadState", StaticMembers);
+                var contentStateProperty = contentStateField == null ? contentType?.GetProperty("LoadState", StaticMembers) : null;
+                object? ReadContentState() => contentStateField?.GetValue(null) ?? contentStateProperty?.GetValue(null);
+
+                var modStatus = modStatusProperty?.GetValue(null);
+                var contentState = ReadContentState();
 
                 var runner = _gameAssembly?.GetType("StardewValley.GameRunner")
-                    ?.GetField("instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                    ?.GetField("instance", StaticMembers)
                     ?.GetValue(null) as Microsoft.Xna.Framework.Game;
                 var view = runner?.Services.GetService(typeof(View)) as View;
                 string viewInfo = "null";
@@ -178,6 +189,32 @@ public class SMAPIActivity : AndroidGameActivity
                     viewInfo = $"state={st}, surface={sf}, gl={gl}, attached={view.IsAttachedToWindow}, size={view.Width}x{view.Height}";
                 }
                 PathsConfig.AppendLauncherLog($"BootWatchdog(5s): ModLoader={modStatus}, ContentLoader={contentState}, View=({viewInfo})");
+
+                var activityTool = smapiAssembly.GetType("StardewModdingAPI.Mobile.SMAPIActivityTool");
+                if (_startupReadyReported || activityTool?.GetMethod("ReportStartupProgress", StaticMembers) != null)
+                    return;
+
+                var activeMenuProperty = _gameAssembly?.GetType("StardewValley.Game1")
+                    ?.GetProperty("activeClickableMenu", StaticMembers);
+                if (modStatusProperty == null || (contentStateField == null && contentStateProperty == null) || activeMenuProperty == null)
+                    return;
+
+                // Older SMAPI builds may still be loading when the watchdog first runs.
+                while (!_startupReadyReported && !IsDestroyed && !IsFinishing)
+                {
+                    if (string.Equals(modStatus?.ToString(), "LoadedConfirm", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(contentState?.ToString(), "Loaded", StringComparison.OrdinalIgnoreCase)
+                        && activeMenuProperty.GetValue(null) != null)
+                    {
+                        SetLoadingInputBlocked(false);
+                        ReportStartupProgress("启动完成", 0, true);
+                        return;
+                    }
+
+                    await Task.Delay(500);
+                    modStatus = modStatusProperty.GetValue(null);
+                    contentState = ReadContentState();
+                }
             }
             catch (Exception ex)
             {
@@ -190,177 +227,6 @@ public class SMAPIActivity : AndroidGameActivity
     {
         __result = false;
         return false;
-    }
-
-    /// <summary>
-    /// On .NET 9 for Android, System.Console.BackgroundColor throws PlatformNotSupportedException,
-    /// which crashes SMAPI's ColorfulConsoleWriter.GetConsoleColorScheme during LogManager construction.
-    /// Bypass console color probing cleanly on Android.
-    /// </summary>
-    private static void PatchNet9AndroidConsoleColor(Assembly smapiAssembly, Harmony harmony)
-    {
-        try
-        {
-            var writerType = smapiAssembly.GetType("StardewModdingAPI.Internal.ConsoleWriting.ColorfulConsoleWriter");
-            var setColors = writerType?.GetMethod("SetColors", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (setColors != null)
-            {
-                harmony.Patch(setColors, prefix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PrefixSkipConsoleColors)));
-                PathsConfig.AppendLauncherLog("Installed .NET 9 Android ColorfulConsoleWriter.SetColors compatibility guard");
-            }
-
-            var bgGetter = typeof(Console).GetProperty(nameof(Console.BackgroundColor))?.GetGetMethod();
-            if (bgGetter != null)
-            {
-                harmony.Patch(bgGetter, prefix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PrefixConsoleBackgroundColor)));
-            }
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"ConsoleColor compat patch warning: {ex.Message}");
-        }
-    }
-
-    private static bool PrefixSkipConsoleColors() => false;
-
-    private static bool PrefixConsoleBackgroundColor(ref ConsoleColor __result)
-    {
-        __result = ConsoleColor.Black;
-        return false;
-    }
-
-    /// <summary>
-    /// Bridges self-compiled SMAPI-Android's AndroidModLoaderManager screen logger lifecycle
-    /// into ReSDW's native StartupOverlay and NativeLoadingInput guard so the overlay automatically
-    /// displays live mod loading status and dismisses the instant Game1 reaches the title screen.
-    /// </summary>
-    private static void PatchSmapiAndroidStartupBridge(Assembly smapiAssembly, Harmony harmony)
-    {
-        try
-        {
-            var loaderType = smapiAssembly.GetType("StardewModdingAPI.Mobile.AndroidModLoaderManager");
-            if (loaderType == null) return;
-
-            var startMethod = loaderType.GetMethod("StartLoggerToScreen", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (startMethod != null)
-                harmony.Patch(startMethod, postfix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PostfixSmapiStartLogger)));
-
-            var logMethod = loaderType.GetMethod("OnLogImpl", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (logMethod != null)
-                harmony.Patch(logMethod, postfix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PostfixSmapiLogLine)));
-
-            var stopMethod = loaderType.GetMethod("StopLoggerToScreen", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-            if (stopMethod != null)
-                harmony.Patch(stopMethod, postfix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PostfixSmapiStopLogger)));
-
-            PathsConfig.AppendLauncherLog("Installed SMAPI-Android StartupOverlay lifecycle bridge");
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"SMAPI-Android startup bridge warning: {ex.Message}");
-        }
-    }
-
-    private static void PostfixSmapiStartLogger()
-    {
-        Instance?.SetLoadingInputBlocked(true);
-        Instance?.ReportStartupProgress("正在加载 SMAPI 模组与游戏内容...", 0, false);
-    }
-
-    private static void PostfixSmapiLogLine(object? logLevel, string? msg)
-    {
-        if (string.IsNullOrWhiteSpace(msg)) return;
-        string firstLine = msg.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? string.Empty;
-        if (string.IsNullOrEmpty(firstLine)) return;
-        if (firstLine.Length > 100) firstLine = firstLine[..100] + "…";
-
-        string lvl = logLevel?.ToString() ?? string.Empty;
-        int severity = lvl.Equals("Error", StringComparison.OrdinalIgnoreCase) || lvl.Equals("Alert", StringComparison.OrdinalIgnoreCase)
-            ? 2
-            : lvl.Equals("Warn", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-
-        Instance?.ReportStartupProgress(firstLine, severity, false);
-    }
-
-    private static void PostfixSmapiStopLogger()
-    {
-        AndroidConsoleWriter.SuppressFileLogging = true;
-        PathsConfig.AppendLauncherLog("SMAPI-Android StopLoggerToScreen reached -> dismissing StartupOverlay");
-        Instance?.SetLoadingInputBlocked(false);
-        Instance?.ReportStartupProgress("启动完成", 0, true);
-    }
-
-    /// <summary>
-    /// In an isolated :game process, SMAPIActivity inherits AndroidGameActivity so MonoGame.Framework.dll
-    /// is loaded from the in-memory XABA bundle before OnCreate runs. Its Module.FullyQualifiedName may
-    /// be "/MonoGame.Framework.dll" or "&lt;Unknown&gt;", causing SMAPI's PlatformAssemblyMap to pass a
-    /// non-existent path to Mono.Cecil.ModuleDefinition.ReadModule. Redirect cleanly to AssembliesDir.
-    /// </summary>
-    private static void PatchCecilReadModuleForIsolatedProcess(Harmony harmony)
-    {
-        try
-        {
-            // Patch Mono.Cecil.ModuleDefinition.ReadModule across all loaded Mono.Cecil assemblies
-            // (and preload smapi-internal/Mono.Cecil.dll if distinct).
-            var cecilTypes = new HashSet<Type> { typeof(Mono.Cecil.ModuleDefinition) };
-            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                if (string.Equals(asm.GetName().Name, "Mono.Cecil", StringComparison.OrdinalIgnoreCase))
-                {
-                    var t = asm.GetType("Mono.Cecil.ModuleDefinition");
-                    if (t != null) cecilTypes.Add(t);
-                }
-            }
-            foreach (var mdType in cecilTypes)
-            {
-                foreach (var m in mdType.GetMethods(BindingFlags.Static | BindingFlags.Public))
-                {
-                    if (m.Name != "ReadModule") continue;
-                    var ps = m.GetParameters();
-                    if (ps.Length >= 1 && ps[0].ParameterType == typeof(string))
-                    {
-                        harmony.Patch(m, prefix: new HarmonyMethod(typeof(SMAPIActivity), nameof(PrefixCecilReadModule)));
-                    }
-                }
-            }
-            PathsConfig.AppendLauncherLog($"Installed isolated-process Cecil ReadModule path redirect ({cecilTypes.Count} type(s))");
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"Cecil ReadModule patch warning: {ex.Message}");
-        }
-    }
-
-    private static void PrefixCecilReadModule(ref string fileName)
-    {
-        if (string.IsNullOrEmpty(fileName) || File.Exists(fileName)) return;
-
-        // XABA in-memory modules report FullyQualifiedName without ".dll" (e.g. "MonoGame.Framework")
-        if (File.Exists(fileName + ".dll"))
-        {
-            PathsConfig.AppendLauncherLog($"Redirected Cecil ReadModule: '{fileName}' -> '{fileName}.dll'");
-            fileName += ".dll";
-            return;
-        }
-
-        string leaf = Path.GetFileName(fileName);
-        if (leaf == "<Unknown>") leaf = "MonoGame.Framework.dll";
-        else if (!leaf.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) leaf += ".dll";
-
-        string candidate = Path.Combine(PathsConfig.AssembliesDir, leaf);
-        if (File.Exists(candidate))
-        {
-            PathsConfig.AppendLauncherLog($"Redirected Cecil ReadModule: '{fileName}' -> '{candidate}'");
-            fileName = candidate;
-            return;
-        }
-
-        string internalCandidate = Path.Combine(PathsConfig.AssembliesDir, "smapi-internal", leaf);
-        if (File.Exists(internalCandidate))
-        {
-            PathsConfig.AppendLauncherLog($"Redirected Cecil ReadModule: '{fileName}' -> '{internalCandidate}'");
-            fileName = internalCandidate;
-        }
     }
 
     private void ConfigureGameWindow()
@@ -385,9 +251,15 @@ public class SMAPIActivity : AndroidGameActivity
         }
     }
 
-    // --- SMAPI 4.5.2 Mobile Reflection Hooks ---
+    // --- SMAPI-Android Host Callback Contract (invoked optionally by SMAPIActivityTool) ---
     public void ReportStartupProgress(string message, int severity, bool ready)
     {
+        if (ready)
+        {
+            _startupReadyReported = true;
+            AndroidConsoleWriter.SuppressFileLogging = true;
+            PathsConfig.AppendLauncherLog("SMAPI host callback reported startup ready -> dismissing StartupOverlay");
+        }
         _startupOverlay?.Report(message, severity, ready);
         if (ready) _memoryOverlay?.Attach();
     }
@@ -514,8 +386,6 @@ public class SMAPIActivity : AndroidGameActivity
     protected override void OnResume()
     {
         base.OnResume();
-        if (_settings.EnableGameThreadOrientation)
-            GameThreadOrientation.Resume(this);
         DispatchGameLifecycle(resume: true);
         RequestedOrientation = ScreenOrientation.SensorLandscape;
         SetImmersive();
@@ -523,15 +393,8 @@ public class SMAPIActivity : AndroidGameActivity
 
     protected override void OnPause()
     {
-        GameThreadOrientation.Pause();
         DispatchGameLifecycle(resume: false);
         base.OnPause();
-    }
-
-    public override void OnConfigurationChanged(Configuration newConfig)
-    {
-        base.OnConfigurationChanged(newConfig);
-        GameThreadOrientation.MarkDirty();
     }
 
     public override void OnWindowFocusChanged(bool hasFocus)
@@ -566,7 +429,6 @@ public class SMAPIActivity : AndroidGameActivity
     {
         _memoryOverlay?.Stop();
         _startupOverlay?.Dismiss();
-        GameThreadOrientation.Pause();
         base.OnDestroy();
         // Cleanly exit isolated :game process so memory is returned 100% to Android
         Android.OS.Process.KillProcess(Android.OS.Process.MyPid());

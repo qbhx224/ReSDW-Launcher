@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using Mono.Cecil;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
@@ -150,15 +151,15 @@ public static class OnlineRegistryService
         var (raw, usedMirror) = await FetchRawRegistryAsync(forceRefresh);
 
         // Build SMAPI status
-        bool smapiInstalled = BundledCoreManager.IsInstalled;
-        string installedSmapiVer = BundledCoreManager.GetInstalledSmapiVersion();
+        bool smapiInstalled = SmapiCoreManager.IsInstalled;
+        string installedSmapiVer = SmapiCoreManager.GetInstalledSmapiVersion();
         object? smapiDto = null;
         if (raw["smapi"] is JObject sm)
         {
             string remoteVer = sm["version"]?.ToString() ?? "";
             string status = !smapiInstalled
                 ? "not_installed"
-                : (BundledCoreManager.CompareSemVer(remoteVer, installedSmapiVer) > 0 ? "update_available" : "up_to_date");
+                : (SmapiCoreManager.CompareSemVer(remoteVer, installedSmapiVer) > 0 ? "update_available" : "up_to_date");
 
             smapiDto = new
             {
@@ -190,7 +191,7 @@ public static class OnlineRegistryService
                 string localVer = local?.Version ?? "";
                 string status = !hasLocal
                     ? "not_installed"
-                    : (BundledCoreManager.CompareSemVer(remoteVer, localVer) > 0 ? "update_available" : "up_to_date");
+                    : (SmapiCoreManager.CompareSemVer(remoteVer, localVer) > 0 ? "update_available" : "up_to_date");
 
                 pluginsOut.Add(new
                 {
@@ -247,7 +248,7 @@ public static class OnlineRegistryService
             });
 
             onProgress?.Invoke("校验通过，正在安装 SMAPI 核心...", 88);
-            string installedVer = BundledCoreManager.InstallSmapiCoreArchive(tempZip, msg => onProgress?.Invoke(msg, 94));
+            string installedVer = SmapiCoreManager.InstallSmapiCoreArchive(tempZip, msg => onProgress?.Invoke(msg, 94));
             onProgress?.Invoke($"SMAPI v{installedVer} 安装完成", 100);
             return installedVer;
         }
@@ -270,22 +271,13 @@ public static class OnlineRegistryService
         if (raw["sharedLib"] is JObject sharedObj)
         {
             string sharedPath = sharedObj["path"]?.ToString() ?? "";
-            string sharedSha = sharedObj["sha256"]?.ToString() ?? "";
-            string remoteSharedVer = sharedObj["version"]?.ToString() ?? "";
-            bool needShared = !File.Exists(sharedDllPath);
-            if (!needShared && !string.IsNullOrWhiteSpace(remoteSharedVer))
-            {
-                try
-                {
-                    string localSharedVer = FileVersionInfo.GetVersionInfo(sharedDllPath).FileVersion ?? "";
-                    if (BundledCoreManager.CompareSemVer(remoteSharedVer, localSharedVer) > 0)
-                        needShared = true;
-                }
-                catch { }
-            }
+            string sharedSha = (sharedObj["sha256"]?.ToString() ?? "").Trim().ToLowerInvariant();
+            string remoteSharedVer = (sharedObj["version"]?.ToString() ?? "").Trim();
+            bool needShared = !IsSharedLibUpToDate(sharedDllPath, remoteSharedVer);
             if (needShared && !string.IsNullOrEmpty(sharedPath))
             {
                 onProgress?.Invoke("正在更新插件基础共享库...", 15);
+                Directory.CreateDirectory(PathsConfig.StagingDir);
                 string sharedTmp = Path.Combine(PathsConfig.StagingDir, $"shared-{Guid.NewGuid():N}.zip");
                 try
                 {
@@ -308,6 +300,17 @@ public static class OnlineRegistryService
         string expectedSha = target["sha256"]?.ToString() ?? "";
         string name = target["name"]?.ToString() ?? pluginId;
         string ver = target["version"]?.ToString() ?? "";
+
+        // Skip downloading if the same or newer version of this plugin is already installed locally
+        var localPlugin = ModFixService.ListPlugins()
+            .FirstOrDefault(p => string.Equals(p.Id, pluginId, StringComparison.OrdinalIgnoreCase));
+        if (localPlugin != null && !string.IsNullOrWhiteSpace(ver) &&
+            SmapiCoreManager.CompareSemVer(ver, localPlugin.Version) <= 0)
+        {
+            onProgress?.Invoke($"{name} 已是最新 v{localPlugin.Version}，已跳过", 100);
+            PathsConfig.AppendLauncherLog($"Skipped online plugin download (already up-to-date): {pluginId} v{localPlugin.Version}");
+            return name;
+        }
 
         Directory.CreateDirectory(PathsConfig.StagingDir);
         string tempZip = Path.Combine(PathsConfig.StagingDir, $"plugin-{Guid.NewGuid():N}.zip");
@@ -419,6 +422,49 @@ public static class OnlineRegistryService
         }
 
         throw new IOException($"所有下载线路均失败：{string.Join("；", errors)}");
+    }
+
+    private static bool IsSharedLibUpToDate(string sharedDllPath, string remoteVer)
+    {
+        if (!File.Exists(sharedDllPath))
+            return false;
+        if (string.IsNullOrWhiteSpace(remoteVer))
+            return true;
+
+        string localVer = ReadAssemblyFileVersion(sharedDllPath);
+        return !string.IsNullOrWhiteSpace(localVer) &&
+               SmapiCoreManager.CompareSemVer(remoteVer, localVer) <= 0;
+    }
+
+    private static string ReadAssemblyFileVersion(string dllPath)
+    {
+        try
+        {
+            string fv = FileVersionInfo.GetVersionInfo(dllPath).FileVersion ?? "";
+            if (!string.IsNullOrWhiteSpace(fv))
+                return fv;
+        }
+        catch { }
+
+        try
+        {
+            using var asm = AssemblyDefinition.ReadAssembly(dllPath);
+            var fileVerAttr = asm.CustomAttributes.FirstOrDefault(a =>
+                a.AttributeType.FullName == "System.Reflection.AssemblyFileVersionAttribute");
+            if (fileVerAttr?.ConstructorArguments.FirstOrDefault().Value is string afv && !string.IsNullOrWhiteSpace(afv))
+                return afv;
+
+            var infoVerAttr = asm.CustomAttributes.FirstOrDefault(a =>
+                a.AttributeType.FullName == "System.Reflection.AssemblyInformationalVersionAttribute");
+            if (infoVerAttr?.ConstructorArguments.FirstOrDefault().Value is string aiv && !string.IsNullOrWhiteSpace(aiv))
+                return aiv;
+
+            return asm.Name.Version?.ToString() ?? "";
+        }
+        catch
+        {
+            return "";
+        }
     }
 
     private static string ComputeSha256Hex(string filePath)

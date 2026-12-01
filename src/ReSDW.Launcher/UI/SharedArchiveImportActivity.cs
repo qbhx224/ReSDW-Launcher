@@ -20,20 +20,40 @@ public class SharedArchiveImportActivity : Activity
     {
         base.OnCreate(savedInstanceState);
 
-        Android.Net.Uri? uri = Intent?.Data;
-        if (uri == null && Intent?.Action == Intent.ActionSend)
+        var uris = new List<Android.Net.Uri>();
+        if (Intent?.Action == Intent.ActionSendMultiple)
         {
-            uri = Intent.GetParcelableExtra(Intent.ExtraStream) as Android.Net.Uri;
+            var list = Intent.GetParcelableArrayListExtra(Intent.ExtraStream);
+            if (list != null)
+            {
+                foreach (var item in list)
+                {
+                    if (item is Android.Net.Uri u) uris.Add(u);
+                }
+            }
+        }
+        else
+        {
+            Android.Net.Uri? uri = Intent?.Data;
+            if (uri == null && Intent?.Action == Intent.ActionSend)
+            {
+                uri = Intent.GetParcelableExtra(Intent.ExtraStream) as Android.Net.Uri;
+            }
+            if (uri != null) uris.Add(uri);
         }
 
         var forward = new Intent();
         forward.SetClassName(PackageName!, "com.resdw.launcher.FlutterLauncherActivity");
         forward.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ClearTop);
-        if (uri != null)
+        if (uris.Count > 0)
         {
-            forward.PutExtra("shared_archive_uri", uri.ToString());
+            forward.PutStringArrayListExtra("shared_archive_uris", uris.Select(u => u.ToString()!).ToList());
             forward.AddFlags(ActivityFlags.GrantReadUriPermission);
-            forward.SetData(uri);
+            forward.SetData(uris[0]);
+            var clip = ClipData.NewRawUri("shared_archives", uris[0]);
+            for (int i = 1; i < uris.Count; i++)
+                clip?.AddItem(new ClipData.Item(uris[i]));
+            forward.ClipData = clip;
         }
 
         StartActivity(forward);

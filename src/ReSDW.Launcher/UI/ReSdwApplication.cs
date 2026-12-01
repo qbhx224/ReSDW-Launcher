@@ -9,6 +9,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
 using ReSDW.Launcher.Services;
+using ReSDW.Launcher.UI.Rpc;
 
 namespace ReSDW.Launcher.UI;
 
@@ -35,7 +36,16 @@ public sealed class ReSdwApplication : Application
             return;
 
         DiagnosticsService.InstallCrashHandlers("ui");
+        try
+        {
+            SmapiCoreManager.RecoverPendingUpdateIfNeeded();
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"SMAPI update recovery failed: {ex}");
+        }
         PathsConfig.EnsureCoreDirectories();
+        SystemRpcHandler.StartStartupPrewarm();
     }
 
     [Export("resdwAttachFlutterHost")]
@@ -60,28 +70,49 @@ public sealed class ReSdwApplication : Application
                 var payload = string.IsNullOrWhiteSpace(payloadJson) ? new JObject() : JObject.Parse(payloadJson);
                 object? result = await dispatcher.DispatchAsync(method, payload);
                 string resJson = JsonConvert.SerializeObject(result);
-                host.CompleteRpc(id, ok: true, resJson, null);
+                host.CompleteRpc(id, ok: true, resJson, "", "");
             }
             catch (Exception ex)
             {
                 PathsConfig.AppendLauncherLog($"Flutter RPC [{method}] failed: {ex}");
-                host.CompleteRpc(id, ok: false, "null", ex.Message);
+                string code = RpcException.MapErrorCode(ex);
+                host.CompleteRpc(id, ok: false, "null", ex.Message, code);
             }
         });
     }
 
     [Export("resdwImportUri")]
-    public void ResdwImportUri(string uriString, string importKind)
+    public void ResdwImportUri(string uriOrJsonArray, string importKind)
     {
-        if (string.IsNullOrEmpty(uriString)) return;
-        var uri = Android.Net.Uri.Parse(uriString);
-        if (uri != null)
-            _dispatcher?.ImportFromContentUri(uri, importKind);
+        if (string.IsNullOrWhiteSpace(uriOrJsonArray)) return;
+        var uris = new List<Android.Net.Uri>();
+        string trimmed = uriOrJsonArray.Trim();
+        if (trimmed.StartsWith("["))
+        {
+            try
+            {
+                var arr = JArray.Parse(trimmed);
+                foreach (var tok in arr)
+                {
+                    var u = Android.Net.Uri.Parse(tok.ToString());
+                    if (u != null) uris.Add(u);
+                }
+            }
+            catch { }
+        }
+        else
+        {
+            var u = Android.Net.Uri.Parse(trimmed);
+            if (u != null) uris.Add(u);
+        }
+        if (uris.Count > 0)
+            _dispatcher?.ImportFromContentUris(uris, importKind);
     }
 
     [Export("resdwOnHostResumed")]
     public void ResdwOnHostResumed()
     {
+        SystemRpcHandler.InvalidateStartupPrewarm();
         _flutterHost?.EmitEvent("refresh", "{}");
     }
 
@@ -105,7 +136,7 @@ public sealed class ReSdwApplication : Application
             var boolCls = Java.Lang.Boolean.Type!;
             try
             {
-                _completeRpcMethod = cls.GetMethod("completeRpc", strCls, boolCls, strCls, strCls);
+                _completeRpcMethod = cls.GetMethod("completeRpc", strCls, boolCls, strCls, strCls, strCls);
                 _emitEventMethod = cls.GetMethod("emitEvent", strCls, strCls);
             }
             catch (Exception ex)
@@ -123,7 +154,19 @@ public sealed class ReSdwApplication : Application
                 var intent = new Intent(Intent.ActionOpenDocument);
                 intent.AddCategory(Intent.CategoryOpenable);
                 intent.SetType("*/*");
-                intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/zip", "application/x-7z-compressed", "application/octet-stream" });
+                if (requestCode == AndroidPlatformBridge.RequestPickModProfile)
+                {
+                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/json", "text/plain", "application/zip", "application/octet-stream" });
+                }
+                else
+                {
+                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/zip", "application/x-7z-compressed", "application/octet-stream" });
+                }
+                if (requestCode != AndroidPlatformBridge.RequestPickSmapiArchive &&
+                    requestCode != AndroidPlatformBridge.RequestPickModProfile)
+                {
+                    intent.PutExtra(Intent.ExtraAllowMultiple, true);
+                }
                 _activity.StartActivityForResult(intent, requestCode);
             });
         }
@@ -155,20 +198,7 @@ public sealed class ReSdwApplication : Application
             });
         }
 
-        public void PerformHaptic(string kind)
-        {
-            _activity.RunOnUiThread(() =>
-            {
-                try
-                {
-                    var feedback = kind == "confirm" ? FeedbackConstants.ContextClick : FeedbackConstants.ClockTick;
-                    _activity.Window?.DecorView?.PerformHapticFeedback(feedback, FeedbackFlags.IgnoreGlobalSetting);
-                }
-                catch { }
-            });
-        }
-
-        public void CompleteRpc(string id, bool ok, string dataJson, string? error)
+        public void CompleteRpc(string id, bool ok, string dataJson, string error, string errorCode)
         {
             try
             {
@@ -177,7 +207,8 @@ public sealed class ReSdwApplication : Application
                     new Java.Lang.String(id),
                     Java.Lang.Boolean.ValueOf(ok),
                     new Java.Lang.String(dataJson ?? "null"),
-                    error != null ? new Java.Lang.String(error) : null);
+                    new Java.Lang.String(error ?? ""),
+                    new Java.Lang.String(errorCode ?? ""));
             }
             catch (Exception ex)
             {

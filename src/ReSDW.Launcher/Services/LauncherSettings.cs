@@ -6,13 +6,13 @@ namespace ReSDW.Launcher.Services;
 public sealed class LauncherSettings
 {
     [JsonProperty("theme")]
-    public string Theme { get; set; } = "md3"; // md3 | bay | lava
+    public string Theme { get; set; } = "bay"; // bay | lava | md3
 
     [JsonProperty("darkMode")]
     public string DarkMode { get; set; } = "system"; // system | light | dark
 
     [JsonProperty("navStyle")]
-    public string NavStyle { get; set; } = "liquid"; // liquid | classic
+    public string NavStyle { get; set; } = "classic";
 
     [JsonProperty("enable8msBudgetPatch")]
     public bool Enable8msBudgetPatch { get; set; } = true;

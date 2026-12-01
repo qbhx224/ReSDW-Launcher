@@ -43,9 +43,10 @@ public sealed class StartupOverlay
                 box.SetGravity(GravityFlags.Center);
                 box.SetPadding(48, 48, 48, 48);
 
+                string smapiVer = Core.SmapiCoreManager.GetInstalledSmapiVersion();
                 var title = new TextView(_activity)
                 {
-                    Text = "ReSDW · SMAPI 4.5.2",
+                    Text = string.IsNullOrEmpty(smapiVer) ? "ReSDW · SMAPI" : $"ReSDW · SMAPI {smapiVer}",
                     TextSize = 20f
                 };
                 title.SetTextColor(Color.ParseColor("#F0B443"));

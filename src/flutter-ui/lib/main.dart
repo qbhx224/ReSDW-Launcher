@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import 'bridge/native_bridge.dart';
+import 'api/launcher_api.dart';
 import 'models/models.dart';
 import 'pages/mods_page.dart';
 import 'pages/onboarding_page.dart';
@@ -15,26 +13,62 @@ import 'pages/start_page.dart';
 import 'theme/palettes.dart';
 import 'widgets/md3_components.dart';
 
+Future<BootstrapState?> _fetchInitialBootstrap() async {
+  for (var attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await LauncherApi.instance.system
+          .getBootstrapState()
+          .timeout(const Duration(milliseconds: 1500), onTimeout: () => null);
+    } on MissingPluginException {
+      if (attempt == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+        continue;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await LiquidGlassWidgets.initialize();
-  runApp(
-    LiquidGlassWidgets.wrap(
-      adaptiveQuality: true,
-      brightnessResolver: Theme.maybeBrightnessOf,
-      child: const ReSdwApp(),
-    ),
-  );
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  binding.deferFirstFrame();
+  BootstrapState? initialBootstrap;
+  try {
+    initialBootstrap = await _fetchInitialBootstrap();
+    if (initialBootstrap != null &&
+        initialBootstrap.snapshot?.status == null &&
+        (initialBootstrap.settings?.onboardingCompleted ?? false)) {
+      final live = await LauncherApi.instance.system
+          .getLauncherSnapshot()
+          .timeout(const Duration(milliseconds: 900), onTimeout: () => null);
+      if (live != null && live.status != null) {
+        initialBootstrap = BootstrapState(
+          settings: initialBootstrap.settings,
+          systemTheme: initialBootstrap.systemTheme,
+          snapshot: live,
+          isLive: true,
+        );
+      }
+    }
+  } catch (_) {}
+  runApp(ReSdwApp(initialBootstrap: initialBootstrap));
+  binding.allowFirstFrame();
 }
 
 class ReSdwApp extends StatefulWidget {
-  const ReSdwApp({super.key});
+  final BootstrapState? initialBootstrap;
+
+  const ReSdwApp({super.key, this.initialBootstrap});
 
   @override
   State<ReSdwApp> createState() => _ReSdwAppState();
 }
 
 class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final GlobalKey<ModsPageState> _modsKey = GlobalKey<ModsPageState>();
   StreamSubscription<NativeEvent>? _eventSub;
@@ -43,16 +77,21 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   List<ModItem> _mods = const [];
   List<ModFixPlugin> _modFixes = const [];
   List<SaveItem> _saves = const [];
-  List<BackupListItem> _backups = const [];
+  List<BackupListItem>? _backups;
   LauncherSettings _settings = const LauncherSettings();
   StorageInfo? _storage;
   DiagnosticsSnapshot? _diag;
+  ModProfilesState _profiles = const ModProfilesState();
   SystemThemeData? _systemTheme;
 
   int _tabIndex = 2; // Centered on 启动 (Mod | 存档 | 启动 | SMAPI | 设置)
   String _modFilter = 'all';
   bool _launching = false;
   bool _bootstrapped = false;
+  bool _primaryLoadFailed = false;
+  int _refreshGeneration = 0;
+  int _primaryRequest = 0;
+  int _backupsRequest = 0;
   LaunchProgress? _progress;
   String? _lastSyncedBarKey;
   DateTime? _lastBackAt;
@@ -67,8 +106,37 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _eventSub = NativeBridge.instance.events.listen(_onNativeEvent);
-    _bootstrap();
+    _eventSub = LauncherApi.instance.events.listen(_onNativeEvent);
+
+    final boot = widget.initialBootstrap;
+    if (boot != null) {
+      if (boot.settings != null) _settings = boot.settings!;
+      if (boot.systemTheme != null) _systemTheme = boot.systemTheme;
+      final snap = boot.snapshot;
+      if (snap != null && snap.status != null) {
+        _status = snap.status;
+        _mods = snap.mods;
+        _modFixes = snap.modFixes;
+        _saves = snap.saves;
+        if (snap.backups != null) _backups = snap.backups;
+        if (snap.storage != null) _storage = snap.storage;
+        if (snap.diagnostics != null) _diag = snap.diagnostics;
+        if (snap.profiles case final profiles?) _profiles = profiles;
+      }
+      _bootstrapped = true;
+      final generation = ++_refreshGeneration;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (boot.isLive && _status != null) {
+          unawaited(_refreshSecondary(generation));
+          unawaited(_silentCheckUpdates());
+        } else {
+          unawaited(_refreshAll());
+        }
+      });
+    } else {
+      _bootstrap();
+    }
   }
 
   @override
@@ -84,20 +152,30 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   }
 
   Future<void> _bootstrap() async {
-    await Future.wait([
+    final generation = ++_refreshGeneration;
+    await Future.wait<void>([
       _loadSystemTheme(),
       _loadSettings(),
+      _refreshPrimary(generation).timeout(
+        const Duration(milliseconds: 600),
+        onTimeout: () {},
+      ),
     ]);
-    if (mounted) setState(() => _bootstrapped = true);
-    await _refreshAll();
+    if (!mounted) return;
+    setState(() => _bootstrapped = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_refreshSecondary(_refreshGeneration));
+      unawaited(_silentCheckUpdates());
+    });
   }
 
   Future<void> _loadSystemTheme() async {
     try {
-      final raw = await NativeBridge.instance.call('getSystemTheme');
-      if (raw is Map && mounted) {
+      final raw = await LauncherApi.instance.system.getSystemTheme();
+      if (raw != null && mounted) {
         setState(() {
-          _systemTheme = SystemThemeData.fromJson(Map<String, dynamic>.from(raw));
+          _systemTheme = SystemThemeData.fromJson(raw);
         });
       }
     } catch (_) {}
@@ -105,69 +183,90 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
 
   Future<void> _loadSettings() async {
     try {
-      final raw = await NativeBridge.instance.call('getSettings');
-      if (raw is Map && mounted) {
+      final loaded = await LauncherApi.instance.system.getSettings();
+      if (loaded != null && mounted) {
         setState(() {
-          _settings = LauncherSettings.fromJson(Map<String, dynamic>.from(raw));
+          _settings = loaded;
         });
       }
     } catch (_) {}
   }
 
   Future<void> _refreshAll() async {
+    final generation = ++_refreshGeneration;
+    await _refreshPrimary(generation);
+    if (!mounted || !_bootstrapped || generation != _refreshGeneration) return;
+    unawaited(_refreshSecondary(generation));
+    unawaited(_silentCheckUpdates());
+  }
+
+  Future<void> _refreshPrimary(int generation) async {
+    final request = ++_primaryRequest;
+    final backupsRequest = _backupsRequest;
+    if (_primaryLoadFailed) setState(() => _primaryLoadFailed = false);
     try {
-      final raw = await NativeBridge.instance.call('getLauncherSnapshot');
-      if (!mounted || raw is! Map) return;
-      final snap = Map<String, dynamic>.from(raw);
+      final snap = await LauncherApi.instance.system.getLauncherSnapshot();
+      if (!mounted || request != _primaryRequest || generation != _refreshGeneration) return;
+      if (snap == null || snap.status == null) {
+        throw StateError('未收到启动器状态');
+      }
+
       setState(() {
-        if (snap['status'] is Map) {
-          _status = GameStatus.fromJson(Map<String, dynamic>.from(snap['status'] as Map));
+        _status = snap.status;
+        _mods = snap.mods;
+        _modFixes = snap.modFixes;
+        _saves = snap.saves;
+        if (snap.backups != null && backupsRequest == _backupsRequest) {
+          _backups = snap.backups;
         }
-        if (snap['mods'] is List) {
-          _mods = (snap['mods'] as List)
-              .whereType<Map>()
-              .map((e) => ModItem.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-        }
-        if (snap['modFixes'] is List) {
-          _modFixes = (snap['modFixes'] as List)
-              .whereType<Map>()
-              .map((e) => ModFixPlugin.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-        }
-        if (snap['saves'] is List) {
-          _saves = (snap['saves'] as List)
-              .whereType<Map>()
-              .map((e) => SaveItem.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-        }
-        if (snap['backups'] is List) {
-          _backups = (snap['backups'] as List)
-              .whereType<Map>()
-              .map((e) => BackupListItem.fromJson(Map<String, dynamic>.from(e)))
-              .toList();
-        }
-        if (snap['storage'] is Map) {
-          _storage = StorageInfo.fromJson(Map<String, dynamic>.from(snap['storage'] as Map));
-        }
-        if (snap['diagnostics'] is Map) {
-          _diag = DiagnosticsSnapshot.fromJson(Map<String, dynamic>.from(snap['diagnostics'] as Map));
-        }
+        if (snap.storage != null) _storage = snap.storage;
+        if (snap.diagnostics != null) _diag = snap.diagnostics;
+        if (snap.profiles case final profiles?) _profiles = profiles;
       });
-      // Fire-and-forget silent update check (reuses 3-min registry cache, always compares live local versions)
-      unawaited(_silentCheckUpdates());
     } catch (e) {
-      _showToast('刷新状态失败：$e');
+      if (!mounted || request != _primaryRequest || generation != _refreshGeneration) return;
+      if (_status == null) {
+        setState(() => _primaryLoadFailed = true);
+      } else {
+        _showToast('刷新状态失败：$e');
+      }
     }
+  }
+
+  Future<void> _refreshSecondary(int generation) async {
+    await Future.wait<void>([
+      _refreshBackups(generation),
+      _refreshDiagnostics(generation),
+    ]);
+  }
+
+  Future<void> _refreshBackups(int generation) async {
+    final request = ++_backupsRequest;
+    try {
+      final backups = await LauncherApi.instance.saves.listBackups();
+      if (!mounted ||
+          request != _backupsRequest ||
+          generation != _refreshGeneration) {
+        return;
+      }
+      setState(() => _backups = backups);
+    } catch (_) {}
+  }
+
+  Future<void> _refreshDiagnostics(int generation) async {
+    try {
+      final diag = await LauncherApi.instance.system.getDiagnostics();
+      if (!mounted || generation != _refreshGeneration || diag == null) return;
+      setState(() => _diag = diag);
+    } catch (_) {}
   }
 
   Future<void> _silentCheckUpdates() async {
     if (_silentChecking) return;
     _silentChecking = true;
     try {
-      final raw = await NativeBridge.instance.call('fetchOnlineRegistry', {'forceRefresh': false});
-      if (!mounted || raw is! Map) return;
-      final reg = OnlineRegistryData.fromJson(Map<String, dynamic>.from(raw));
+      final reg = await LauncherApi.instance.smapi.fetchOnlineRegistry(forceRefresh: false);
+      if (!mounted || reg == null) return;
       final smapiHasUpdate = reg.smapi != null && reg.smapi!.status == 'update_available';
       final smapiLatest = reg.smapi?.version ?? '';
       final pluginUpdates = reg.plugins.where((p) => p.installed && p.status == 'update_available').length;
@@ -218,26 +317,199 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
           _systemTheme = SystemThemeData.fromJson(ev.payload);
         });
         break;
+      case 'modProfileImported':
+        _showMissingProfileModsSheet(ev.payload);
+        break;
     }
+  }
+
+  Future<void> _showMissingProfileModsSheet(Map<String, dynamic> payload) async {
+    final navCtx = _navKey.currentContext;
+    if (navCtx == null || !mounted) return;
+    final profileMap = payload['profile'] is Map
+        ? Map<String, dynamic>.from(payload['profile'] as Map)
+        : const <String, dynamic>{};
+    final profileName = (profileMap['name'] ?? '导入的方案').toString();
+    final matchedCount = (payload['matchedCount'] as num?)?.toInt() ?? 0;
+    final rawMissing = (payload['missingMods'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (rawMissing.isEmpty) return;
+
+    await showModalBottomSheet<void>(
+      context: navCtx,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: cs.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.warning_amber_rounded, color: cs.onErrorContainer, size: 22),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '方案「$profileName」缺少 ${rawMissing.length} 个模组',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '本机已有 $matchedCount 个，请补装下面这些模组（或让好友用「打包模组一起分享」）',
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.42),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: rawMissing.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, idx) {
+                    final m = rawMissing[idx];
+                    final name = (m['name'] ?? m['uniqueId'] ?? '').toString();
+                    final ver = (m['version'] ?? '').toString();
+                    final uid = (m['uniqueId'] ?? '').toString();
+                    return GlassSurfaceCard(
+                      lightweight: true,
+                      borderRadius: 16,
+                      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                ),
+                                if (uid.isNotEmpty && uid != name) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    uid,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontFamily: 'monospace',
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          if (ver.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: cs.secondaryContainer,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                'v$ver',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  fontFamily: 'monospace',
+                                  color: cs.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        LauncherApi.instance.haptic('confirm');
+                        final lines = rawMissing.asMap().entries.map((e) {
+                          final m = e.value;
+                          final n = (m['name'] ?? m['uniqueId'] ?? '').toString();
+                          final v = (m['version'] ?? '').toString();
+                          final uid = (m['uniqueId'] ?? '').toString();
+                          return '${e.key + 1}. $n${v.isNotEmpty ? ' (v$v)' : ''}${uid.isNotEmpty && uid != n ? ' [$uid]' : ''}';
+                        }).join('\n');
+                        final text = '方案「$profileName」缺少的模组清单：\n$lines';
+                        await LauncherApi.instance.system.copyText(text);
+                        _showToast('已复制缺失模组清单');
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('复制清单'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('知道了'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _saveSettings(LauncherSettings updated) async {
     setState(() => _settings = updated);
     try {
-      await NativeBridge.instance.call('saveSettings', updated.toJson());
+      await LauncherApi.instance.system.saveSettings(updated);
     } catch (e) {
       _showToast('保存设置失败：$e');
     }
   }
 
-  Future<void> _launchGame() async {
+  Future<void> _launchGame({String? profileId, String? saveFolderName}) async {
     if (_launching) return;
     setState(() {
       _launching = true;
       _progress = const LaunchProgress(message: '正在准备启动游戏...', percent: 5);
     });
     try {
-      await NativeBridge.instance.call('launchGame');
+      await LauncherApi.instance.system.launchGame(
+        profileId: profileId,
+        saveFolderName: saveFolderName,
+      );
     } catch (e) {
       if (mounted) {
         setState(() => _launching = false);
@@ -253,7 +525,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     }
     // Priority 2: Return to Start tab (index 2) from any other root tab
     if (_tabIndex != 2) {
-      NativeBridge.instance.haptic();
+      LauncherApi.instance.haptic();
       setState(() => _tabIndex = 2);
       return;
     }
@@ -261,7 +533,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     final now = DateTime.now();
     if (_lastBackAt == null || now.difference(_lastBackAt!) > const Duration(seconds: 2)) {
       _lastBackAt = now;
-      NativeBridge.instance.haptic();
+      LauncherApi.instance.haptic();
       _showToast('再按一次返回退出');
     } else {
       SystemNavigator.pop();
@@ -271,12 +543,15 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   void _showToast(String msg) {
     final messenger = _messengerKey.currentState;
     if (messenger == null) return;
+    final ctx = messenger.context;
+    final isTab = MediaQuery.sizeOf(ctx).width >= 720;
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
         content: Text(msg),
         behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 114),
+        width: isTab ? 440 : null,
+        margin: isTab ? null : const EdgeInsets.fromLTRB(16, 0, 16, 114),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         duration: const Duration(seconds: 2),
       ),
@@ -298,7 +573,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     final key = '$isDark:$hex';
     if (_lastSyncedBarKey == key) return;
     _lastSyncedBarKey = key;
-    NativeBridge.instance.call('syncSystemBars', {'isDark': isDark, 'background': hex});
+    LauncherApi.instance.system.syncSystemBars(isDark: isDark, background: hex);
   }
 
   @override
@@ -311,101 +586,121 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     );
     _syncSystemBars(scheme);
 
-    final isLiquid = _settings.navStyle != 'classic';
     final issueCount = _status?.issueModCount ?? 0;
 
-    return LiquidStyleScope(
-      isLiquid: isLiquid,
-      child: MaterialApp(
-        title: 'ReSDW Launcher',
-        debugShowCheckedModeBanner: false,
-        scaffoldMessengerKey: _messengerKey,
-        theme: buildMd3Theme(scheme, isLiquid: isLiquid),
-        home: !_bootstrapped
-            ? const AmbientGlassBackdrop(
-                child: Scaffold(
-                  backgroundColor: Colors.transparent,
-                  body: Center(child: CircularProgressIndicator()),
+    return MaterialApp(
+      title: 'ReSDW Launcher',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: _navKey,
+      scaffoldMessengerKey: _messengerKey,
+      theme: buildMd3Theme(scheme),
+      home: !_bootstrapped
+          ? const AmbientGlassBackdrop(
+              child: SizedBox.expand(),
+            )
+          : !_settings.onboardingCompleted
+              ? OnboardingPage(
+                  key: const ValueKey('onboarding_wizard'),
+                  status: _status,
+                  settings: _settings,
+                  onRefreshStatus: _refreshAll,
+                  onSaveSettings: _saveSettings,
+                  onComplete: () async {
+                    await _saveSettings(_settings.copyWith(onboardingCompleted: true));
+                  },
+                )
+              : PopScope(
+                  canPop: false,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop) _handleRootBack();
+                  },
+                  child: LauncherShell(
+                    tabIndex: _tabIndex,
+                    issueCount: issueCount,
+                    hasSmapiUpdates: _smapiUpdateAvailable || _pluginUpdateCount > 0,
+                    onTabSelected: (idx) {
+                      LauncherApi.instance.haptic();
+                      setState(() => _tabIndex = idx);
+                    },
+                    pages: [
+                      ModsPage(
+                        key: _modsKey,
+                        mods: _mods,
+                        profiles: _profiles,
+                        initialFilter: _modFilter,
+                        onRefresh: _refreshAll,
+                        onModsChanged: () => _refreshPrimary(_refreshGeneration),
+                        onToast: _showToast,
+                      ),
+                      SavesPage(
+                        saves: _saves,
+                        profiles: _profiles,
+                        onRefresh: _refreshAll,
+                        onLaunchWithProfile: (pid, saveFolderName) {
+                          setState(() => _tabIndex = 2);
+                          _launchGame(profileId: pid, saveFolderName: saveFolderName);
+                        },
+                        onToast: _showToast,
+                      ),
+                      if (_status == null)
+                        Center(
+                          child: _primaryLoadFailed
+                              ? FilledButton(
+                                  onPressed: _refreshAll,
+                                  child: const Text('重新读取启动状态'),
+                                )
+                              : const SizedBox.shrink(),
+                        )
+                      else
+                        StartPage(
+                          status: _status,
+                          mods: _mods,
+                          profiles: _profiles,
+                          launching: _launching,
+                          progress: _progress,
+                          onLaunch: () => _launchGame(),
+                          onRefresh: _refreshAll,
+                          onToast: _showToast,
+                          onNavigate: (tab, {modFilter}) {
+                            setState(() {
+                              if (modFilter != null) _modFilter = modFilter;
+                              _tabIndex = tab;
+                            });
+                          },
+                        ),
+                      SmapiPage(
+                        status: _status,
+                        modFixes: _modFixes,
+                        settings: _settings,
+                        diag: _diag,
+                        smapiUpdateAvailable: _smapiUpdateAvailable,
+                        latestSmapiVersion: _latestSmapiVersion,
+                        pluginUpdateCount: _pluginUpdateCount,
+                        onRefresh: _refreshAll,
+                        onSaveSettings: _saveSettings,
+                        onToast: _showToast,
+                      ),
+                      SettingsPage(
+                        status: _status,
+                        settings: _settings,
+                        storage: _storage,
+                        backups: _backups,
+                        onBackupsChanged: (updated) {
+                          if (!mounted) return;
+                          ++_backupsRequest;
+                          setState(() => _backups = updated);
+                        },
+                        onDataRestored: () async {
+                          if (mounted) await _refreshPrimary(_refreshGeneration);
+                        },
+                        systemTheme: _systemTheme,
+                        onSaveSettings: _saveSettings,
+                        onRefresh: _refreshAll,
+                        onToast: _showToast,
+                      ),
+                    ],
+                  ),
                 ),
-              )
-            : !_settings.onboardingCompleted
-                ? OnboardingPage(
-                    key: const ValueKey('onboarding_wizard'),
-                    status: _status,
-                    settings: _settings,
-                    onRefreshStatus: _refreshAll,
-                    onSaveSettings: _saveSettings,
-                    onComplete: () async {
-                      await _saveSettings(_settings.copyWith(onboardingCompleted: true));
-                    },
-                  )
-                : PopScope(
-                    canPop: false,
-                    onPopInvokedWithResult: (didPop, _) {
-                      if (!didPop) _handleRootBack();
-                    },
-                    child: _LauncherShell(
-            tabIndex: _tabIndex,
-            isLiquid: isLiquid,
-            issueCount: issueCount,
-            hasSmapiUpdates: _smapiUpdateAvailable || _pluginUpdateCount > 0,
-            onTabSelected: (idx) {
-              NativeBridge.instance.haptic();
-              setState(() => _tabIndex = idx);
-            },
-            pages: [
-              ModsPage(
-                key: _modsKey,
-                mods: _mods,
-                initialFilter: _modFilter,
-                onRefresh: _refreshAll,
-                onToast: _showToast,
-              ),
-              SavesPage(
-                saves: _saves,
-                onRefresh: _refreshAll,
-                onToast: _showToast,
-              ),
-              StartPage(
-                status: _status,
-                mods: _mods,
-                launching: _launching,
-                progress: _progress,
-                onLaunch: _launchGame,
-                onRefresh: _refreshAll,
-                onNavigate: (tab, {modFilter}) {
-                  setState(() {
-                    if (modFilter != null) _modFilter = modFilter;
-                    _tabIndex = tab;
-                  });
-                },
-              ),
-              SmapiPage(
-                status: _status,
-                modFixes: _modFixes,
-                settings: _settings,
-                diag: _diag,
-                smapiUpdateAvailable: _smapiUpdateAvailable,
-                latestSmapiVersion: _latestSmapiVersion,
-                pluginUpdateCount: _pluginUpdateCount,
-                onRefresh: _refreshAll,
-                onSaveSettings: _saveSettings,
-                onToast: _showToast,
-              ),
-              SettingsPage(
-                status: _status,
-                settings: _settings,
-                storage: _storage,
-                backups: _backups,
-                systemTheme: _systemTheme,
-                onSaveSettings: _saveSettings,
-                onRefresh: _refreshAll,
-                onToast: _showToast,
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -420,57 +715,61 @@ double adaptiveNavBottomMargin(double sysBottomInset) {
   return 16;
 }
 
-class _LauncherShell extends StatelessWidget {
+class LauncherShell extends StatelessWidget {
   final int tabIndex;
-  final bool isLiquid;
   final int issueCount;
   final bool hasSmapiUpdates;
   final ValueChanged<int> onTabSelected;
   final List<Widget> pages;
 
-  const _LauncherShell({
+  const LauncherShell({
+    super.key,
     required this.tabIndex,
-    required this.isLiquid,
     required this.issueCount,
     required this.hasSmapiUpdates,
     required this.onTabSelected,
     required this.pages,
   });
 
-  Widget _modIcon(IconData icon) {
-    if (issueCount <= 0) return Icon(icon);
-    return Badge.count(
-      count: issueCount,
-      maxCount: 99,
-      child: Icon(icon),
-    );
-  }
-
-  Widget _smapiIcon(IconData icon) {
-    if (!hasSmapiUpdates) return Icon(icon);
-    return Badge(
-      smallSize: 7,
-      child: Icon(icon),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isTablet = Responsive.isTablet(context);
     final sysBottom = MediaQuery.of(context).padding.bottom;
     final navBottom = adaptiveNavBottomMargin(sysBottom);
+
+    if (isTablet) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: AmbientGlassBackdrop(
+          child: Row(
+            children: [
+              RepaintBoundary(
+                child: _AdaptiveSideRail(
+                  selectedIndex: tabIndex,
+                  issueCount: issueCount,
+                  hasSmapiUpdates: hasSmapiUpdates,
+                  onSelected: onTabSelected,
+                ),
+              ),
+              Expanded(
+                child: IndexedStack(index: tabIndex, children: pages),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return Scaffold(
       extendBody: true,
       backgroundColor: Colors.transparent,
       body: AmbientGlassBackdrop(
-        forceLiquid: isLiquid,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _AnimatedTabStack(index: tabIndex, children: pages),
-            // Zero-cost soft bottom edge vignette behind floating bar (replaces redundant 2nd full-screen GPU blur)
+            IndexedStack(index: tabIndex, children: pages),
             Positioned(
               bottom: 0,
               left: 0,
@@ -484,7 +783,7 @@ class _LauncherShell extends StatelessWidget {
                       end: Alignment.bottomCenter,
                       colors: [
                         cs.surface.withValues(alpha: 0.0),
-                        cs.surface.withValues(alpha: isDark ? 0.55 : 0.45),
+                        cs.surface.withValues(alpha: isDark ? 0.65 : 0.55),
                       ],
                     ),
                   ),
@@ -494,89 +793,14 @@ class _LauncherShell extends StatelessWidget {
           ],
         ),
       ),
-      bottomNavigationBar: !isLiquid
-          ? _ClassicCapsuleBar(
-              selectedIndex: tabIndex,
-              issueCount: issueCount,
-              hasSmapiUpdates: hasSmapiUpdates,
-              bottomMargin: navBottom,
-              onSelected: onTabSelected,
-            )
-          : Padding(
-              padding: EdgeInsets.only(bottom: navBottom),
-              child: GlassTabBar.bottom(
-                tabs: [
-                  GlassTab(
-                    icon: _modIcon(Icons.extension_outlined),
-                    activeIcon: _modIcon(Icons.extension_rounded),
-                    label: 'Mod',
-                  ),
-                  const GlassTab(
-                    icon: Icon(Icons.archive_outlined),
-                    activeIcon: Icon(Icons.archive_rounded),
-                    label: '存档',
-                  ),
-                  const GlassTab(
-                    icon: Icon(Icons.play_arrow_outlined),
-                    activeIcon: Icon(Icons.play_arrow_rounded),
-                    label: '启动',
-                  ),
-                  GlassTab(
-                    icon: _smapiIcon(Icons.memory_outlined),
-                    activeIcon: _smapiIcon(Icons.memory_rounded),
-                    label: 'SMAPI',
-                  ),
-                  const GlassTab(
-                    icon: Icon(Icons.tune_outlined),
-                    activeIcon: Icon(Icons.tune_rounded),
-                    label: '设置',
-                  ),
-                ],
-                selectedIndex: tabIndex,
-                onTabSelected: onTabSelected,
-                barHeight: 64,
-                horizontalPadding: 14,
-                verticalPadding: 0,
-                iconSize: 22,
-                labelFontSize: 11,
-                selectedIconColor: cs.primary,
-                unselectedIconColor: cs.onSurfaceVariant,
-                selectedLabelColor: cs.primary,
-                unselectedLabelColor: cs.onSurfaceVariant,
-                indicatorColor: cs.primaryContainer.withValues(alpha: isDark ? 0.58 : 0.74),
-              ),
-            ),
-    );
-  }
-}
-
-/// Smooth 120Hz entrance transition on tab switch while IndexedStack keeps
-/// every tab's scroll state alive and 100% offstages inactive glass surfaces.
-class _AnimatedTabStack extends StatelessWidget {
-  final int index;
-  final List<Widget> children;
-
-  const _AnimatedTabStack({required this.index, required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(index),
-      tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 190),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) {
-        return Opacity(
-          opacity: 0.45 + 0.55 * t,
-          child: Transform.scale(
-            scale: 0.985 + 0.015 * t,
-            child: child,
-          ),
-        );
-      },
-      child: IndexedStack(
-        index: index,
-        children: children,
+      bottomNavigationBar: RepaintBoundary(
+        child: _ClassicCapsuleBar(
+          selectedIndex: tabIndex,
+          issueCount: issueCount,
+          hasSmapiUpdates: hasSmapiUpdates,
+          bottomMargin: navBottom,
+          onSelected: onTabSelected,
+        ),
       ),
     );
   }
@@ -611,29 +835,25 @@ class _ClassicCapsuleBar extends StatelessWidget {
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(32),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            height: 64,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            decoration: BoxDecoration(
-              color: cs.surfaceContainerHigh.withValues(alpha: 0.84),
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.45),
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.12),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
+      child: Container(
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(32),
+          border: Border.all(
+            color: cs.outlineVariant.withValues(alpha: 0.45),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.10),
+              blurRadius: 16,
+              offset: const Offset(0, 5),
             ),
-            child: LayoutBuilder(
+          ],
+        ),
+        child: LayoutBuilder(
               builder: (context, constraints) {
                 final slotWidth = constraints.maxWidth / _items.length;
                 return Stack(
@@ -720,6 +940,149 @@ class _ClassicCapsuleBar extends StatelessWidget {
                 );
               },
             ),
+          ),
+        );
+  }
+}
+
+/// Floating vertical MD3 Navigation Rail for tablets & unfolded foldables (>=720dp).
+class _AdaptiveSideRail extends StatelessWidget {
+  final int selectedIndex;
+  final int issueCount;
+  final bool hasSmapiUpdates;
+  final ValueChanged<int> onSelected;
+
+  const _AdaptiveSideRail({
+    required this.selectedIndex,
+    required this.issueCount,
+    required this.hasSmapiUpdates,
+    required this.onSelected,
+  });
+
+  static const _items = [
+    (Icons.extension_outlined, Icons.extension_rounded, 'Mod'),
+    (Icons.archive_outlined, Icons.archive_rounded, '存档'),
+    (Icons.play_arrow_outlined, Icons.play_arrow_rounded, '启动'),
+    (Icons.memory_outlined, Icons.memory_rounded, 'SMAPI'),
+    (Icons.tune_outlined, Icons.tune_rounded, '设置'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final pad = MediaQuery.of(context).padding;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad.left + 14, pad.top + 16, 6, pad.bottom + 16),
+      child: Container(
+        width: 82,
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45), width: 1.0),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: isDark ? 0.20 : 0.06),
+              blurRadius: 16,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        child: Column(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: cs.primaryContainer,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(Icons.grass_rounded, color: cs.primary, size: 22),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < _items.length; i++) ...[
+                        _RailItem(
+                          icon: i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                          label: _items[i].$3,
+                          selected: i == selectedIndex,
+                          badgeCount: i == 0 ? issueCount : 0,
+                          showDot: i == 3 && hasSmapiUpdates,
+                          onTap: () => onSelected(i),
+                        ),
+                        if (i < _items.length - 1) const SizedBox(height: 8),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final int badgeCount;
+  final bool showDot;
+  final VoidCallback onTap;
+
+  const _RailItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.badgeCount,
+    required this.showDot,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = selected ? cs.onPrimaryContainer : cs.onSurfaceVariant;
+    Widget iconWidget = Icon(icon, size: 22, color: fg);
+    if (badgeCount > 0) {
+      iconWidget = Badge.count(count: badgeCount, maxCount: 99, child: iconWidget);
+    } else if (showDot) {
+      iconWidget = Badge(smallSize: 7, child: iconWidget);
+    }
+
+    return Material(
+      color: selected ? cs.primaryContainer : Colors.transparent,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          width: double.infinity,
+          height: 56,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              iconWidget,
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: fg,
+                ),
+              ),
+            ],
           ),
         ),
       ),

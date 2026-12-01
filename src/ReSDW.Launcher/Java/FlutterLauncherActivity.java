@@ -1,6 +1,7 @@
 package com.resdw.launcher;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -12,8 +13,12 @@ import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.core.view.WindowCompat;
 
+import org.json.JSONArray;
+
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -37,10 +42,12 @@ public class FlutterLauncherActivity extends FlutterActivity {
     public static final int REQUEST_PICK_SAVE_ARCHIVE = 4002;
     public static final int REQUEST_PICK_MODFIX_ARCHIVE = 4003;
     public static final int REQUEST_PICK_SMAPI_ARCHIVE = 4004;
+    public static final int REQUEST_PICK_MOD_PROFILE = 4005;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ConcurrentHashMap<String, MethodChannel.Result> pendingResults = new ConcurrentHashMap<>();
     private volatile EventChannel.EventSink eventSink;
+    private boolean hasResumedOnce = false;
 
     private Method appAttachMethod;
     private Method appInvokeMethod;
@@ -128,7 +135,7 @@ public class FlutterLauncherActivity extends FlutterActivity {
             });
     }
 
-    public void completeRpc(final String id, final boolean ok, final String dataJson, final String error) {
+    public void completeRpc(final String id, final boolean ok, final String dataJson, final String error, final String errorCode) {
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
@@ -137,7 +144,9 @@ public class FlutterLauncherActivity extends FlutterActivity {
                 if (ok) {
                     res.success(dataJson);
                 } else {
-                    res.error("RPC_ERROR", error != null ? error : "Unknown error", null);
+                    String code = (errorCode != null && !errorCode.isEmpty()) ? errorCode : "RPC_ERROR";
+                    String msg = (error != null && !error.isEmpty()) ? error : "Unknown error";
+                    res.error(code, msg, null);
                 }
             }
         });
@@ -160,6 +169,10 @@ public class FlutterLauncherActivity extends FlutterActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (!hasResumedOnce) {
+            hasResumedOnce = true;
+            return;
+        }
         try {
             if (appResumedMethod != null) {
                 appResumedMethod.invoke(getApplication());
@@ -188,8 +201,20 @@ public class FlutterLauncherActivity extends FlutterActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
+        if (resultCode != Activity.RESULT_OK || data == null) return;
+
+        List<String> uris = new ArrayList<>();
+        ClipData clip = data.getClipData();
+        if (clip != null && clip.getItemCount() > 0) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri u = clip.getItemAt(i).getUri();
+                if (u != null) uris.add(u.toString());
+            }
+        } else if (data.getData() != null) {
+            uris.add(data.getData().toString());
+        }
+        if (uris.isEmpty()) return;
+
         String kind = null;
         if (requestCode == REQUEST_PICK_MOD_ARCHIVE) {
             kind = "mod";
@@ -199,24 +224,36 @@ public class FlutterLauncherActivity extends FlutterActivity {
             kind = "modfix";
         } else if (requestCode == REQUEST_PICK_SMAPI_ARCHIVE) {
             kind = "smapi";
+        } else if (requestCode == REQUEST_PICK_MOD_PROFILE) {
+            kind = "profile";
         }
         if (kind != null) {
-            dispatchImport(uri.toString(), kind);
+            dispatchImportList(uris, kind);
         }
     }
 
     private void handleExternalImportIntent(Intent intent) {
         if (intent == null) return;
+        ArrayList<String> multi = intent.getStringArrayListExtra("shared_archive_uris");
+        if (multi != null && !multi.isEmpty()) {
+            intent.removeExtra("shared_archive_uris");
+            dispatchImportList(multi, "auto");
+            return;
+        }
         String sharedUri = intent.getStringExtra("shared_archive_uri");
         if (sharedUri == null || sharedUri.isEmpty()) return;
         intent.removeExtra("shared_archive_uri");
-        dispatchImport(sharedUri, "mod");
+        List<String> single = new ArrayList<>();
+        single.add(sharedUri);
+        dispatchImportList(single, "auto");
     }
 
-    private void dispatchImport(String uriString, String kind) {
+    private void dispatchImportList(List<String> uriStrings, String kind) {
         try {
             if (appImportMethod != null) {
-                appImportMethod.invoke(getApplication(), uriString, kind);
+                JSONArray arr = new JSONArray();
+                for (String s : uriStrings) arr.put(s);
+                appImportMethod.invoke(getApplication(), arr.toString(), kind);
             }
         } catch (Throwable t) {
             Log.e(TAG, "resdwImportUri failed", t);

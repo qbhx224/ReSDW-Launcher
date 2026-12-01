@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 class SystemThemeData {
   final bool supported;
@@ -260,17 +259,12 @@ ColorScheme resolveColorScheme({
   return isDark ? sageDark : sageLight;
 }
 
-ThemeData buildMd3Theme(ColorScheme scheme, {bool isLiquid = true}) {
+ThemeData buildMd3Theme(ColorScheme scheme) {
   final isDark = scheme.brightness == Brightness.dark;
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {
-        TargetPlatform.android: GlassPageTransitionsBuilder(transitionCornerRadius: 44),
-      },
-    ),
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLow,
       elevation: 0,
@@ -291,19 +285,12 @@ ThemeData buildMd3Theme(ColorScheme scheme, {bool isLiquid = true}) {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(28),
-        side: isLiquid
-            ? BorderSide(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.14)
-                    : Colors.white.withValues(alpha: 0.85),
-                width: 1.0,
-              )
-            : BorderSide.none,
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 560),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -312,25 +299,15 @@ ThemeData buildMd3Theme(ColorScheme scheme, {bool isLiquid = true}) {
       style: ButtonStyle(
         side: WidgetStatePropertyAll(
           BorderSide(
-            color: isLiquid
-                ? (isDark
-                    ? Colors.white.withValues(alpha: 0.16)
-                    : scheme.outlineVariant.withValues(alpha: 0.60))
-                : scheme.outlineVariant.withValues(alpha: 0.75),
+            color: scheme.outlineVariant.withValues(alpha: 0.75),
             width: 1.0,
           ),
         ),
         backgroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return isLiquid
-                ? scheme.primaryContainer.withValues(alpha: isDark ? 0.64 : 0.80)
-                : scheme.primaryContainer;
+            return scheme.primaryContainer;
           }
-          return isLiquid
-              ? (isDark
-                  ? scheme.surfaceContainerHigh.withValues(alpha: 0.45)
-                  : Colors.white.withValues(alpha: 0.56))
-              : scheme.surfaceContainerLow;
+          return scheme.surfaceContainerLow;
         }),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
@@ -341,20 +318,10 @@ ThemeData buildMd3Theme(ColorScheme scheme, {bool isLiquid = true}) {
       ),
     ),
     chipTheme: ChipThemeData(
-      backgroundColor: isLiquid
-          ? (isDark
-              ? scheme.surfaceContainerHigh.withValues(alpha: 0.50)
-              : Colors.white.withValues(alpha: 0.62))
-          : scheme.surfaceContainerLow,
-      selectedColor: isLiquid
-          ? scheme.primaryContainer.withValues(alpha: isDark ? 0.64 : 0.82)
-          : scheme.primaryContainer,
+      backgroundColor: scheme.surfaceContainerLow,
+      selectedColor: scheme.primaryContainer,
       side: BorderSide(
-        color: isLiquid
-            ? (isDark
-                ? Colors.white.withValues(alpha: 0.14)
-                : Colors.white.withValues(alpha: 0.85))
-            : scheme.outlineVariant.withValues(alpha: 0.65),
+        color: scheme.outlineVariant.withValues(alpha: 0.65),
         width: 1.0,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

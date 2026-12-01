@@ -1,0 +1,486 @@
+using System.IO.Compression;
+using System.Reflection;
+using Mono.Cecil;
+using Newtonsoft.Json;
+
+namespace ReSDW.Launcher.Core;
+
+/// <summary>
+/// Manages SMAPI-Android core installation from online/local ZIP archives,
+/// SemVer comparison, minimum-compatibility checks, and AppDomain.AssemblyResolve
+/// for smapi-internal/, Stardew Assemblies/, and ModFixes/.
+/// (No SMAPI or plugin binaries are bundled inside the APK.)
+/// </summary>
+public static class SmapiCoreManager
+{
+    public const string MinSupportedSmapiVersion = "4.5.2.1";
+
+    private static readonly object VersionLock = new();
+    private static (long Length, DateTime LastWriteTimeUtc, string Version)? _cachedVersion;
+    private static bool _resolverInstalled;
+    private static FileStream? _gameProcessLock;
+    private static readonly object GameProcessLockGate = new();
+    private const string CoreDllName = "StardewModdingAPI.dll";
+    private const string CandidatePrefix = ".smapi-candidate-";
+    private const string BackupPrefix = ".smapi-backup-";
+    private static readonly string[] RequiredDependencies = ["SMAPI.Toolkit.dll", "SMAPI.Toolkit.CoreInterfaces.dll"];
+
+    private sealed record UpdateTransaction(
+        [property: JsonProperty("state")] string State,
+        [property: JsonProperty("currentPath")] string CurrentPath,
+        [property: JsonProperty("candidatePath")] string CandidatePath,
+        [property: JsonProperty("backupPath")] string BackupPath,
+        [property: JsonProperty("targetVersion")] string TargetVersion);
+
+    private sealed class AssembliesLock(FileStream? game, FileStream assemblies) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { assemblies.Dispose(); }
+            finally { game?.Dispose(); }
+        }
+    }
+
+    internal static void HoldGameProcessLock()
+    {
+        lock (GameProcessLockGate)
+        {
+            _gameProcessLock ??= OpenExclusiveLock(PathsConfig.GameLockPath)
+                ?? throw new InvalidOperationException("SMAPI 正在更新或游戏正在启动，请稍后重试");
+        }
+    }
+
+    private static FileStream? OpenExclusiveLock(string path)
+    {
+        Directory.CreateDirectory(PathsConfig.InternalConfigDir);
+        try
+        {
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static AssembliesLock? TryLockAssemblies()
+    {
+        bool ownsGameLock = Volatile.Read(ref _gameProcessLock) != null;
+        FileStream? game = ownsGameLock ? null : OpenExclusiveLock(PathsConfig.GameLockPath);
+        if (!ownsGameLock && game == null) return null;
+        try
+        {
+            var assemblies = OpenExclusiveLock(PathsConfig.AssembliesLockPath)
+                ?? throw new InvalidOperationException("SMAPI 程序集正在使用，请稍后重试");
+            return new AssembliesLock(game, assemblies);
+        }
+        catch
+        {
+            game?.Dispose();
+            throw;
+        }
+    }
+
+    internal static IDisposable LockAssemblies() =>
+        TryLockAssemblies() ?? throw new InvalidOperationException("请先退出游戏后再更新 SMAPI");
+
+    public static bool IsInstalled => File.Exists(PathsConfig.SmapiDllPath);
+
+    public static bool IsVersionSupported(string? version) =>
+        !string.IsNullOrWhiteSpace(version) &&
+        CompareSemVer(version, MinSupportedSmapiVersion) >= 0;
+
+    public static string GetInstalledSmapiVersion()
+    {
+        lock (VersionLock)
+        {
+            try
+            {
+                var dll = new FileInfo(PathsConfig.SmapiDllPath);
+                if (!dll.Exists)
+                {
+                    _cachedVersion = null;
+                    return string.Empty;
+                }
+
+                long length = dll.Length;
+                DateTime lastWrite = dll.LastWriteTimeUtc;
+                if (_cachedVersion is { } cached && cached.Length == length && cached.LastWriteTimeUtc == lastWrite)
+                    return cached.Version;
+
+                string version = ReadSmapiVersion(dll.FullName);
+                _cachedVersion = (length, lastWrite, version);
+                return version;
+            }
+            catch
+            {
+                _cachedVersion = null;
+                return string.Empty;
+            }
+        }
+    }
+
+    private static string ReadSmapiVersion(string dllPath)
+    {
+        using var asm = AssemblyDefinition.ReadAssembly(dllPath);
+        var early = asm.MainModule.Types.FirstOrDefault(t => t.FullName == "StardewModdingAPI.EarlyConstants");
+
+        // Check RawApiVersionForAndroid (const) first — RawApiVersion is declared earlier as a non-const static field.
+        var androidVerField = early?.Fields.FirstOrDefault(f => f.Name == "RawApiVersionForAndroid");
+        if (androidVerField?.Constant is string androidVer && !string.IsNullOrWhiteSpace(androidVer))
+            return androidVer;
+
+        var rawVerField = early?.Fields.FirstOrDefault(f => f.Name == "RawApiVersion");
+        if (rawVerField?.Constant is string rawVer && !string.IsNullOrWhiteSpace(rawVer))
+            return rawVer;
+
+        var fileVerAttr = asm.CustomAttributes.FirstOrDefault(a =>
+            a.AttributeType.FullName == "System.Reflection.AssemblyFileVersionAttribute");
+        if (fileVerAttr?.ConstructorArguments.FirstOrDefault().Value is string fileVer && !string.IsNullOrWhiteSpace(fileVer))
+            return fileVer;
+
+        return asm.Name.Version?.ToString() ?? string.Empty;
+    }
+
+    public static void EnsureInstalled(Action<string>? onProgress = null)
+    {
+        if (!IsInstalled)
+            throw new FileNotFoundException("尚未安装 SMAPI 模组核心，请先在线下载最新版或导入本地 SMAPI 压缩包");
+    }
+
+    public static string InstallSmapiCoreArchive(string archiveFilePath, Action<string>? onProgress = null)
+    {
+        using var zip = ZipFile.OpenRead(archiveFilePath);
+        string wrapperPrefix = FindCoreArchivePrefix(zip);
+        using var assembliesLock = LockAssemblies();
+        RecoverPendingUpdate();
+        if (File.Exists(PathsConfig.SmapiUpdateTxPath))
+            throw new IOException("上一次 SMAPI 更新尚未清理完毕，请稍后重试");
+
+        string current = Path.GetFullPath(PathsConfig.AssembliesDir);
+        string root = Path.GetFullPath(PathsConfig.ExternalFilesDir);
+        using var stat = new Android.OS.StatFs(root);
+        long required = AtomicFile.ComputeDirectorySize(current) + 32L * 1024 * 1024;
+        if (stat.AvailableBytes < required)
+            throw new IOException($"存储空间不足，更新 SMAPI 至少需要 {(required + 1048575) / 1048576} MB 可用空间");
+
+        string id = Guid.NewGuid().ToString("N");
+        var tx = new UpdateTransaction("preparing", current, Path.Combine(root, CandidatePrefix + id),
+            Path.Combine(root, BackupPrefix + id), "");
+        WriteUpdateTransaction(tx);
+        try
+        {
+            onProgress?.Invoke("正在暂存并校验 SMAPI 核心...");
+            PrepareCandidate(zip, wrapperPrefix, tx);
+            string version = ValidateCandidate(tx.CandidatePath);
+            tx = tx with { State = "committing", TargetVersion = version };
+            WriteUpdateTransaction(tx);
+        }
+        catch
+        {
+            TryCleanUpdateTransaction(tx);
+            throw;
+        }
+
+        lock (VersionLock)
+        {
+            bool backedUp = false;
+            try
+            {
+                if (Directory.Exists(current))
+                {
+                    Directory.Move(current, tx.BackupPath);
+                    backedUp = true;
+                }
+                Directory.Move(tx.CandidatePath, current);
+                _cachedVersion = null;
+            }
+            catch (Exception installError)
+            {
+                if (backedUp)
+                {
+                    try
+                    {
+                        Directory.Move(tx.BackupPath, current);
+                    }
+                    catch (Exception rollbackError)
+                    {
+                        throw new IOException("SMAPI 切换失败，保留更新记录供重启恢复",
+                            new AggregateException(installError, rollbackError));
+                    }
+                }
+                TryCleanUpdateTransaction(tx);
+                throw;
+            }
+        }
+
+        StorageMaintenance.ClearSmapiRewriteCache();
+        TryCleanUpdateTransaction(tx);
+        PathsConfig.AppendLauncherLog($"Installed SMAPI-Android core {tx.TargetVersion}");
+        return tx.TargetVersion;
+    }
+
+    private static string FindCoreArchivePrefix(ZipArchive zip)
+    {
+        string? anchor = null;
+        foreach (var entry in zip.Entries)
+        {
+            string path = PathsConfig.SafePath(entry.FullName);
+            if (!Path.GetFileName(path).Equals(CoreDllName, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (path.Equals(CoreDllName, StringComparison.OrdinalIgnoreCase))
+                return "";
+            anchor ??= path;
+        }
+
+        if (anchor == null)
+            throw new InvalidDataException($"SMAPI 核心包缺少 {CoreDllName}");
+        return anchor[..(anchor.LastIndexOf('/') + 1)];
+    }
+
+    private static void PrepareCandidate(ZipArchive zip, string wrapperPrefix, UpdateTransaction tx)
+    {
+        Directory.CreateDirectory(tx.CandidatePath);
+        var replacements = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in zip.Entries)
+        {
+            string relative = PathsConfig.SafePath(entry.FullName);
+            if (relative.EndsWith('/') || !relative.StartsWith(wrapperPrefix, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            string destination = PathsConfig.ResolveSafeChild(tx.CandidatePath, relative[wrapperPrefix.Length..]);
+            string name = Path.GetFileName(destination);
+            if (name.Equals("SkiaSharp.dll", StringComparison.OrdinalIgnoreCase) ||
+                IsGameAssembly(name))
+                continue;
+            if (!replacements.TryAdd(destination, entry))
+                throw new InvalidDataException($"SMAPI 核心包包含重复文件：{entry.FullName}");
+        }
+
+        if (Directory.Exists(tx.CurrentPath))
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                IgnoreInaccessible = false,
+                AttributesToSkip = FileAttributes.ReparsePoint
+            };
+            foreach (string file in Directory.EnumerateFiles(tx.CurrentPath, "*", options))
+            {
+                string relative = Path.GetRelativePath(tx.CurrentPath, file);
+                string destination = PathsConfig.ResolveSafeChild(tx.CandidatePath, relative);
+                string name = Path.GetFileName(relative);
+                if (name.Equals("SkiaSharp.dll", StringComparison.OrdinalIgnoreCase) ||
+                    name.Equals(CoreDllName, StringComparison.OrdinalIgnoreCase) ||
+                    RequiredDependencies.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+                    (replacements.ContainsKey(destination) && !IsUserConfig(name)))
+                    continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination);
+            }
+        }
+
+        foreach (var (destination, entry) in replacements)
+        {
+            if (IsUserConfig(Path.GetFileName(destination)) && File.Exists(destination))
+                continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            entry.ExtractToFile(destination);
+            if (new FileInfo(destination).Length != entry.Length)
+                throw new InvalidDataException($"SMAPI 核心包内文件不完整：{entry.FullName}");
+        }
+    }
+
+    private static bool IsGameAssembly(string name) =>
+        name.Equals("StardewValley.dll", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("StardewValley.GameData.dll", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("MonoGame.Framework.dll", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("ReSDW.Launcher.dll", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsUserConfig(string name) =>
+        name.EndsWith(".user.json", StringComparison.OrdinalIgnoreCase);
+
+    private static string ValidateCandidate(string directory, bool requireSupported = true)
+    {
+        string core = Path.Combine(directory, CoreDllName);
+        if (!File.Exists(core))
+            throw new InvalidDataException($"候选 SMAPI 核心缺少 {CoreDllName}");
+        string version = ReadSmapiVersion(core);
+        if (!Version.TryParse(version.Split('-', '+')[0], out _) || (requireSupported && !IsVersionSupported(version)))
+            throw new InvalidDataException($"SMAPI 核心版本「{version}」无效或低于 {MinSupportedSmapiVersion}");
+
+        foreach (string name in RequiredDependencies)
+        {
+            string dependency = Path.Combine(directory, "smapi-internal", name);
+            if (!File.Exists(dependency))
+                dependency = Path.Combine(directory, name);
+            if (!File.Exists(dependency))
+                throw new InvalidDataException($"SMAPI 核心包缺少依赖 {name}");
+            using var assembly = AssemblyDefinition.ReadAssembly(dependency);
+            if (!assembly.Name.Name.Equals(Path.GetFileNameWithoutExtension(name), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException($"SMAPI 核心依赖无效：{name}");
+        }
+
+        return version;
+    }
+
+    private static bool IsCompleteCore(string path, string? targetVersion = null)
+    {
+        try
+        {
+            string version = ValidateCandidate(path, requireSupported: targetVersion != null);
+            return targetVersion == null || version.Equals(targetVersion, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or BadImageFormatException
+            or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasPreviousAssemblies(string path) =>
+        (File.Exists(Path.Combine(path, "StardewValley.dll")) &&
+         File.Exists(Path.Combine(path, "MonoGame.Framework.dll"))) || IsCompleteCore(path);
+
+    private static bool IsUpdateDirectory(string path, string prefix)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string full = Path.GetFullPath(path);
+        string name = Path.GetFileName(full);
+        return string.Equals(path, full, StringComparison.Ordinal)
+            && string.Equals(Path.GetDirectoryName(full), Path.TrimEndingDirectorySeparator(Path.GetFullPath(PathsConfig.ExternalFilesDir)), StringComparison.Ordinal)
+            && name.StartsWith(prefix, StringComparison.Ordinal)
+            && Guid.TryParseExact(name[prefix.Length..], "N", out _);
+    }
+
+    private static void WriteUpdateTransaction(UpdateTransaction tx) =>
+        AtomicFile.WriteAllText(PathsConfig.SmapiUpdateTxPath, JsonConvert.SerializeObject(tx, Formatting.Indented));
+
+    public static void RecoverPendingUpdateIfNeeded()
+    {
+        if (!File.Exists(PathsConfig.SmapiUpdateTxPath)) return;
+        using var assembliesLock = TryLockAssemblies();
+        if (assembliesLock != null)
+            RecoverPendingUpdate();
+    }
+
+    // Callers hold the assemblies lock during recovery.
+    internal static void RecoverPendingUpdate()
+    {
+        if (!File.Exists(PathsConfig.SmapiUpdateTxPath)) return;
+        var tx = JsonConvert.DeserializeObject<UpdateTransaction>(File.ReadAllText(PathsConfig.SmapiUpdateTxPath));
+        if (tx == null ||
+            !string.Equals(tx.CurrentPath, Path.GetFullPath(PathsConfig.AssembliesDir), StringComparison.Ordinal) ||
+            !IsUpdateDirectory(tx.CandidatePath, CandidatePrefix) || !IsUpdateDirectory(tx.BackupPath, BackupPrefix))
+            throw new InvalidDataException("SMAPI 更新记录包含无效路径");
+
+        if (tx.State == "preparing")
+        {
+            if (Directory.Exists(tx.BackupPath))
+                throw new InvalidDataException("SMAPI 暂存记录与备份状态不一致，已保留备份");
+            TryCleanUpdateTransaction(tx);
+            return;
+        }
+        if (tx.State != "committing" || string.IsNullOrWhiteSpace(tx.TargetVersion))
+            throw new InvalidDataException("SMAPI 更新记录状态无效");
+
+        lock (VersionLock)
+        {
+            bool intactOriginal = !Directory.Exists(tx.BackupPath) && HasPreviousAssemblies(tx.CurrentPath);
+            if (!intactOriginal && !IsCompleteCore(tx.CurrentPath, tx.TargetVersion))
+            {
+                string restorePath = IsCompleteCore(tx.CandidatePath, tx.TargetVersion) ? tx.CandidatePath
+                    : HasPreviousAssemblies(tx.BackupPath) ? tx.BackupPath
+                    : throw new InvalidDataException("没有可恢复的 SMAPI 程序集，已保留更新记录");
+                if (Directory.Exists(tx.CurrentPath))
+                    Directory.Delete(tx.CurrentPath, recursive: true);
+                Directory.Move(restorePath, tx.CurrentPath);
+            }
+            _cachedVersion = null;
+        }
+
+        StorageMaintenance.ClearSmapiRewriteCache();
+        TryCleanUpdateTransaction(tx);
+        PathsConfig.AppendLauncherLog("Recovered pending SMAPI core update");
+    }
+
+    private static void TryCleanUpdateTransaction(UpdateTransaction tx)
+    {
+        try
+        {
+            if (Directory.Exists(tx.CandidatePath))
+                Directory.Delete(tx.CandidatePath, recursive: true);
+            if (Directory.Exists(tx.BackupPath))
+                Directory.Delete(tx.BackupPath, recursive: true);
+            File.Delete(PathsConfig.SmapiUpdateTxPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            PathsConfig.AppendLauncherLog($"SMAPI update cleanup will retry: {ex.Message}");
+        }
+    }
+
+    public static int CompareSemVer(string a, string b)
+    {
+        static int[] ParseParts(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return Array.Empty<int>();
+            string core = s.Split('-', '+')[0];
+            return core.Split('.')
+                .Select(p => int.TryParse(p, out int n) ? n : 0)
+                .ToArray();
+        }
+        var pa = ParseParts(a);
+        var pb = ParseParts(b);
+        int len = Math.Max(pa.Length, pb.Length);
+        for (int i = 0; i < len; i++)
+        {
+            int va = i < pa.Length ? pa[i] : 0;
+            int vb = i < pb.Length ? pb[i] : 0;
+            if (va != vb) return va.CompareTo(vb);
+        }
+        return 0;
+    }
+
+    public static void InstallAssemblyResolver()
+    {
+        if (_resolverInstalled) return;
+        _resolverInstalled = true;
+
+        string assembliesDir = PathsConfig.AssembliesDir;
+        string internalDir = Path.Combine(assembliesDir, "smapi-internal");
+        string modFixesDir = PathsConfig.ModFixesDir;
+
+        AppDomain.CurrentDomain.AssemblyResolve += (_, args) =>
+        {
+            try
+            {
+                var req = new AssemblyName(args.Name);
+                string? simpleName = req.Name;
+                if (string.IsNullOrWhiteSpace(simpleName)) return null;
+                if (Path.GetFileName(simpleName) != simpleName) return null;
+
+                if (simpleName.Equals("Stardew Valley", StringComparison.OrdinalIgnoreCase))
+                    simpleName = "StardewValley";
+
+                var loaded = AppDomain.CurrentDomain.GetAssemblies()
+                    .FirstOrDefault(a => string.Equals(a.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase));
+                if (loaded != null) return loaded;
+
+                string p1 = Path.Combine(internalDir, simpleName + ".dll");
+                if (File.Exists(p1)) return Assembly.LoadFrom(p1);
+
+                string p2 = Path.Combine(assembliesDir, simpleName + ".dll");
+                if (File.Exists(p2)) return Assembly.LoadFrom(p2);
+
+                string p3 = Path.Combine(modFixesDir, simpleName + ".dll");
+                if (File.Exists(p3)) return Assembly.LoadFrom(p3);
+            }
+            catch (Exception ex)
+            {
+                PathsConfig.AppendLauncherLog($"AssemblyResolve error for {args.Name}: {ex.Message}");
+            }
+            return null;
+        };
+    }
+}

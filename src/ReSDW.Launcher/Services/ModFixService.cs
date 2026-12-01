@@ -27,6 +27,7 @@ public sealed class ModFixPluginDto
 public static class ModFixService
 {
     private const string SharedLibName = "SDWModFixes.Shared.dll";
+    private static readonly object PluginMutationLock = new();
 
     public static List<ModFixPluginDto> ListPlugins()
     {
@@ -126,23 +127,24 @@ public static class ModFixService
     /// Locates the directory of an actually installed ModFix plugin (*.dll or *.dll.disabled).
     /// Returns null if the plugin is not present on disk.
     /// </summary>
-    public static string? FindPluginDirectory(string pluginId)
+    public static string? FindPluginDirectory(string pluginId) =>
+        Path.GetDirectoryName(FindPluginFiles(pluginId).FirstOrDefault());
+
+    private static IEnumerable<string> FindPluginFiles(string pluginId)
     {
-        if (string.IsNullOrWhiteSpace(pluginId) || !Directory.Exists(PathsConfig.ModFixesDir))
-            return null;
+        string root = PathsConfig.ModFixesDir;
+        if (string.IsNullOrWhiteSpace(pluginId) || !Directory.Exists(root))
+            return [];
 
         string targetDll = pluginId + ".dll";
         string targetDisabled = targetDll + ".disabled";
-
-        string? file = Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*", SearchOption.AllDirectories)
-            .FirstOrDefault(f =>
+        return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+            .Where(file =>
             {
-                string fn = Path.GetFileName(f);
-                return fn.Equals(targetDll, StringComparison.OrdinalIgnoreCase) ||
-                       fn.Equals(targetDisabled, StringComparison.OrdinalIgnoreCase);
+                string name = Path.GetFileName(file);
+                return name.Equals(targetDll, StringComparison.OrdinalIgnoreCase) ||
+                       name.Equals(targetDisabled, StringComparison.OrdinalIgnoreCase);
             });
-
-        return file != null ? Path.GetDirectoryName(file) : null;
     }
 
     public static bool IsPluginInstalled(string pluginId) => FindPluginDirectory(pluginId) != null;
@@ -155,24 +157,33 @@ public static class ModFixService
         if (string.IsNullOrWhiteSpace(pluginId))
             throw new ArgumentException("无效的补丁插件 ID");
 
-        string? pluginDir = FindPluginDirectory(pluginId);
-        if (pluginDir == null)
-            throw new FileNotFoundException($"找不到补丁插件: {pluginId}");
-
-        string rootFull = Path.GetFullPath(PathsConfig.ModFixesDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string dirFull = Path.GetFullPath(pluginDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-        if (string.Equals(dirFull, rootFull, StringComparison.OrdinalIgnoreCase))
+        lock (PluginMutationLock)
         {
-            AtomicFile.TryDeleteFile(Path.Combine(rootFull, pluginId + ".dll"));
-            AtomicFile.TryDeleteFile(Path.Combine(rootFull, pluginId + ".dll.disabled"));
-        }
-        else
-        {
-            Directory.Delete(dirFull, recursive: true);
-        }
+            string? pluginDir = FindPluginDirectory(pluginId);
+            if (pluginDir == null)
+                throw new FileNotFoundException($"找不到补丁插件: {pluginId}");
 
-        PathsConfig.AppendLauncherLog($"Uninstalled ModFix plugin: {pluginId}");
+            string rootFull = Path.GetFullPath(PathsConfig.ModFixesDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            // Remove all matching copies (both subdirectory and any legacy root-level DLL)
+            int guard = 0;
+            while (pluginDir != null && guard++ < 8)
+            {
+                string dirFull = Path.GetFullPath(pluginDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                if (string.Equals(dirFull, rootFull, StringComparison.OrdinalIgnoreCase))
+                {
+                    AtomicFile.TryDeleteFile(Path.Combine(rootFull, pluginId + ".dll"));
+                    AtomicFile.TryDeleteFile(Path.Combine(rootFull, pluginId + ".dll.disabled"));
+                }
+                else
+                {
+                    Directory.Delete(dirFull, recursive: true);
+                }
+                pluginDir = FindPluginDirectory(pluginId);
+            }
+
+            PathsConfig.AppendLauncherLog($"Uninstalled ModFix plugin: {pluginId}");
+        }
     }
 
     public static void TogglePlugin(string pluginId, bool enable)
@@ -180,92 +191,178 @@ public static class ModFixService
         if (string.IsNullOrWhiteSpace(pluginId))
             throw new ArgumentException("无效的补丁插件 ID");
 
-        PathsConfig.EnsureCoreDirectories();
-        string targetDllName = pluginId + ".dll";
-        string targetDisabledName = targetDllName + ".disabled";
+        lock (PluginMutationLock)
+        {
+            PathsConfig.EnsureCoreDirectories(force: true);
+            string targetDllName = pluginId + ".dll";
+            string? currentPath = FindPluginFiles(pluginId).FirstOrDefault();
 
-        string? currentPath = Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*", SearchOption.AllDirectories)
-            .FirstOrDefault(f =>
+            if (currentPath == null)
+                throw new FileNotFoundException($"找不到补丁插件: {pluginId}");
+
+            string dir = Path.GetDirectoryName(currentPath)!;
+            string enabledPath = PathsConfig.ResolveSafeChild(PathsConfig.ModFixesDir, Path.GetRelativePath(PathsConfig.ModFixesDir, Path.Combine(dir, targetDllName)));
+            string disabledPath = enabledPath + ".disabled";
+
+            if (enable && File.Exists(disabledPath))
             {
-                string fn = Path.GetFileName(f);
-                return fn.Equals(targetDllName, StringComparison.OrdinalIgnoreCase) ||
-                       fn.Equals(targetDisabledName, StringComparison.OrdinalIgnoreCase);
-            });
-
-        if (currentPath == null)
-            throw new FileNotFoundException($"找不到补丁插件: {pluginId}");
-
-        string dir = Path.GetDirectoryName(currentPath)!;
-        string enabledPath = PathsConfig.ResolveSafeChild(PathsConfig.ModFixesDir, Path.GetRelativePath(PathsConfig.ModFixesDir, Path.Combine(dir, targetDllName)));
-        string disabledPath = enabledPath + ".disabled";
-
-        if (enable && File.Exists(disabledPath))
-        {
-            File.Move(disabledPath, enabledPath, overwrite: true);
-        }
-        else if (!enable && File.Exists(enabledPath))
-        {
-            File.Move(enabledPath, disabledPath, overwrite: true);
+                File.Move(disabledPath, enabledPath, overwrite: true);
+            }
+            else if (!enable && File.Exists(enabledPath))
+            {
+                File.Move(enabledPath, disabledPath, overwrite: true);
+            }
         }
     }
 
     public static int InstallFixArchive(string archiveFilePath)
     {
-        PathsConfig.EnsureCoreDirectories();
-        PathsConfig.EnsureAppWritableDirectory(PathsConfig.ModFixesDir);
-        int dllCount = 0;
-
         using var zip = ZipFile.OpenRead(archiveFilePath);
-
-        // Optional wrapper strip if someone zipped the outer "ModFixes/" folder
-        string? wrapperPrefix = null;
-        var nonEmpty = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
-        if (nonEmpty.Count > 0 && nonEmpty.All(e =>
-            e.FullName.Replace('\\', '/').TrimStart('/').StartsWith("ModFixes/", StringComparison.OrdinalIgnoreCase)))
+        lock (PluginMutationLock)
         {
-            wrapperPrefix = "ModFixes/";
+            return InstallFixEntries(zip);
+        }
+    }
+
+    private static int InstallFixEntries(ZipArchive zip)
+    {
+        string root = PathsConfig.ModFixesDir;
+        const string wrapper = "ModFixes/";
+        var files = zip.Entries
+            .Where(entry => !string.IsNullOrEmpty(entry.Name))
+            .Select(entry => (Entry: entry, RelativePath: entry.FullName.Replace('\\', '/').TrimStart('/')))
+            .ToList();
+        bool stripWrapper = files.All(file => file.RelativePath.StartsWith(wrapper, StringComparison.OrdinalIgnoreCase));
+
+        var entries = new List<(ZipArchiveEntry Entry, string Destination)>();
+        foreach (var (entry, relativePath) in files)
+        {
+            string relative = stripWrapper ? relativePath[wrapper.Length..] : relativePath;
+            if (string.IsNullOrWhiteSpace(relative)) continue;
+            entries.Add((entry, PathsConfig.ResolveSafeChild(root, relative)));
         }
 
-        foreach (var entry in nonEmpty)
+        // Resolve every DLL before writing any archive entry.
+        var pluginTargets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var directoryAliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (_, destination) in entries)
         {
-            string rel = entry.FullName.Replace('\\', '/').TrimStart('/');
-            if (wrapperPrefix != null && rel.StartsWith(wrapperPrefix, StringComparison.OrdinalIgnoreCase))
-                rel = rel[wrapperPrefix.Length..];
-            if (string.IsNullOrWhiteSpace(rel)) continue;
+            string name = Path.GetFileName(destination);
+            if (!IsPluginDll(name)) continue;
 
-            string dest = PathsConfig.ResolveSafeChild(PathsConfig.ModFixesDir, rel);
-            string? parent = Path.GetDirectoryName(dest);
-            if (!string.IsNullOrEmpty(parent)) PathsConfig.EnsureAppWritableDirectory(parent);
+            string pluginId = Path.GetFileNameWithoutExtension(name);
+            string targetDir = Path.GetDirectoryName(destination)!;
+            if (pluginTargets.TryGetValue(pluginId, out string? previous))
+            {
+                if (!string.Equals(Path.GetDirectoryName(previous), targetDir, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"插件「{pluginId}」安装路径冲突：压缩包在不同目录包含同名 DLL。");
+                continue;
+            }
 
-            bool isPresetTemplate = rel.Contains("/presets/", StringComparison.OrdinalIgnoreCase) &&
-                entry.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase);
-            if (isPresetTemplate && File.Exists(dest))
+            string target = ResolvePluginUpgradePath(pluginId, destination, targetDir);
+            pluginTargets.Add(pluginId, target);
+            string actualDir = Path.GetDirectoryName(target)!;
+            if (!actualDir.Equals(targetDir, StringComparison.Ordinal))
+                directoryAliases[targetDir] = actualDir;
+        }
+
+        PathsConfig.EnsureCoreDirectories(force: true);
+        foreach (var (entry, destination) in entries)
+        {
+            string name = Path.GetFileName(destination);
+            string target = IsPluginDll(name)
+                ? pluginTargets[Path.GetFileNameWithoutExtension(name)]
+                : UseInstalledDirectoryCasing(destination, directoryAliases);
+
+            bool preserveExisting = IsPluginUserData(Path.GetRelativePath(root, target));
+            if (preserveExisting && File.Exists(target))
                 continue;
 
-            if (File.Exists(dest))
-            {
-                try { File.Delete(dest); } catch { }
-            }
-            using (var src = entry.Open())
-            using (var dst = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                src.CopyTo(dst);
-            }
-
-            if (entry.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
-                !entry.Name.Equals(SharedLibName, StringComparison.OrdinalIgnoreCase))
-            {
-                dllCount++;
-            }
+            PathsConfig.EnsureAppWritableDirectory(Path.GetDirectoryName(target)!);
+            ExtractPluginFile(entry, target, preserveExisting);
         }
 
-        if (dllCount == 0 && !File.Exists(Path.Combine(PathsConfig.ModFixesDir, SharedLibName)))
+        int dllCount = pluginTargets.Count;
+        if (dllCount == 0 && !File.Exists(Path.Combine(root, SharedLibName)))
             throw new InvalidOperationException("压缩包内未找到任何兼容补丁 DLL");
-
-        if (Directory.Exists(Path.Combine(PathsConfig.ModFixesDir, "SmartSaveBackup")))
-            BundledCoreManager.MigrateAndCleanRetiredDisableSaveBackup();
 
         PathsConfig.AppendLauncherLog($"Imported {dllCount} ModFix plugin DLL(s) from archive");
         return dllCount;
+    }
+
+    private static bool IsPluginDll(string name) =>
+        name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) &&
+        !name.Equals(SharedLibName, StringComparison.OrdinalIgnoreCase);
+
+    private static string ResolvePluginUpgradePath(string pluginId, string destination, string targetDir)
+    {
+        string? enabledPath = null;
+        string? disabledPath = null;
+        foreach (string installed in FindPluginFiles(pluginId))
+        {
+            string installedPath = Path.GetFullPath(installed);
+            string installedDir = Path.GetDirectoryName(installedPath)!;
+            if (!installedDir.Equals(targetDir, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"插件「{pluginId}」安装路径冲突。旧版位于「{installedDir}」，新包目标为「{targetDir}」。请先卸载旧版再安装新版。");
+            }
+
+            if (installedPath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))
+                disabledPath ??= installedPath;
+            else
+                enabledPath ??= installedPath;
+        }
+
+        return enabledPath ?? disabledPath ?? destination;
+    }
+
+    private static string UseInstalledDirectoryCasing(string path, Dictionary<string, string> directoryAliases)
+    {
+        if (directoryAliases.Count == 0)
+            return path;
+
+        for (string? dir = Path.GetDirectoryName(path); dir != null; dir = Path.GetDirectoryName(dir))
+        {
+            if (directoryAliases.TryGetValue(dir, out string? actualDir))
+                return Path.Combine(actualDir, Path.GetRelativePath(dir, path));
+        }
+        return path;
+    }
+
+    private static bool IsPluginUserData(string relativePath)
+    {
+        string path = "/" + relativePath.Replace('\\', '/');
+        return Path.GetFileName(path).Equals("config.json", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("/quicksaves/", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains("/rolling/", StringComparison.OrdinalIgnoreCase) ||
+               (path.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
+                path.Contains("/presets/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static void ExtractPluginFile(ZipArchiveEntry entry, string destination, bool preserveExisting)
+    {
+        string tempFile = destination + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var source = entry.Open())
+            using (var target = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                source.CopyTo(target);
+            }
+
+            try
+            {
+                File.Move(tempFile, destination, overwrite: !preserveExisting);
+            }
+            catch (IOException) when (preserveExisting && File.Exists(destination))
+            {
+                // A user configuration may have been saved while the default was being extracted.
+            }
+        }
+        finally
+        {
+            AtomicFile.TryDeleteFile(tempFile);
+        }
     }
 }

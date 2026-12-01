@@ -85,6 +85,7 @@ class ModItem {
   final bool isDuplicate;
   final bool broken;
   final String? brokenReason;
+  final int installedAtMs;
 
   const ModItem({
     required this.uniqueId,
@@ -101,6 +102,7 @@ class ModItem {
     required this.isDuplicate,
     required this.broken,
     this.brokenReason,
+    this.installedAtMs = 0,
   });
 
   bool get hasIssue => broken || isDuplicate || missingDependencies.isNotEmpty;
@@ -122,6 +124,7 @@ class ModItem {
         isDuplicate: j['isDuplicate'] == true,
         broken: j['broken'] == true,
         brokenReason: j['brokenReason']?.toString(),
+        installedAtMs: (j['installedAtMs'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -286,9 +289,9 @@ class BackupListItem {
 }
 
 class LauncherSettings {
-  final String theme; // md3 | bay | lava
+  final String theme; // bay | lava | md3
   final String darkMode; // system | light | dark
-  final String navStyle; // liquid | classic
+  final String navStyle; // classic
   final bool enable8msBudgetPatch;
   final bool enableAdbLogThrottle;
   final bool enableMemoryOverlay;
@@ -300,9 +303,9 @@ class LauncherSettings {
   final bool onboardingCompleted;
 
   const LauncherSettings({
-    this.theme = 'md3',
+    this.theme = 'bay',
     this.darkMode = 'system',
-    this.navStyle = 'liquid',
+    this.navStyle = 'classic',
     this.enable8msBudgetPatch = true,
     this.enableAdbLogThrottle = true,
     this.enableMemoryOverlay = false,
@@ -314,12 +317,12 @@ class LauncherSettings {
   });
 
   factory LauncherSettings.fromJson(Map<String, dynamic> j) {
-    final rawTheme = (j['theme'] ?? 'md3').toString();
-    final normTheme = (rawTheme == 'bay' || rawTheme == 'lava') ? rawTheme : 'md3';
+    final rawTheme = (j['theme'] ?? 'bay').toString();
+    final normTheme = (rawTheme == 'md3' || rawTheme == 'lava') ? rawTheme : 'bay';
     return LauncherSettings(
       theme: normTheme,
       darkMode: (j['darkMode'] ?? 'system').toString(),
-      navStyle: (j['navStyle'] ?? 'liquid').toString(),
+      navStyle: 'classic',
       enable8msBudgetPatch: j['enable8msBudgetPatch'] != false,
       enableAdbLogThrottle: j['enableAdbLogThrottle'] != false,
       enableMemoryOverlay: j['enableMemoryOverlay'] == true,
@@ -512,6 +515,137 @@ class LogLine {
   factory LogLine.fromJson(Map<String, dynamic> j) => LogLine(
         text: (j['text'] ?? '').toString(),
         level: (j['level'] ?? 'info').toString(),
+      );
+}
+
+class TranslatedIssue {
+  final String severity; // error | warn
+  final String title;
+  final String explanation;
+  final String suggestion;
+  final String modName;
+  final String folderPath;
+  final bool canDisableMod;
+
+  const TranslatedIssue({
+    required this.severity,
+    required this.title,
+    required this.explanation,
+    required this.suggestion,
+    required this.modName,
+    required this.folderPath,
+    required this.canDisableMod,
+  });
+
+  factory TranslatedIssue.fromJson(Map<String, dynamic> j) => TranslatedIssue(
+        severity: (j['severity'] ?? 'error').toString(),
+        title: (j['title'] ?? '').toString(),
+        explanation: (j['explanation'] ?? '').toString(),
+        suggestion: (j['suggestion'] ?? '').toString(),
+        modName: (j['modName'] ?? '').toString(),
+        folderPath: (j['folderPath'] ?? '').toString(),
+        canDisableMod: j['canDisableMod'] == true,
+      );
+}
+
+class ModProfileHint {
+  final String uniqueId;
+  final String name;
+  final String version;
+
+  const ModProfileHint({
+    required this.uniqueId,
+    required this.name,
+    required this.version,
+  });
+
+  factory ModProfileHint.fromJson(Map<String, dynamic> j) => ModProfileHint(
+        uniqueId: (j['uniqueId'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        version: (j['version'] ?? '').toString(),
+      );
+}
+
+class ModProfile {
+  final String id;
+  final String name;
+  final bool builtin;
+  final List<String> enabledModIds;
+  final List<ModProfileHint> modHints;
+
+  const ModProfile({
+    required this.id,
+    required this.name,
+    required this.builtin,
+    required this.enabledModIds,
+    this.modHints = const [],
+  });
+
+  ModProfileHint? hintFor(String uniqueId) {
+    final lower = uniqueId.toLowerCase();
+    for (final h in modHints) {
+      if (h.uniqueId.toLowerCase() == lower) return h;
+    }
+    return null;
+  }
+
+  factory ModProfile.fromJson(Map<String, dynamic> j) => ModProfile(
+        id: (j['id'] ?? '').toString(),
+        name: (j['name'] ?? '').toString(),
+        builtin: j['builtin'] == true,
+        enabledModIds: (j['enabledModIds'] as List? ?? const []).map((e) => e.toString()).toList(),
+        modHints: (j['modHints'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => ModProfileHint.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+      );
+}
+
+class ModProfilesState {
+  final String activeProfileId;
+  final List<ModProfile> profiles;
+  final Map<String, String> saveBindings;
+
+  const ModProfilesState({
+    this.activeProfileId = 'default',
+    this.profiles = const [],
+    this.saveBindings = const {},
+  });
+
+  bool get isCustomUnsaved => activeProfileId == 'custom';
+
+  ModProfile? get activeProfile {
+    if (isCustomUnsaved) return null;
+    for (final p in profiles) {
+      if (p.id == activeProfileId) return p;
+    }
+    return profiles.isNotEmpty ? profiles.first : null;
+  }
+
+  ModProfile? findById(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final p in profiles) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  /// Every save defaults to the built-in 'default' profile unless explicitly bound to another.
+  ModProfile? effectiveProfileForSave(String folderName) {
+    final bound = findById(saveBindings[folderName]);
+    if (bound != null) return bound;
+    return findById('default') ?? (profiles.isNotEmpty ? profiles.first : null);
+  }
+
+  factory ModProfilesState.fromJson(Map<String, dynamic> j) => ModProfilesState(
+        activeProfileId: (j['activeProfileId'] ?? 'default').toString(),
+        profiles: (j['profiles'] as List? ?? const [])
+            .whereType<Map>()
+            .map((e) => ModProfile.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
+        saveBindings: (j['saveBindings'] is Map)
+            ? (j['saveBindings'] as Map).map((k, v) => MapEntry(k.toString(), v.toString()))
+            : const {},
       );
 }
 

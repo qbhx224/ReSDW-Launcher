@@ -1,109 +1,125 @@
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
-import '../bridge/native_bridge.dart';
+import '../api/launcher_api.dart';
 
-/// Propagates whether the Rich Liquid Glass visual mode is active down the widget tree
-/// (including pushed secondary routes).
-class LiquidStyleScope extends InheritedWidget {
-  final bool isLiquid;
-
-  const LiquidStyleScope({
-    super.key,
-    required this.isLiquid,
-    required super.child,
-  });
-
-  static bool of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<LiquidStyleScope>();
-    return scope?.isLiquid ?? true;
-  }
-
-  @override
-  bool updateShouldNotify(LiquidStyleScope oldWidget) => isLiquid != oldWidget.isLiquid;
+/// Shared responsive layout helpers for Phone / Foldable / Tablet adaptation.
+class Responsive {
+  static double width(BuildContext context) => MediaQuery.sizeOf(context).width;
+  static bool isTablet(BuildContext context) => width(context) >= 720;
+  static bool isWideTablet(BuildContext context) => width(context) >= 1040;
+  static double hPad(BuildContext context) => isTablet(context) ? 28.0 : 20.0;
 }
 
-/// Soft organic luminous backdrop derived from the active MD3 / Material You ColorScheme.
-/// Keeps a stable Stack tree across liquid/classic toggles so child state (e.g. Onboarding
-/// step or scroll offsets) is NEVER unmounted, and caches the radial glow inside a
-/// RepaintBoundary for zero per-frame gradient repaint cost at 120Hz.
-class AmbientGlassBackdrop extends StatelessWidget {
+/// Constrains content width on large tablets while remaining full-width on phones.
+class ResponsiveCenter extends StatelessWidget {
   final Widget child;
-  final bool? forceLiquid;
+  final double maxWidth;
 
-  const AmbientGlassBackdrop({
+  const ResponsiveCenter({
     super.key,
     required this.child,
-    this.forceLiquid,
+    this.maxWidth = 1080,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isLiquid = forceLiquid ?? LiquidStyleScope.of(context);
-    final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final orb1 = cs.primaryContainer.withValues(alpha: isDark ? 0.34 : 0.68);
-    final orb2 = cs.tertiaryContainer.withValues(alpha: isDark ? 0.30 : 0.60);
-    final orb3 = cs.secondaryContainer.withValues(alpha: isDark ? 0.24 : 0.52);
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: child,
+      ),
+    );
+  }
+}
 
-    return Stack(
-      fit: StackFit.expand,
+/// Renders [children] in a single column on phones (<720dp) or a balanced 2-column
+/// masonry row on tablets (>=720dp), allowing expandable cards to animate height cleanly.
+class ResponsiveTwoColumn extends StatelessWidget {
+  final List<Widget> children;
+  final double gap;
+  final double columnGap;
+
+  const ResponsiveTwoColumn({
+    super.key,
+    required this.children,
+    this.gap = 10,
+    this.columnGap = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Responsive.isTablet(context) || children.length <= 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            children[i],
+            if (i < children.length - 1) SizedBox(height: gap),
+          ],
+        ],
+      );
+    }
+
+    final left = <Widget>[];
+    final right = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i.isEven) {
+        left.add(children[i]);
+      } else {
+        right.add(children[i]);
+      }
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ColoredBox(color: cs.surface),
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              opacity: isLiquid ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 240),
-              curve: Curves.easeOutCubic,
-              child: RepaintBoundary(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(-0.85, -0.78),
-                          radius: 1.15,
-                          colors: [orb1, orb1.withValues(alpha: 0)],
-                        ),
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(0.92, -0.10),
-                          radius: 1.05,
-                          colors: [orb2, orb2.withValues(alpha: 0)],
-                        ),
-                      ),
-                    ),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          center: const Alignment(-0.35, 0.92),
-                          radius: 1.1,
-                          colors: [orb3, orb3.withValues(alpha: 0)],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < left.length; i++) ...[
+                left[i],
+                if (i < left.length - 1) SizedBox(height: gap),
+              ],
+            ],
           ),
         ),
-        child,
+        SizedBox(width: columnGap),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < right.length; i++) ...[
+                right[i],
+                if (i < right.length - 1) SizedBox(height: gap),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
 }
 
-/// High-craft card container tuned for 120Hz Impeller performance:
-/// - In `liquid` mode: renders a zero-capture crystalline glass surface (translucent tinted
-///   fill + diagonal specular sheen + luminous Fresnel rim border + soft ambient shadow) that
-///   composites cleanly over [AmbientGlassBackdrop] without spawning redundant full-screen GPU
-///   backdrop captures per card.
-/// - In `classic` mode: renders a clean Material 3 tonal surface Card.
+/// Clean Material 3 surface backdrop using the active ColorScheme.surface.
+class AmbientGlassBackdrop extends StatelessWidget {
+  final Widget child;
+
+  const AmbientGlassBackdrop({
+    super.key,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: child,
+    );
+  }
+}
+
+/// Clean Material 3 tonal surface card container.
 class GlassSurfaceCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -130,9 +146,7 @@ class GlassSurfaceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLiquid = LiquidStyleScope.of(context);
     final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     Widget content = Padding(padding: padding, child: child);
     if (onTap != null || onLongPress != null) {
@@ -147,55 +161,13 @@ class GlassSurfaceCard extends StatelessWidget {
       );
     }
 
-    if (!isLiquid) {
-      return Material(
-        color: tintColor ?? cs.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(borderRadius),
-          side: borderColor != null
-              ? BorderSide(color: borderColor!, width: borderWidth)
-              : BorderSide.none,
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: content,
-      );
-    }
-
-    final baseFill = tintColor ??
-        (isDark
-            ? cs.surfaceContainerHigh.withValues(alpha: 0.56)
-            : Colors.white.withValues(alpha: 0.64));
-    final sheenTop = isDark
-        ? Colors.white.withValues(alpha: 0.11)
-        : Colors.white.withValues(alpha: 0.42);
-    final sheenBottom = isDark
-        ? Colors.white.withValues(alpha: 0.02)
-        : Colors.white.withValues(alpha: 0.06);
-    final rim = borderColor ??
-        (isDark
-            ? Colors.white.withValues(alpha: 0.16)
-            : Colors.white.withValues(alpha: 0.88));
-
-    return Container(
-      decoration: BoxDecoration(
-        color: baseFill,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(sheenTop, baseFill),
-            Color.alphaBlend(sheenBottom, baseFill),
-          ],
-        ),
+    return Material(
+      color: tintColor ?? cs.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: rim, width: borderWidth),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.22 : 0.055),
-            blurRadius: lightweight ? 14 : 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        side: borderColor != null
+            ? BorderSide(color: borderColor!, width: borderWidth)
+            : BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: content,
@@ -203,9 +175,7 @@ class GlassSurfaceCard extends StatelessWidget {
   }
 }
 
-/// Minimalist 40x40 circular header action button (e.g. '+' import):
-/// - In `liquid` mode: uses real Impeller [GlassButton] optics matching the bottom bar.
-/// - In `classic` mode: uses a clean circular tonal surface button.
+/// Minimalist 40x40 circular tonal header action button.
 class HeaderActionButton extends StatelessWidget {
   final IconData icon;
   final String? tooltip;
@@ -222,38 +192,24 @@ class HeaderActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLiquid = LiquidStyleScope.of(context);
     final cs = Theme.of(context).colorScheme;
     final disabled = onPressed == null;
     final iconColor = disabled ? cs.onSurface.withValues(alpha: 0.38) : cs.onSurface;
 
-    final Widget core = isLiquid
-        ? Opacity(
-            opacity: disabled ? 0.55 : 1.0,
-            child: GlassButton(
-              useOwnLayer: true,
-              width: 40,
-              height: 40,
-              iconSize: 21,
-              stretch: 0.18,
-              icon: Icon(icon, color: iconColor),
-              onTap: onPressed ?? () {},
-            ),
-          )
-        : Material(
-            color: cs.surfaceContainerHigh,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              onTap: onPressed,
-              child: SizedBox(
-                width: 40,
-                height: 40,
-                child: Icon(icon, size: 21, color: iconColor),
-              ),
-            ),
-          );
+    final Widget core = Material(
+      color: cs.surfaceContainerHigh,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onPressed,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(icon, size: 21, color: iconColor),
+        ),
+      ),
+    );
 
     return Tooltip(
       message: tooltip ?? '',
@@ -293,52 +249,46 @@ class PinnedBlurHeader extends StatelessWidget {
     super.key,
     required this.child,
     this.bottomFade = 16,
-    this.enableGpuBlur = true,
+    this.enableGpuBlur = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isLiquid = LiquidStyleScope.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final topPad = MediaQuery.of(context).padding.top;
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (isLiquid && enableGpuBlur)
-                  const ProgressiveBlur(
-                    maxSigma: 12,
-                    direction: ProgressiveBlurDirection.topToBottom,
-                    falloff: 1.5,
-                  ),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: const [0.0, 0.74, 1.0],
-                      colors: [
-                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.80 : 0.82) : 0.96),
-                        cs.surface.withValues(alpha: isLiquid ? (isDark ? 0.56 : 0.60) : 0.92),
-                        cs.surface.withValues(alpha: 0.0),
-                      ],
-                    ),
+    return RepaintBoundary(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.78, 1.0],
+                    colors: [
+                      cs.surface.withValues(alpha: 0.98),
+                      cs.surface.withValues(alpha: 0.94),
+                      cs.surface.withValues(alpha: 0.0),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, topPad + 14, 20, bottomFade),
-          child: child,
-        ),
-      ],
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Responsive.hPad(context),
+              topPad + 14,
+              Responsive.hPad(context),
+              bottomFade,
+            ),
+            child: child,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -360,7 +310,6 @@ class ScreenHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isLiquid = LiquidStyleScope.of(context);
     return Row(
       children: [
         Expanded(
@@ -391,27 +340,14 @@ class ScreenHeader extends StatelessWidget {
         ),
         ?trailing,
         if (onRefresh != null)
-          isLiquid
-              ? GlassButton(
-                  useOwnLayer: true,
-                  width: 40,
-                  height: 40,
-                  iconSize: 20,
-                  stretch: 0.2,
-                  icon: Icon(Icons.refresh_rounded, color: cs.onSurface),
-                  onTap: () {
-                    NativeBridge.instance.haptic();
-                    onRefresh!();
-                  },
-                )
-              : IconButton(
-                  onPressed: () {
-                    NativeBridge.instance.haptic();
-                    onRefresh!();
-                  },
-                  icon: Icon(Icons.refresh_rounded, color: cs.onSurfaceVariant),
-                  tooltip: '刷新',
-                ),
+          IconButton(
+            onPressed: () {
+              LauncherApi.instance.haptic();
+              onRefresh!();
+            },
+            icon: Icon(Icons.refresh_rounded, color: cs.onSurfaceVariant),
+            tooltip: '刷新',
+          ),
       ],
     );
   }
@@ -437,20 +373,14 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLiquid = LiquidStyleScope.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fill = isLiquid
-        ? containerColor.withValues(alpha: isDark ? 0.44 : 0.58)
-        : containerColor;
-
     return GlassSurfaceCard(
       borderRadius: 22,
       padding: const EdgeInsets.all(16),
-      tintColor: fill,
+      tintColor: containerColor,
       onTap: onTap == null
           ? null
           : () {
-              NativeBridge.instance.haptic();
+              LauncherApi.instance.haptic();
               onTap!();
             },
       child: Column(
@@ -559,14 +489,10 @@ class ErrorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isLiquid = LiquidStyleScope.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GlassSurfaceCard(
       borderRadius: 18,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      tintColor: isLiquid
-          ? cs.errorContainer.withValues(alpha: isDark ? 0.50 : 0.70)
-          : cs.errorContainer,
+      tintColor: cs.errorContainer,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -602,7 +528,7 @@ class ErrorBanner extends StatelessWidget {
           if (actionLabel != null && onAction != null)
             TextButton(
               onPressed: () {
-                NativeBridge.instance.haptic();
+                LauncherApi.instance.haptic();
                 onAction!();
               },
               style: TextButton.styleFrom(

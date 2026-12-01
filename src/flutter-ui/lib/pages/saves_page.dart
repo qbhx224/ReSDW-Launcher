@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
-import '../bridge/native_bridge.dart';
+import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
 
 class SavesPage extends StatefulWidget {
   final List<SaveItem> saves;
+  final ModProfilesState profiles;
   final Future<void> Function() onRefresh;
+  final void Function(String profileId, String saveFolderName)? onLaunchWithProfile;
   final void Function(String msg) onToast;
 
   const SavesPage({
     super.key,
     required this.saves,
+    this.profiles = const ModProfilesState(),
     required this.onRefresh,
+    this.onLaunchWithProfile,
     required this.onToast,
   });
 
@@ -43,7 +47,8 @@ class _SavesPageState extends State<SavesPage> {
     String rawSeason,
     bool isDark,
   ) {
-    switch (rawSeason.toLowerCase()) {
+    switch (rawSeason.trim().toLowerCase()) {
+      case '1':
       case 'summer':
         return (
           label: '夏季',
@@ -51,13 +56,16 @@ class _SavesPageState extends State<SavesPage> {
           bg: isDark ? const Color(0xFF4D3800) : const Color(0xFFFFEDC2),
           fg: isDark ? const Color(0xFFFFD873) : const Color(0xFF7A5200),
         );
+      case '2':
       case 'fall':
+      case 'autumn':
         return (
           label: '秋季',
           icon: Icons.park_rounded,
           bg: isDark ? const Color(0xFF4F2414) : const Color(0xFFFFDDD0),
           fg: isDark ? const Color(0xFFFFB59A) : const Color(0xFF8C3515),
         );
+      case '3':
       case 'winter':
         return (
           label: '冬季',
@@ -76,9 +84,9 @@ class _SavesPageState extends State<SavesPage> {
   }
 
   Future<void> _backupSave(String folderName) async {
-    NativeBridge.instance.haptic('confirm');
+    LauncherApi.instance.haptic('confirm');
     try {
-      await NativeBridge.instance.call('backupSave', {'folderName': folderName});
+      await LauncherApi.instance.saves.backupSave(folderName);
       widget.onToast('存档已备份，可在「设置 → 备份管理」查看');
       await widget.onRefresh();
     } catch (e) {
@@ -87,11 +95,77 @@ class _SavesPageState extends State<SavesPage> {
   }
 
   Future<void> _shareSave(SaveItem save) async {
-    NativeBridge.instance.haptic('confirm');
+    LauncherApi.instance.haptic('confirm');
     try {
-      await NativeBridge.instance.call('exportAndShareSave', {'folderName': save.folderName});
+      await LauncherApi.instance.saves.exportAndShareSave(save.folderName);
     } catch (e) {
       widget.onToast('导出分享失败：$e');
+    }
+  }
+
+  Future<void> _pickSaveProfile(SaveItem save) async {
+    LauncherApi.instance.haptic();
+    final curId = widget.profiles.effectiveProfileForSave(save.folderName)?.id ?? 'default';
+    final chosen = await showModalBottomSheet<ModProfile>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '给「${save.farmName.isNotEmpty ? '${save.farmName}农场' : save.folderName}」选模组方案',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '进游戏时会自动藏起其他方案的存档，不用担心手滑进错档。',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 236,
+                child: ListView.separated(
+                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                  itemCount: widget.profiles.profiles.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 4),
+                  itemBuilder: (_, idx) {
+                    final p = widget.profiles.profiles[idx];
+                    return ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      leading: Icon(p.id == 'vanilla' ? Icons.spa_outlined : Icons.layers_outlined),
+                      title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      subtitle: Text(
+                        p.id == 'vanilla'
+                            ? '关掉全部模组，玩纯原版'
+                            : p.id == 'default'
+                                ? '开启全部 ${p.enabledModIds.length} 个模组'
+                                : '开启 ${p.enabledModIds.length} 个模组',
+                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                      ),
+                      trailing: curId == p.id ? Icon(Icons.check_rounded, color: cs.primary) : null,
+                      onTap: () => Navigator.pop(ctx, p),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (chosen == null) return;
+    try {
+      await LauncherApi.instance.profiles.bindSaveProfile(save.folderName, chosen.id);
+      widget.onToast('已设为「${chosen.name}」');
+      await widget.onRefresh();
+    } catch (e) {
+      widget.onToast('设置失败：$e');
     }
   }
 
@@ -111,9 +185,9 @@ class _SavesPageState extends State<SavesPage> {
       ),
     );
     if (ok != true) return;
-    NativeBridge.instance.haptic('confirm');
+    LauncherApi.instance.haptic('confirm');
     try {
-      await NativeBridge.instance.call('deleteQuickSave', {'folderName': save.folderName});
+      await LauncherApi.instance.saves.deleteQuickSave(save.folderName);
       widget.onToast('已清除该存档的即时存档');
       await widget.onRefresh();
     } catch (e) {
@@ -137,9 +211,9 @@ class _SavesPageState extends State<SavesPage> {
       ),
     );
     if (ok != true) return;
-    NativeBridge.instance.haptic('confirm');
+    LauncherApi.instance.haptic('confirm');
     try {
-      await NativeBridge.instance.call('restoreMorningBackup', {'folderName': save.folderName});
+      await LauncherApi.instance.saves.restoreMorningBackup(save.folderName);
       widget.onToast('已恢复清晨防损备份');
       await widget.onRefresh();
     } catch (e) {
@@ -167,9 +241,9 @@ class _SavesPageState extends State<SavesPage> {
       ),
     );
     if (ok != true) return;
-    NativeBridge.instance.haptic('confirm');
+    LauncherApi.instance.haptic('confirm');
     try {
-      await NativeBridge.instance.call('deleteSave', {'folderName': save.folderName});
+      await LauncherApi.instance.saves.deleteSave(save.folderName);
       widget.onToast('已删除存档');
       await widget.onRefresh();
     } catch (e) {
@@ -181,6 +255,8 @@ class _SavesPageState extends State<SavesPage> {
   Widget build(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
+    final isTablet = Responsive.isTablet(context);
+    final hPad = Responsive.hPad(context);
     const headerContentHeight = 82.0;
 
     return Stack(
@@ -190,19 +266,21 @@ class _SavesPageState extends State<SavesPage> {
           edgeOffset: topPad + headerContentHeight,
           child: ListView(
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: EdgeInsets.fromLTRB(20, topPad + headerContentHeight + 6, 20, bottomPad + 44),
+            padding: EdgeInsets.fromLTRB(hPad, topPad + headerContentHeight + 6, hPad, bottomPad + (isTablet ? 24 : 44)),
             children: [
-              if (widget.saves.isEmpty)
-                const EmptyStateCard(
-                  icon: Icons.folder_outlined,
-                  title: '还没有游戏存档',
-                  subtitle: '启动游戏创建新农场，或点击右上角 + 号导入存档压缩包（不会覆盖现有进度）。',
-                )
-              else
-                for (final s in widget.saves) ...[
-                  _buildSaveCard(context, s),
-                  const SizedBox(height: 12),
-                ],
+              ResponsiveCenter(
+                child: widget.saves.isEmpty
+                    ? const EmptyStateCard(
+                        icon: Icons.folder_outlined,
+                        title: '还没有游戏存档',
+                        subtitle: '启动游戏创建新农场，或点击右上角 + 号导入存档压缩包（不会覆盖现有进度）。',
+                      )
+                    : ResponsiveTwoColumn(
+                        gap: 12,
+                        columnGap: 14,
+                        children: [for (final s in widget.saves) _buildSaveCard(context, s)],
+                      ),
+              ),
             ],
           ),
         ),
@@ -211,20 +289,22 @@ class _SavesPageState extends State<SavesPage> {
           left: 0,
           right: 0,
           child: PinnedBlurHeader(
-            child: ScreenHeader(
-              title: '存档管理',
-              subtitle: '共 ${widget.saves.length} 个本地存档',
-              trailing: HeaderActionButton(
-                icon: Icons.add_rounded,
-                tooltip: '导入存档压缩包',
-                onPressed: () async {
-                  NativeBridge.instance.haptic('confirm');
-                  try {
-                    await NativeBridge.instance.call('pickAndImportSave');
-                  } catch (e) {
-                    widget.onToast('导入失败：$e');
-                  }
-                },
+            child: ResponsiveCenter(
+              child: ScreenHeader(
+                title: '存档管理',
+                subtitle: '共 ${widget.saves.length} 个本地存档',
+                trailing: HeaderActionButton(
+                  icon: Icons.add_rounded,
+                  tooltip: '导入存档压缩包',
+                  onPressed: () async {
+                    LauncherApi.instance.haptic('confirm');
+                    try {
+                      await LauncherApi.instance.saves.pickAndImportSave();
+                    } catch (e) {
+                      widget.onToast('导入失败：$e');
+                    }
+                  },
+                ),
               ),
             ),
           ),
@@ -239,6 +319,7 @@ class _SavesPageState extends State<SavesPage> {
     final isExpanded = _expanded.contains(save.folderName);
     final season = _seasonStyle(save.season, isDark);
     final farmTitle = save.farmName.isNotEmpty ? '${save.farmName}农场' : save.folderName;
+    final boundProfile = widget.profiles.effectiveProfileForSave(save.folderName);
 
     return GlassSurfaceCard(
       padding: EdgeInsets.zero,
@@ -247,7 +328,7 @@ class _SavesPageState extends State<SavesPage> {
           InkWell(
             borderRadius: BorderRadius.circular(22),
             onTap: () {
-              NativeBridge.instance.haptic();
+              LauncherApi.instance.haptic();
               setState(() {
                 if (isExpanded) {
                   _expanded.remove(save.folderName);
@@ -351,6 +432,32 @@ class _SavesPageState extends State<SavesPage> {
                                 ),
                               ),
                             ],
+                            if (boundProfile != null) ...[
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: boundProfile.id == 'default'
+                                        ? cs.surfaceContainerHighest
+                                        : cs.secondaryContainer,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    boundProfile.id == 'default' ? '默认方案' : boundProfile.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: boundProfile.id == 'default'
+                                          ? cs.onSurfaceVariant
+                                          : cs.onSecondaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ],
@@ -381,6 +488,64 @@ class _SavesPageState extends State<SavesPage> {
                         InfoLine(label: '占用空间', value: _formatSize(save.sizeBytes)),
                         if (save.lastModified.isNotEmpty)
                           InfoLine(label: '最近更新', value: save.lastModified),
+                        if (widget.profiles.profiles.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                            decoration: BoxDecoration(
+                              color: cs.surfaceContainerHighest.withValues(alpha: isDark ? 0.36 : 0.48),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.layers_outlined, size: 18, color: cs.primary),
+                                const SizedBox(width: 9),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '使用的模组方案',
+                                        style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+                                      ),
+                                      Text(
+                                        boundProfile?.name ?? '默认方案（全部模组）',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => _pickSaveProfile(save),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: const Text('换方案', style: TextStyle(fontSize: 12)),
+                                ),
+                                if (boundProfile != null && widget.onLaunchWithProfile != null) ...[
+                                  const SizedBox(width: 4),
+                                  FilledButton.icon(
+                                    onPressed: () {
+                                      LauncherApi.instance.haptic('confirm');
+                                      widget.onLaunchWithProfile!(boundProfile.id, save.folderName);
+                                    },
+                                    style: FilledButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    icon: const Icon(Icons.play_arrow_rounded, size: 15),
+                                    label: const Text('启动', style: TextStyle(fontSize: 12)),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
                         if (save.quickSave != null || save.hasMorningBackup) ...[
                           const SizedBox(height: 10),
                           Container(

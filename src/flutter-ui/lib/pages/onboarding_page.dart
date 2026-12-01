@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
-import '../bridge/native_bridge.dart';
+import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
 
@@ -57,7 +56,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Future<void> _goTo(int next) async {
     if (next < 0 || next >= _totalPages || next == _page) return;
-    NativeBridge.instance.haptic();
+    LauncherApi.instance.haptic();
     setState(() {
       _direction = next > _page ? 1 : -1;
       _page = next;
@@ -67,7 +66,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   Future<void> _recheckEnv() async {
     if (_checking) return;
     setState(() => _checking = true);
-    NativeBridge.instance.haptic();
+    LauncherApi.instance.haptic();
     try {
       await widget.onRefreshStatus();
     } finally {
@@ -76,7 +75,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Future<void> _finish() async {
-    NativeBridge.instance.haptic('confirm');
+    LauncherApi.instance.haptic('confirm');
     await widget.onComplete();
   }
 
@@ -119,37 +118,43 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   ),
                 ),
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, anim) {
-                    final offsetTween = Tween<Offset>(
-                      begin: Offset(0.08 * _direction, 0),
-                      end: Offset.zero,
-                    );
-                    return FadeTransition(
-                      opacity: anim,
-                      child: SlideTransition(
-                        position: offsetTween.animate(anim),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: KeyedSubtree(
-                    key: ValueKey(_page),
-                    child: switch (_page) {
-                      0 => _buildWelcomePage(context),
-                      1 => _buildPrivacyPage(context),
-                      2 => _buildEnvCheckPage(context),
-                      _ => _buildCompletePage(context),
+                child: ResponsiveCenter(
+                  maxWidth: 580,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) {
+                      final offsetTween = Tween<Offset>(
+                        begin: Offset(0.08 * _direction, 0),
+                        end: Offset.zero,
+                      );
+                      return FadeTransition(
+                        opacity: anim,
+                        child: SlideTransition(
+                          position: offsetTween.animate(anim),
+                          child: child,
+                        ),
+                      );
                     },
+                    child: KeyedSubtree(
+                      key: ValueKey(_page),
+                      child: switch (_page) {
+                        0 => _buildWelcomePage(context),
+                        1 => _buildPrivacyPage(context),
+                        2 => _buildEnvCheckPage(context),
+                        _ => _buildCompletePage(context),
+                      },
+                    ),
                   ),
                 ),
               ),
               Padding(
                 padding: EdgeInsets.fromLTRB(16, 8, 16, navBottom),
-                child: _buildBottomBar(context),
+                child: ResponsiveCenter(
+                  maxWidth: 580,
+                  child: _buildBottomBar(context),
+                ),
               ),
             ],
           ),
@@ -160,8 +165,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Widget _buildWelcomePage(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isLiquid = LiquidStyleScope.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 20),
@@ -171,9 +174,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             GlassSurfaceCard(
               borderRadius: 32,
               padding: const EdgeInsets.all(24),
-              tintColor: isLiquid
-                  ? cs.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.65)
-                  : cs.primaryContainer,
+              tintColor: cs.primaryContainer,
               child: Icon(Icons.grass_rounded, size: 68, color: cs.primary),
             ),
             const SizedBox(height: 28),
@@ -183,7 +184,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              '专为安卓打造的《星露谷物语》模组启动器\n支持 SMAPI 模组核心与兼容插件管理',
+              '专为安卓打造的《星露谷物语》模组启动器\n支持 SMAPI 模组核心与兼容性补丁管理',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14.5, color: cs.onSurfaceVariant, height: 1.55),
             ),
@@ -207,7 +208,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   _FeatureRow(
                     icon: Icons.water_drop_outlined,
                     title: '通透精致的界面体验',
-                    subtitle: '支持液态玻璃、跟随壁纸配色与深浅色切换',
+                    subtitle: '支持多套主题配色、跟随壁纸取色与深浅色切换',
                   ),
                 ],
               ),
@@ -260,10 +261,10 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       ],
                     ),
                     _PolicyBlock(
-                      title: '安全与离线运行说明',
+                      title: '安全与联网说明',
                       items: [
                         '所有数据仅保存在本机应用空间内，无需 Shizuku 或“所有文件访问权限”',
-                        '默认完全离线使用；只有当你主动点击「生成分享链接」时，才会上传日志用于排错求助',
+                        '游玩与本地管理均可离线使用；仅在下载或更新 SMAPI 与补丁、线路测速，或你主动使用 AI 排错时才会访问网络',
                       ],
                     ),
                     _PolicyBlock(
@@ -282,7 +283,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
           InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
-              NativeBridge.instance.haptic();
+              LauncherApi.instance.haptic();
               setState(() => _privacyAgreed = !_privacyAgreed);
             },
             child: Padding(
@@ -292,7 +293,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                   Checkbox(
                     value: _privacyAgreed,
                     onChanged: (v) {
-                      NativeBridge.instance.haptic();
+                      LauncherApi.instance.haptic();
                       setState(() => _privacyAgreed = v == true);
                     },
                   ),
@@ -386,12 +387,12 @@ class _OnboardingPageState extends State<OnboardingPage> {
           const SizedBox(height: 10),
           _CheckTile(
             ok: st?.smapiInstalled == true,
-            title: 'SMAPI 与手机适配补丁',
+            title: 'SMAPI 与兼容性补丁',
             subtitle: st == null
                 ? '正在检测运行环境...'
                 : !st.smapiInstalled
                     ? '未安装 SMAPI（进入后可一键在线下载或本地导入 ZIP）'
-                    : '${st.smapiVersion.isNotEmpty ? 'SMAPI v${st.smapiVersion}' : 'SMAPI 核心已就绪'} · ${st.modFixTotalCount > 0 ? '已安装 ${st.modFixTotalCount} 个兼容补丁' : '可在补丁中心按需下载'}',
+                    : '${st.smapiVersion.isNotEmpty ? 'SMAPI v${st.smapiVersion}' : 'SMAPI 核心已就绪'} · ${st.modFixTotalCount > 0 ? '已安装 ${st.modFixTotalCount} 个兼容性补丁' : '可在「SMAPI → 兼容性补丁」按需下载'}',
           ),
           const SizedBox(height: 10),
           _CheckTile(
@@ -401,52 +402,25 @@ class _OnboardingPageState extends State<OnboardingPage> {
           ),
           const SizedBox(height: 18),
 
-          Text('挑选喜欢的界面外观（后续可随时在设置修改）',
+          Text('深浅色模式（后续可在设置随时修改）',
               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
           const SizedBox(height: 10),
           GlassSurfaceCard(
             padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SegmentedButton<String>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: 'system', label: Text('跟随系统', maxLines: 1)),
-                    ButtonSegment(value: 'light', label: Text('浅色', maxLines: 1)),
-                    ButtonSegment(value: 'dark', label: Text('深色', maxLines: 1)),
-                  ],
-                  selected: {_s.darkMode},
-                  onSelectionChanged: (s) {
-                    NativeBridge.instance.haptic();
-                    final next = _s.copyWith(darkMode: s.first);
-                    setState(() => _s = next);
-                    widget.onSaveSettings(next);
-                  },
-                ),
-                const SizedBox(height: 10),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'liquid',
-                      label: Text('液态玻璃'),
-                      icon: Icon(Icons.water_drop_outlined, size: 16),
-                    ),
-                    ButtonSegment(
-                      value: 'classic',
-                      label: Text('简洁纯色'),
-                      icon: Icon(Icons.blur_on_rounded, size: 16),
-                    ),
-                  ],
-                  selected: {_s.navStyle == 'classic' ? 'classic' : 'liquid'},
-                  onSelectionChanged: (s) {
-                    NativeBridge.instance.haptic();
-                    final next = _s.copyWith(navStyle: s.first);
-                    setState(() => _s = next);
-                    widget.onSaveSettings(next);
-                  },
-                ),
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'system', label: Text('跟随系统', maxLines: 1)),
+                ButtonSegment(value: 'light', label: Text('浅色', maxLines: 1)),
+                ButtonSegment(value: 'dark', label: Text('深色', maxLines: 1)),
               ],
+              selected: {_s.darkMode},
+              onSelectionChanged: (s) {
+                LauncherApi.instance.haptic();
+                final next = _s.copyWith(darkMode: s.first);
+                setState(() => _s = next);
+                widget.onSaveSettings(next);
+              },
             ),
           ),
         ],
@@ -456,8 +430,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Widget _buildCompletePage(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isLiquid = LiquidStyleScope.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
@@ -467,9 +439,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
             GlassSurfaceCard(
               borderRadius: 32,
               padding: const EdgeInsets.all(22),
-              tintColor: isLiquid
-                  ? cs.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.65)
-                  : cs.primaryContainer,
+              tintColor: cs.primaryContainer,
               child: Icon(Icons.check_circle_rounded, size: 68, color: cs.primary),
             ),
             const SizedBox(height: 24),
@@ -490,9 +460,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 children: const [
                   Text('快速上手提示', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                   SizedBox(height: 12),
-                  _TipLine(num: '1', text: '首次在「启动」页点开始游戏时，会自动准备游戏文件，稍等几秒即可进入。'),
+                  _TipLine(num: '1', text: '首次在「启动」页点「开始游戏」时，会自动下载 SMAPI 并准备游戏文件，稍候片刻即可进入。'),
                   SizedBox(height: 9),
-                  _TipLine(num: '2', text: '在「Mod 管理」点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关或删除。'),
+                  _TipLine(num: '2', text: '在「Mod」页点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关、备份或删除。'),
                   SizedBox(height: 9),
                   _TipLine(num: '3', text: '也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。'),
                   SizedBox(height: 9),
@@ -508,8 +478,6 @@ class _OnboardingPageState extends State<OnboardingPage> {
 
   Widget _buildBottomBar(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final isLiquid = LiquidStyleScope.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     final row = Row(
       children: [
@@ -574,25 +542,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
       ],
     );
 
-    if (!isLiquid) {
-      return Material(
-        color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(28),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: row,
-        ),
-      );
-    }
-
-    return GlassContainer.card(
-      useOwnLayer: true,
-      shape: const LiquidRoundedSuperellipse(borderRadius: 28),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      color: isDark
-          ? cs.surfaceContainerHigh.withValues(alpha: 0.48)
-          : Colors.white.withValues(alpha: 0.62),
-      child: row,
+    return Material(
+      color: cs.surfaceContainerHigh,
+      borderRadius: BorderRadius.circular(28),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: row,
+      ),
     );
   }
 }

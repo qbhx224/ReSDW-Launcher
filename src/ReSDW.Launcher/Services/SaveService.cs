@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Compression;
 using System.Xml.Linq;
 using Newtonsoft.Json;
@@ -5,7 +6,7 @@ using ReSDW.Launcher.Core;
 
 namespace ReSDW.Launcher.Services;
 
-public sealed class SaveItemDto
+public sealed record SaveItemDto
 {
     [JsonProperty("folderName")] public string FolderName { get; set; } = string.Empty;
     [JsonProperty("farmName")] public string FarmName { get; set; } = string.Empty;
@@ -45,61 +46,92 @@ public sealed class BackupListItemDto
 
 public static class SaveService
 {
+    private sealed record CachedSave(DateTime DirectoryTime, DateTime InfoTime, long InfoLength, SaveItemDto Metadata);
+    private static readonly ConcurrentDictionary<string, CachedSave> MetadataCache = new();
+
+    public static string ResolveExistingSaveDir(string folderName)
+    {
+        string primary = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
+        if (Directory.Exists(primary)) return primary;
+        string hidden = PathsConfig.ResolveSafeChild(PathsConfig.HiddenSavesDir, folderName);
+        if (Directory.Exists(hidden)) return hidden;
+        throw new DirectoryNotFoundException($"存档目录不存在: {folderName}");
+    }
+
     public static List<SaveItemDto> ListSaves()
     {
         PathsConfig.EnsureCoreDirectories();
+        var backupDirs = PluginConfigService.TryGetSaveBackupDirs();
         var results = new List<SaveItemDto>();
-        if (!Directory.Exists(PathsConfig.SavesDir)) return results;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (string dir in Directory.EnumerateDirectories(PathsConfig.SavesDir))
+        foreach (string root in new[] { PathsConfig.SavesDir, PathsConfig.HiddenSavesDir })
         {
-            string infoFile = Path.Combine(dir, "SaveGameInfo");
-            if (!File.Exists(infoFile)) continue;
-
-            var dto = new SaveItemDto
+            if (!Directory.Exists(root)) continue;
+            foreach (string dir in Directory.EnumerateDirectories(root))
             {
-                FolderName = Path.GetFileName(dir),
-                LastModified = Directory.GetLastWriteTime(dir).ToString("yyyy-MM-dd HH:mm"),
-                SizeBytes = AtomicFile.ComputeDirectorySize(dir)
-            };
+                string folderName = Path.GetFileName(dir);
+                if (!seen.Add(folderName)) continue;
+                var info = new FileInfo(Path.Combine(dir, "SaveGameInfo"));
+                if (!info.Exists) continue;
+                var dto = ReadSaveMetadata(dir, folderName, info);
 
-            try
-            {
-                var doc = XDocument.Load(infoFile);
-                dto.PlayerName = doc.Root?.Element("name")?.Value ?? dto.FolderName;
-                dto.FarmName = doc.Root?.Element("farmName")?.Value ?? dto.FolderName;
-                long.TryParse(doc.Root?.Element("money")?.Value, out long money);
-                dto.Money = money;
-                dto.Season = doc.Root?.Element("seasonForSaveGame")?.Value ?? "spring";
-                int.TryParse(doc.Root?.Element("dayOfMonthForSaveGame")?.Value, out int day);
-                int.TryParse(doc.Root?.Element("yearForSaveGame")?.Value, out int year);
-                dto.Day = day > 0 ? day : 1;
-                dto.Year = year > 0 ? year : 1;
+                if (backupDirs is { } backup)
+                {
+                    dto.QuickSave = PluginConfigService.ReadQuickSaveSnapshot(backup.QuickSavesDir, dto.FolderName);
+                    var (hasMorning, morningTime) = PluginConfigService.CheckMorningRollingBackup(backup.RollingBackupsDir, dto.FolderName);
+                    dto.HasMorningBackup = hasMorning;
+                    dto.MorningBackupTime = morningTime;
+                }
+
+                results.Add(dto);
             }
-            catch
-            {
-                dto.FarmName = dto.FolderName;
-            }
-
-            if (PluginConfigService.IsSaveBackupPluginInstalled())
-            {
-                dto.QuickSave = PluginConfigService.ReadQuickSaveSnapshot(dto.FolderName);
-                var (hasMorning, morningTime) = PluginConfigService.CheckMorningRollingBackup(dto.FolderName);
-                dto.HasMorningBackup = hasMorning;
-                dto.MorningBackupTime = morningTime;
-            }
-
-            results.Add(dto);
         }
 
         return results.OrderByDescending(x => x.LastModified).ToList();
     }
 
+    private static SaveItemDto ReadSaveMetadata(string dir, string folderName, FileInfo info)
+    {
+        var dirTime = Directory.GetLastWriteTimeUtc(dir);
+        var infoTime = info.LastWriteTimeUtc;
+        long infoLength = info.Length;
+        if (MetadataCache.TryGetValue(dir, out var cached) && cached.DirectoryTime == dirTime &&
+            cached.InfoTime == infoTime && cached.InfoLength == infoLength)
+            return cached.Metadata with { };
+
+        var dto = new SaveItemDto
+        {
+            FolderName = folderName,
+            LastModified = dirTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+            SizeBytes = AtomicFile.ComputeDirectorySize(dir)
+        };
+        try
+        {
+            var doc = XDocument.Load(info.FullName);
+            dto.PlayerName = doc.Root?.Element("name")?.Value ?? dto.FolderName;
+            dto.FarmName = doc.Root?.Element("farmName")?.Value ?? dto.FolderName;
+            long.TryParse(doc.Root?.Element("money")?.Value, out long money);
+            dto.Money = money;
+            dto.Season = NormalizeSeason(
+                doc.Root?.Element("seasonForSaveGame")?.Value,
+                doc.Root?.Element("dateStringForSaveGame")?.Value);
+            int.TryParse(doc.Root?.Element("dayOfMonthForSaveGame")?.Value, out int day);
+            int.TryParse(doc.Root?.Element("yearForSaveGame")?.Value, out int year);
+            dto.Day = day > 0 ? day : 1;
+            dto.Year = year > 0 ? year : 1;
+            MetadataCache[dir] = new CachedSave(dirTime, infoTime, infoLength, dto with { });
+        }
+        catch
+        {
+            dto.FarmName = dto.FolderName;
+        }
+        return dto;
+    }
+
     public static string BackupSave(string folderName)
     {
-        string saveDir = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
-        if (!Directory.Exists(saveDir))
-            throw new DirectoryNotFoundException($"存档目录不存在: {folderName}");
+        string saveDir = ResolveExistingSaveDir(folderName);
 
         string farmName = folderName;
         string infoFile = Path.Combine(saveDir, "SaveGameInfo");
@@ -144,9 +176,7 @@ public static class SaveService
     /// </summary>
     public static (string zipPath, string fileName) ExportSaveForShare(string folderName)
     {
-        string saveDir = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
-        if (!Directory.Exists(saveDir))
-            throw new DirectoryNotFoundException($"存档目录不存在: {folderName}");
+        string saveDir = ResolveExistingSaveDir(folderName);
 
         string farmName = folderName;
         int year = 0, day = 0;
@@ -160,7 +190,9 @@ public static class SaveService
                 farmName = doc.Root?.Element("farmName")?.Value ?? folderName;
                 int.TryParse(doc.Root?.Element("yearForSaveGame")?.Value, out year);
                 int.TryParse(doc.Root?.Element("dayOfMonthForSaveGame")?.Value, out day);
-                season = doc.Root?.Element("seasonForSaveGame")?.Value ?? string.Empty;
+                season = NormalizeSeason(
+                    doc.Root?.Element("seasonForSaveGame")?.Value,
+                    doc.Root?.Element("dateStringForSaveGame")?.Value);
             }
             catch { }
         }
@@ -199,6 +231,33 @@ public static class SaveService
         }
 
         return (zipPath, fileName);
+    }
+
+    /// <summary>
+    /// Stardew Valley SaveGameInfo stores seasonForSaveGame as an integer (0=spring, 1=summer, 2=fall, 3=winter),
+    /// while some mod/save formats use string names ("spring", "summer", "fall", "winter").
+    /// </summary>
+    private static string NormalizeSeason(string? raw, string? dateStringFallback = null)
+    {
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            return raw.Trim().ToLowerInvariant() switch
+            {
+                "0" or "spring" => "spring",
+                "1" or "summer" => "summer",
+                "2" or "fall" or "autumn" => "fall",
+                "3" or "winter" => "winter",
+                _ => "spring"
+            };
+        }
+        if (!string.IsNullOrWhiteSpace(dateStringFallback))
+        {
+            string d = dateStringFallback.ToLowerInvariant();
+            if (d.Contains("summer") || d.Contains("夏")) return "summer";
+            if (d.Contains("fall") || d.Contains("autumn") || d.Contains("秋")) return "fall";
+            if (d.Contains("winter") || d.Contains("冬")) return "winter";
+        }
+        return "spring";
     }
 
     private static string SanitizeFileName(string raw)
@@ -277,52 +336,175 @@ public static class SaveService
 
     private static (int imported, int skipped) ImportSaveZipInternal(string zipPath, bool overwriteExisting)
     {
-        PathsConfig.EnsureCoreDirectories();
-        int imported = 0;
-        int skipped = 0;
+        PathsConfig.EnsureCoreDirectories(force: true);
+        string stageDir = Path.Combine(PathsConfig.StagingDir, $"save-stage-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(stageDir);
 
-        using var zip = ZipFile.OpenRead(zipPath);
-        foreach (var entry in zip.Entries)
+        try
         {
-            if (string.IsNullOrEmpty(entry.Name)) continue;
-            string rel = entry.FullName.Replace('\\', '/').TrimStart('/');
-            if (rel.Equals("resdw-backup.json", StringComparison.OrdinalIgnoreCase)) continue;
-            if (rel.StartsWith("Saves/", StringComparison.OrdinalIgnoreCase))
-                rel = rel.Substring("Saves/".Length);
-            if (string.IsNullOrWhiteSpace(rel)) continue;
-
-            string dest = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, rel);
-            if (!overwriteExisting && File.Exists(dest))
+            // Support both .zip and .7z archives cleanly via staging extraction
+            if (!NativeCoreInterop.TryExtractArchive(zipPath, stageDir, out _, out _))
             {
-                if (entry.Name.Equals("SaveGameInfo", StringComparison.OrdinalIgnoreCase))
-                    skipped++;
-                continue;
+                using var zip = ZipFile.OpenRead(zipPath);
+                foreach (var entry in zip.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name)) continue;
+                    string rel = entry.FullName.Replace('\\', '/').TrimStart('/');
+                    if (rel.Equals("resdw-backup.json", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.IsNullOrWhiteSpace(rel)) continue;
+
+                    string dest = PathsConfig.ResolveSafeChild(stageDir, rel);
+                    string? parent = Path.GetDirectoryName(dest);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    entry.ExtractToFile(dest, overwrite: true);
+                }
             }
 
-            string? parent = Path.GetDirectoryName(dest);
-            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-            entry.ExtractToFile(dest, overwrite: overwriteExisting);
-            if (entry.Name.Equals("SaveGameInfo", StringComparison.OrdinalIgnoreCase))
+            // Recursively locate every actual save folder (containing SaveGameInfo),
+            // stripping any number of outer wrapper directories (e.g. "好友存档/FarmA_123/SaveGameInfo")
+            var saveDirs = new List<string>();
+            FindSaveDirectoriesRecursive(stageDir, saveDirs);
+
+            int imported = 0;
+            int skipped = 0;
+            var importedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string srcDir in saveDirs)
+            {
+                string folderName = ResolveSaveFolderName(srcDir, stageDir);
+                if (string.IsNullOrWhiteSpace(folderName)) continue;
+
+                string destPrimary = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
+                string destHidden = PathsConfig.ResolveSafeChild(PathsConfig.HiddenSavesDir, folderName);
+                bool alreadyExists = Directory.Exists(destPrimary) || Directory.Exists(destHidden);
+
+                if (!overwriteExisting && alreadyExists)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                string targetDir = Directory.Exists(destHidden) && !Directory.Exists(destPrimary)
+                    ? destHidden
+                    : destPrimary;
+
+                if (overwriteExisting && Directory.Exists(targetDir))
+                {
+                    Directory.Delete(targetDir, recursive: true);
+                }
+
+                MoveOrCopyDirectory(srcDir, targetDir);
                 imported++;
+                importedFolders.Add(folderName);
+            }
+
+            if (importedFolders.Count > 0)
+                ModProfileService.MarkSavesAsKnown(importedFolders);
+
+            // Remove stale EMERGENCY_SAVE to avoid crash loop on imported/restored saves
+            AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.SavesDir, "EMERGENCY_SAVE"));
+            AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.HiddenSavesDir, "EMERGENCY_SAVE"));
+            return (imported, skipped);
+        }
+        finally
+        {
+            try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true); } catch { }
+        }
+    }
+
+    private static void FindSaveDirectoriesRecursive(string rootDir, List<string> output)
+    {
+        if (!Directory.Exists(rootDir)) return;
+        string infoFile = Path.Combine(rootDir, "SaveGameInfo");
+        if (File.Exists(infoFile))
+        {
+            output.Add(rootDir);
+            return;
+        }
+        foreach (string child in Directory.EnumerateDirectories(rootDir))
+        {
+            string name = Path.GetFileName(child);
+            if (name.StartsWith('.') || name.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
+                continue;
+            FindSaveDirectoriesRecursive(child, output);
+        }
+    }
+
+    private static string ResolveSaveFolderName(string srcDir, string stageRoot)
+    {
+        string srcFull = Path.GetFullPath(srcDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string stageFull = Path.GetFullPath(stageRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        if (!string.Equals(srcFull, stageFull, StringComparison.OrdinalIgnoreCase))
+        {
+            string candidate = Path.GetFileName(srcFull);
+            if (!string.IsNullOrWhiteSpace(candidate) &&
+                !candidate.Equals("Saves", StringComparison.OrdinalIgnoreCase))
+            {
+                return candidate;
+            }
         }
 
-        // Remove stale EMERGENCY_SAVE to avoid crash loop on imported/restored saves
-        AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.SavesDir, "EMERGENCY_SAVE"));
-        AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.HiddenSavesDir, "EMERGENCY_SAVE"));
-        return (imported, skipped);
+        // Fallback if SaveGameInfo was zipped flat at archive root without a save folder:
+        // look for companion main save file (e.g. "FarmName_123456789")
+        foreach (string file in Directory.EnumerateFiles(srcDir))
+        {
+            string fn = Path.GetFileName(file);
+            if (fn.Equals("SaveGameInfo", StringComparison.OrdinalIgnoreCase) ||
+                fn.Equals("resdw-backup.json", StringComparison.OrdinalIgnoreCase) ||
+                fn.EndsWith("_old", StringComparison.OrdinalIgnoreCase) ||
+                fn.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (fn.Contains('_') && char.IsDigit(fn[^1]))
+                return fn;
+        }
+
+        // Last resort: infer from SaveGameInfo XML
+        try
+        {
+            var doc = XDocument.Load(Path.Combine(srcDir, "SaveGameInfo"));
+            string farm = SanitizeFileName(doc.Root?.Element("farmName")?.Value ?? "ImportedFarm");
+            string uid = doc.Root?.Element("uniqueIDForThisGame")?.Value ?? DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
+            return $"{farm}_{uid}";
+        }
+        catch
+        {
+            return $"ImportedSave_{DateTime.Now:yyyyMMddHHmmss}";
+        }
+    }
+
+    private static void MoveOrCopyDirectory(string src, string dst)
+    {
+        string? parent = Path.GetDirectoryName(dst);
+        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+        try
+        {
+            Directory.Move(src, dst);
+        }
+        catch (IOException)
+        {
+            Directory.CreateDirectory(dst);
+            foreach (string file in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(src, file);
+                string targetFile = Path.Combine(dst, rel);
+                string? targetParent = Path.GetDirectoryName(targetFile);
+                if (!string.IsNullOrEmpty(targetParent)) Directory.CreateDirectory(targetParent);
+                File.Copy(file, targetFile, overwrite: true);
+            }
+        }
     }
 
     public static void DeleteSave(string folderName)
     {
         if (string.IsNullOrWhiteSpace(folderName))
             throw new ArgumentException("无效的存档名称");
-        string saveDir = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
-        if (!Directory.Exists(saveDir))
-            throw new DirectoryNotFoundException($"存档目录不存在: {folderName}");
+        string saveDir = ResolveExistingSaveDir(folderName);
         if (!File.Exists(Path.Combine(saveDir, "SaveGameInfo")))
             throw new InvalidOperationException($"拒绝删除不含 SaveGameInfo 的目录: {folderName}");
 
         Directory.Delete(saveDir, recursive: true);
+        ModProfileService.RemoveSaveTracking(folderName);
     }
 
     public static void DeleteBackup(string backupFileName)
