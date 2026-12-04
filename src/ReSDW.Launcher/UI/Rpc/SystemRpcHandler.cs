@@ -40,8 +40,9 @@ public sealed class SystemRpcHandler
             case "getStatus":
             {
                 StardewApkTool.Refresh();
-                var mods = ModService.ScanMods();
-                var modFixes = ModFixService.ListPlugins();
+                var pluginScan = new Lazy<List<ModFixPluginDto>>(ModFixService.ListPlugins);
+                var mods = ModService.ScanMods(ensureDirectories: true, installedPlugins: pluginScan);
+                var modFixes = pluginScan.Value;
                 var saves = SaveService.ListSaves();
                 resultTask = Task.FromResult<object?>(BuildStatusObject(mods, saves, modFixes));
                 return true;
@@ -103,6 +104,56 @@ public sealed class SystemRpcHandler
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
 
+            case "openUrl":
+            {
+                string url = (payload["url"]?.ToString() ?? "").Trim();
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) ||
+                    (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+                    throw new ArgumentException("仅支持打开 http/https 链接");
+                _platform.OpenUrl(url);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
+
+            case "exportDiagnosticBundle":
+                resultTask = Task.Run<object?>(() =>
+                {
+                    var (zipPath, fileName) = DiagnosticsService.ExportDiagnosticBundleZip();
+                    _platform.ShareFile(zipPath, fileName, "application/zip", "分享测试诊断包");
+                    return new { ok = true, fileName };
+                });
+                return true;
+
+            case "canInstallPackages":
+                resultTask = Task.FromResult<object?>(new { allowed = _platform.CanRequestPackageInstalls() });
+                return true;
+
+            case "openInstallPermissionSettings":
+                _platform.OpenInstallUnknownAppsSettings();
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "downloadAndInstallLauncherUpdate":
+                resultTask = DownloadAndInstallLauncherUpdateAsync();
+                return true;
+
+            case "installDownloadedLauncherApk":
+            {
+                string apkPath = (payload["apkPath"]?.ToString() ?? "").Trim();
+                string updateDir = Path.GetFullPath(Path.Combine(PathsConfig.CacheDir, "apk_updates"));
+                string fullApkPath = Path.GetFullPath(apkPath);
+                if (!fullApkPath.StartsWith(updateDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                    throw new UnauthorizedAccessException("仅允许安装应用更新缓存目录内的安装包");
+                if (!_platform.CanRequestPackageInstalls())
+                {
+                    resultTask = Task.FromResult<object?>(new { ok = true, needsPermission = true, apkPath = fullApkPath });
+                    return true;
+                }
+                _platform.InstallApk(fullApkPath);
+                resultTask = Task.FromResult<object?>(new { ok = true, needsPermission = false, apkPath = fullApkPath });
+                return true;
+            }
+
             case "getSystemTheme":
                 resultTask = Task.FromResult<object?>(
                     DynamicColorExtractor.GetSystemThemePayload(_platform.HostActivity));
@@ -118,7 +169,8 @@ public sealed class SystemRpcHandler
             case "launchGame":
                 resultTask = _gameLaunch.LaunchAsync(
                     payload["profileId"]?.ToString(),
-                    payload["saveFolderName"]?.ToString());
+                    payload["saveFolderName"]?.ToString(),
+                    payload["disableCriticalMods"]?.Value<bool>() == true);
                 return true;
 
             default:
@@ -246,9 +298,10 @@ public sealed class SystemRpcHandler
             StardewApkTool.Refresh();
             return true;
         }, fallback: false);
-        var modScan = new Lazy<ModScanResponseDto>(ModService.ScanMods);
+        var pluginScan = new Lazy<List<ModFixPluginDto>>(ModFixService.ListPlugins);
+        var modScan = new Lazy<ModScanResponseDto>(() => ModService.ScanMods(ensureDirectories: true, installedPlugins: pluginScan));
         var modsTask = ScanSnapshotPart<ModScanResponseDto?>("mods", () => modScan.Value, fallback: null);
-        var modFixesTask = ScanSnapshotPart<List<ModFixPluginDto>?>("plugins", ModFixService.ListPlugins, fallback: null);
+        var modFixesTask = ScanSnapshotPart<List<ModFixPluginDto>?>("plugins", () => pluginScan.Value, fallback: null);
         var savesTask = ScanSnapshotPart<List<SaveItemDto>?>("saves", SaveService.ListSaves, fallback: null);
         var profilesTask = ScanSnapshotPart<ModProfilesStoreDto?>("mod profiles",
             () => ModProfileService.LoadStore(modScan), fallback: null);
@@ -264,6 +317,9 @@ public sealed class SystemRpcHandler
         {
             status = BuildStatusObject(mods, saves, modFixes),
             mods = mods.Mods,
+            compatVersion = mods.CompatVersion,
+            compatIncompatibleCount = mods.CompatIncompatibleCount,
+            compatNeedsAttentionCount = mods.CompatNeedsAttentionCount,
             modFixes,
             saves,
             backups = (List<BackupListItemDto>?)null,
@@ -291,7 +347,7 @@ public sealed class SystemRpcHandler
 
     private static object BuildStatusObject(ModScanResponseDto mods, List<SaveItemDto> saves, List<ModFixPluginDto> modFixes)
     {
-        int issueModCount = mods.Mods.Count(m => m.Broken || m.IsDuplicate || m.MissingDependencies.Count > 0);
+        int issueModCount = mods.Mods.Count(m => m.Broken || m.IsDuplicate || m.MissingDependencies.Count > 0 || m.Compat?.HasIssue == true);
         string smapiVer = SmapiCoreManager.GetInstalledSmapiVersion();
         return new
         {
@@ -317,7 +373,38 @@ public sealed class SystemRpcHandler
             modFixTotalCount = modFixes.Count,
             saveCount = saves.Count,
             activeDataRoot = PathsConfig.ActiveDataRoot,
-            launcherVersion = StardewApkTool.GetLauncherVersionName()
+            launcherVersion = StardewApkTool.GetLauncherVersionName(),
+            launcherVersionCode = StardewApkTool.GetLauncherVersionCode()
+        };
+    }
+
+    private async Task<object?> DownloadAndInstallLauncherUpdateAsync()
+    {
+        var (apkPath, version, versionCode, fallbackUrl) = await OnlineRegistryService.DownloadOnlineLauncherApkAsync(
+            (msg, pct) => _platform.EmitDownloadProgress("launcher", msg, pct, done: pct >= 100));
+
+        if (!_platform.CanRequestPackageInstalls())
+        {
+            return new
+            {
+                ok = true,
+                needsPermission = true,
+                apkPath,
+                version,
+                versionCode,
+                fallbackUrl
+            };
+        }
+
+        _platform.InstallApk(apkPath);
+        return new
+        {
+            ok = true,
+            needsPermission = false,
+            apkPath,
+            version,
+            versionCode,
+            fallbackUrl
         };
     }
 

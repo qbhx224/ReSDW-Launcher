@@ -7,7 +7,7 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
 {
     private static readonly SemaphoreSlim LaunchGate = new(1, 1);
 
-    public async Task<object?> LaunchAsync(string? profileId, string? saveFolderName)
+    public async Task<object?> LaunchAsync(string? profileId, string? saveFolderName, bool disableCriticalMods = false)
     {
         if (!LaunchGate.Wait(0))
             throw new InvalidOperationException("正在准备启动游戏，请稍后");
@@ -16,6 +16,23 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
         {
             ModProfileService.ValidateLaunchTarget(profileId, saveFolderName);
             StardewApkTool.ValidateGameForLaunch();
+            if (SmapiCoreManager.IsGameRunning())
+            {
+                if (!SmapiCoreManager.IsInstalled ||
+                    !SmapiCoreManager.IsVersionSupported(SmapiCoreManager.GetInstalledSmapiVersion()) ||
+                    !GameCloner.IsCloneUpToDate() || disableCriticalMods ||
+                    ModProfileService.HasPendingLaunchChanges(profileId, saveFolderName))
+                {
+                    throw new InvalidOperationException("游戏仍在后台运行，请先退出游戏后再切换方案或重新启动");
+                }
+
+                const string message = "游戏正在运行，已为你切回游戏";
+                await platform.LaunchSmapiGameAsync(PathsConfig.ModsDir);
+                platform.ShowToast(message);
+                platform.EmitProgress("launch", message, 100, done: true);
+                return new { ok = true };
+            }
+
             await PrepareAsync();
 
             var moves = new List<(string OriginalPath, string MovedPath)>();
@@ -24,7 +41,7 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
             {
                 try
                 {
-                    applied = ModProfileService.ApplyLaunchChanges(profileId, saveFolderName, moves);
+                    applied = ModProfileService.ApplyLaunchChanges(profileId, saveFolderName, moves, disableCriticalMods);
                     await platform.LaunchSmapiGameAsync(PathsConfig.ModsDir);
                 }
                 catch (Exception ex)

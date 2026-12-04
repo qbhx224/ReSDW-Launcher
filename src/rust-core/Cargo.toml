@@ -8,6 +8,7 @@ name = "resdw_core"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+encoding_rs = "0.8"
 lz4_flex = { version = "0.11", default-features = false, features = ["std"] }
 rayon = "1.10"
 serde = { version = "1", features = ["derive"] }

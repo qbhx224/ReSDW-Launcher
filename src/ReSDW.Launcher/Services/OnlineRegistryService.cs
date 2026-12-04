@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using Mono.Cecil;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -22,7 +23,7 @@ public static class OnlineRegistryService
 {
     private static readonly HttpClient Http = new()
     {
-        Timeout = TimeSpan.FromSeconds(18)
+        Timeout = Timeout.InfiniteTimeSpan
     };
 
     private static readonly List<MirrorEndpoint> DefaultMirrors = new()
@@ -33,6 +34,7 @@ public static class OnlineRegistryService
     };
 
     private static readonly object CacheLock = new();
+    private static readonly SemaphoreSlim CompatUpdateGate = new(1, 1);
     private static JObject? _cachedRawRegistry;
     private static DateTime _cacheAtUtc = DateTime.MinValue;
     private static MirrorEndpoint? _lastWorkingMirror;
@@ -40,7 +42,15 @@ public static class OnlineRegistryService
 
     static OnlineRegistryService()
     {
-        Http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ReSDW-Launcher/1.0");
+        string ver = "0.9.0-beta.1";
+        try
+        {
+            string detected = StardewApkTool.GetLauncherVersionName();
+            if (!string.IsNullOrWhiteSpace(detected) && detected != "unknown")
+                ver = detected;
+        }
+        catch { }
+        Http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"ReSDW-Launcher/{ver}");
     }
 
     private static List<MirrorEndpoint> GetOrderedMirrors()
@@ -149,6 +159,12 @@ public static class OnlineRegistryService
     public static async Task<object> FetchRegistryStatusAsync(bool forceRefresh = false)
     {
         var (raw, usedMirror) = await FetchRawRegistryAsync(forceRefresh);
+        if (raw["compat"] is JObject compat &&
+            compat["path"] is JValue { Value: string path } && path == "compat/mod-compat.json" &&
+            compat["sha256"] is JValue { Value: string { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit))
+        {
+            _ = Task.Run(() => RefreshModCompatAsync(path, hash));
+        }
 
         // Build SMAPI status
         bool smapiInstalled = SmapiCoreManager.IsInstalled;
@@ -213,12 +229,50 @@ public static class OnlineRegistryService
             }
         }
 
+        // Build Launcher self-update status
+        string installedLauncherVer = StardewApkTool.GetLauncherVersionName();
+        long installedLauncherCode = StardewApkTool.GetLauncherVersionCode();
+        object? launcherDto = null;
+        if (raw["launcher"] is JObject ln)
+        {
+            string remoteVer = ln["version"]?.ToString()?.Trim() ?? "";
+            long remoteCode = ln["versionCode"]?.Value<long>() ?? 0;
+            string relPath = ln["path"]?.ToString()?.Trim() ?? "";
+            string directUrl = ln["downloadUrl"]?.ToString()?.Trim() ?? "";
+            string resolvedDownloadUrl = !string.IsNullOrWhiteSpace(directUrl)
+                ? directUrl
+                : (!string.IsNullOrWhiteSpace(relPath)
+                    ? $"{usedMirror.BaseUrl}/{relPath.TrimStart('/')}"
+                    : "");
+
+            bool hasUpdate = remoteCode > 0
+                ? remoteCode > installedLauncherCode
+                : (!string.IsNullOrWhiteSpace(remoteVer) &&
+                   SmapiCoreManager.CompareSemVer(remoteVer, installedLauncherVer) > 0);
+
+            launcherDto = new
+            {
+                version = remoteVer,
+                versionCode = remoteCode,
+                publishedAt = ln["publishedAt"]?.ToString() ?? "",
+                changelog = ln["changelog"]?.ToString() ?? "",
+                path = relPath,
+                downloadUrl = resolvedDownloadUrl,
+                sizeBytes = ln["sizeBytes"]?.Value<long>() ?? 0,
+                sha256 = ln["sha256"]?.ToString() ?? "",
+                installedVersion = installedLauncherVer,
+                installedVersionCode = installedLauncherCode,
+                status = hasUpdate ? "update_available" : "up_to_date"
+            };
+        }
+
         return new
         {
             updatedAt = raw["updatedAt"]?.ToString() ?? "",
             activeMirrorId = usedMirror.Id,
             activeMirrorName = usedMirror.Name,
             mirrors = GetOrderedMirrors(),
+            launcher = launcherDto,
             smapi = smapiDto,
             plugins = pluginsOut
         };
@@ -333,6 +387,97 @@ public static class OnlineRegistryService
         }
     }
 
+    public static async Task<(string apkPath, string version, long versionCode, string fallbackUrl)> DownloadOnlineLauncherApkAsync(
+        Action<string, int>? onProgress = null)
+    {
+        onProgress?.Invoke("正在获取最新版本信息...", 4);
+        var (raw, usedMirror) = await FetchRawRegistryAsync(forceRefresh: true);
+        var ln = raw["launcher"] as JObject
+            ?? throw new InvalidOperationException("在线清单暂未发布启动器更新包");
+
+        string targetVer = ln["version"]?.ToString()?.Trim() ?? "";
+        long targetCode = ln["versionCode"]?.Value<long>() ?? 0;
+        string relPath = ln["path"]?.ToString()?.Trim() ?? "";
+        string directUrl = ln["downloadUrl"]?.ToString()?.Trim() ?? "";
+        string expectedSha = ln["sha256"]?.ToString()?.Trim() ?? "";
+        string fallbackUrl = !string.IsNullOrWhiteSpace(directUrl)
+            ? directUrl
+            : (!string.IsNullOrWhiteSpace(relPath)
+                ? $"{usedMirror.BaseUrl}/{relPath.TrimStart('/')}"
+                : "");
+
+        if (string.IsNullOrWhiteSpace(relPath) && string.IsNullOrWhiteSpace(directUrl))
+            throw new InvalidOperationException("在线清单缺少安装包下载地址");
+
+        string updateDir = Path.Combine(PathsConfig.CacheDir, "apk_updates");
+        Directory.CreateDirectory(updateDir);
+
+        string safeVer = string.IsNullOrWhiteSpace(targetVer)
+            ? (targetCode > 0 ? $"v{targetCode}" : "latest")
+            : new string(targetVer.Select(ch => char.IsLetterOrDigit(ch) || ch == '.' || ch == '-' ? ch : '_').ToArray());
+        string apkPath = Path.Combine(updateDir, $"resdw-launcher-{safeVer}.apk");
+
+        // Reuse already downloaded & SHA-256 verified APK when retrying after granting install permission
+        if (File.Exists(apkPath) && !string.IsNullOrWhiteSpace(expectedSha))
+        {
+            string cachedSha = ComputeSha256Hex(apkPath);
+            if (string.Equals(cachedSha, expectedSha, StringComparison.OrdinalIgnoreCase))
+            {
+                onProgress?.Invoke($"安装包已就绪 (v{targetVer})，正在准备安装...", 100);
+                return (apkPath, targetVer, targetCode, fallbackUrl);
+            }
+        }
+
+        // Remove stale APK files in update cache before downloading new package
+        foreach (string stale in Directory.GetFiles(updateDir, "*.apk"))
+        {
+            if (!string.Equals(stale, apkPath, StringComparison.OrdinalIgnoreCase))
+                AtomicFile.TryDeleteFile(stale);
+        }
+
+        string tempApk = apkPath + ".part";
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(relPath))
+            {
+                await DownloadVerifiedAsync(
+                    relPath,
+                    expectedSha,
+                    tempApk,
+                    pct =>
+                    {
+                        int mapped = 6 + (int)(pct * 0.90);
+                        onProgress?.Invoke($"正在下载 ReSDW Launcher v{targetVer} ({pct}%)...", mapped);
+                    },
+                    timeout: TimeSpan.FromMinutes(5),
+                    extraFallbackUrl: directUrl);
+            }
+            else
+            {
+                await DownloadDirectVerifiedAsync(
+                    directUrl,
+                    expectedSha,
+                    tempApk,
+                    pct =>
+                    {
+                        int mapped = 6 + (int)(pct * 0.90);
+                        onProgress?.Invoke($"正在下载 ReSDW Launcher v{targetVer} ({pct}%)...", mapped);
+                    },
+                    timeout: TimeSpan.FromMinutes(5));
+            }
+
+            if (File.Exists(apkPath))
+                File.Delete(apkPath);
+            File.Move(tempApk, apkPath);
+            onProgress?.Invoke("SHA-256 校验通过，正在调起安装器...", 100);
+            return (apkPath, targetVer, targetCode, fallbackUrl);
+        }
+        finally
+        {
+            AtomicFile.TryDeleteFile(tempApk);
+        }
+    }
+
     public static async Task<List<object>> TestMirrorsAsync()
     {
         var mirrors = GetOrderedMirrors();
@@ -357,58 +502,57 @@ public static class OnlineRegistryService
         return (await Task.WhenAll(tasks)).ToList();
     }
 
-    private static async Task DownloadVerifiedAsync(string relativePath, string expectedSha256, string destPath, Action<int>? onPercent)
+    private static async Task RefreshModCompatAsync(string path, string expectedSha256)
+    {
+        if (!CompatUpdateGate.Wait(0))
+            return;
+
+        string? tempPath = null;
+        try
+        {
+            string cachePath = PathsConfig.ModCompatPath;
+            if (File.Exists(cachePath) && ComputeSha256Hex(cachePath).Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            Directory.CreateDirectory(PathsConfig.StagingDir);
+            tempPath = Path.Combine(PathsConfig.StagingDir, $"mod-compat-{Guid.NewGuid():N}.json");
+            await DownloadVerifiedAsync(path, expectedSha256, tempPath, onPercent: null);
+            byte[] bytes = await File.ReadAllBytesAsync(tempPath);
+            string json = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
+            if (!ModCompatService.TryUpdateCacheFromRemote(json, expectedSha256))
+                PathsConfig.AppendLauncherLog("Compatibility catalog update was rejected.");
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"Compatibility catalog update failed: {ex.Message}");
+        }
+        finally
+        {
+            if (tempPath is not null)
+                AtomicFile.TryDeleteFile(tempPath);
+            CompatUpdateGate.Release();
+        }
+    }
+
+    private static async Task DownloadVerifiedAsync(
+        string relativePath,
+        string expectedSha256,
+        string destPath,
+        Action<int>? onPercent,
+        TimeSpan? timeout = null,
+        string? extraFallbackUrl = null)
     {
         string cleanRel = relativePath.TrimStart('/');
         var mirrors = GetOrderedMirrors();
         var errors = new List<string>();
+        var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(45);
 
         foreach (var mirror in mirrors)
         {
             string url = $"{mirror.BaseUrl}/{cleanRel}";
             try
             {
-                AtomicFile.TryDeleteFile(destPath);
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-                using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                resp.EnsureSuccessStatusCode();
-
-                long total = resp.Content.Headers.ContentLength ?? -1;
-                long read = 0;
-                int lastPct = -1;
-
-                using (var input = await resp.Content.ReadAsStreamAsync(cts.Token))
-                using (var output = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
-                {
-                    byte[] buffer = new byte[16384];
-                    int n;
-                    while ((n = await input.ReadAsync(buffer, cts.Token)) > 0)
-                    {
-                        await output.WriteAsync(buffer.AsMemory(0, n), cts.Token);
-                        read += n;
-                        if (total > 0 && onPercent != null)
-                        {
-                            int pct = (int)Math.Clamp(read * 100 / total, 0, 100);
-                            if (pct != lastPct)
-                            {
-                                lastPct = pct;
-                                onPercent(pct);
-                            }
-                        }
-                    }
-                }
-
-                if (!string.IsNullOrWhiteSpace(expectedSha256))
-                {
-                    string actualSha = ComputeSha256Hex(destPath);
-                    if (!string.Equals(actualSha, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
-                    {
-                        AtomicFile.TryDeleteFile(destPath);
-                        throw new InvalidDataException($"文件校验失败 (SHA-256 不匹配)");
-                    }
-                }
-
-                onPercent?.Invoke(100);
+                await DownloadSingleUrlVerifiedAsync(url, expectedSha256, destPath, onPercent, effectiveTimeout);
                 lock (CacheLock) { _lastWorkingMirror = mirror; }
                 PathsConfig.AppendLauncherLog($"Downloaded & verified {cleanRel} via {mirror.Id}");
                 return;
@@ -421,7 +565,92 @@ public static class OnlineRegistryService
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(extraFallbackUrl))
+        {
+            try
+            {
+                await DownloadSingleUrlVerifiedAsync(extraFallbackUrl, expectedSha256, destPath, onPercent, effectiveTimeout);
+                PathsConfig.AppendLauncherLog($"Downloaded & verified {cleanRel} via fallback URL");
+                return;
+            }
+            catch (Exception ex)
+            {
+                AtomicFile.TryDeleteFile(destPath);
+                errors.Add($"备用直链: {ex.Message}");
+                PathsConfig.AppendLauncherLog($"Download failed via fallback URL ({extraFallbackUrl}): {ex.Message}");
+            }
+        }
+
         throw new IOException($"所有下载线路均失败：{string.Join("；", errors)}");
+    }
+
+    private static async Task DownloadDirectVerifiedAsync(
+        string url,
+        string expectedSha256,
+        string destPath,
+        Action<int>? onPercent,
+        TimeSpan timeout)
+    {
+        try
+        {
+            await DownloadSingleUrlVerifiedAsync(url, expectedSha256, destPath, onPercent, timeout);
+            PathsConfig.AppendLauncherLog($"Downloaded & verified direct URL ({url})");
+        }
+        catch (Exception ex)
+        {
+            AtomicFile.TryDeleteFile(destPath);
+            throw new IOException($"下载失败：{ex.Message}", ex);
+        }
+    }
+
+    private static async Task DownloadSingleUrlVerifiedAsync(
+        string url,
+        string expectedSha256,
+        string destPath,
+        Action<int>? onPercent,
+        TimeSpan timeout)
+    {
+        AtomicFile.TryDeleteFile(destPath);
+        using var cts = new CancellationTokenSource(timeout);
+        using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        resp.EnsureSuccessStatusCode();
+
+        long total = resp.Content.Headers.ContentLength ?? -1;
+        long read = 0;
+        int lastPct = -1;
+
+        using (var input = await resp.Content.ReadAsStreamAsync(cts.Token))
+        using (var output = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            byte[] buffer = new byte[32768];
+            int n;
+            while ((n = await input.ReadAsync(buffer, cts.Token)) > 0)
+            {
+                await output.WriteAsync(buffer.AsMemory(0, n), cts.Token);
+                read += n;
+                if (total > 0 && onPercent != null)
+                {
+                    int pct = (int)Math.Clamp(read * 100 / total, 0, 100);
+                    if (pct != lastPct)
+                    {
+                        lastPct = pct;
+                        onPercent(pct);
+                    }
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedSha256))
+        {
+            string actualSha = ComputeSha256Hex(destPath);
+            if (!string.Equals(actualSha, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                AtomicFile.TryDeleteFile(destPath);
+                throw new InvalidDataException("文件校验失败 (SHA-256 不匹配)");
+            }
+        }
+
+        onPercent?.Invoke(100);
     }
 
     private static bool IsSharedLibUpToDate(string sharedDllPath, string remoteVer)

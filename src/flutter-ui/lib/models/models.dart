@@ -20,6 +20,7 @@ class GameStatus {
   final int saveCount;
   final String activeDataRoot;
   final String launcherVersion;
+  final int launcherVersionCode;
 
   const GameStatus({
     required this.gameInstalled,
@@ -43,6 +44,7 @@ class GameStatus {
     required this.saveCount,
     required this.activeDataRoot,
     required this.launcherVersion,
+    this.launcherVersionCode = 0,
   });
 
   factory GameStatus.fromJson(Map<String, dynamic> j) => GameStatus(
@@ -67,7 +69,125 @@ class GameStatus {
         saveCount: (j['saveCount'] as num?)?.toInt() ?? 0,
         activeDataRoot: (j['activeDataRoot'] ?? '').toString(),
         launcherVersion: (j['launcherVersion'] ?? '').toString(),
+        launcherVersionCode: (j['launcherVersionCode'] as num?)?.toInt() ?? 0,
       );
+}
+
+class ModCompatPluginAction {
+  final String pluginId;
+  final String pluginName;
+  final bool installed;
+  final bool enabled;
+
+  const ModCompatPluginAction({
+    required this.pluginId,
+    this.pluginName = '',
+    this.installed = false,
+    this.enabled = false,
+  });
+
+  String get displayName => pluginName.isNotEmpty ? pluginName : pluginId;
+
+  factory ModCompatPluginAction.fromJson(Map<String, dynamic> json) =>
+      ModCompatPluginAction(
+        pluginId: (json['pluginId'] ?? '').toString(),
+        pluginName: (json['pluginName'] ?? '').toString().trim(),
+        installed: json['installed'] == true,
+        enabled: json['enabled'] == true,
+      );
+}
+
+class ModCompatInfo {
+  final String status;
+  final String severity;
+  final bool hasIssue;
+  final String title;
+  final String reason;
+  final String suggestion;
+  final String? minSmapiVersion;
+  final bool smapiTooOld;
+  final List<ModCompatPluginAction> plugins;
+
+  const ModCompatInfo({
+    required this.status,
+    this.severity = 'info',
+    this.hasIssue = false,
+    this.title = '',
+    this.reason = '',
+    this.suggestion = '',
+    this.minSmapiVersion,
+    this.smapiTooOld = false,
+    this.plugins = const [],
+  });
+
+  factory ModCompatInfo.fromJson(Map<String, dynamic> json) => ModCompatInfo(
+    status: (json['status'] ?? '').toString(),
+    severity: (json['severity'] ?? 'info').toString(),
+    hasIssue: json['hasIssue'] == true,
+    title: (json['title'] ?? '').toString(),
+    reason: (json['reason'] ?? '').toString(),
+    suggestion: (json['suggestion'] ?? '').toString(),
+    minSmapiVersion: json['minSmapiVersion']?.toString(),
+    smapiTooOld: json['smapiTooOld'] == true,
+    plugins: (json['plugins'] is List ? json['plugins'] as List : const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ModCompatPluginAction.fromJson)
+        .where((plugin) => plugin.pluginId.isNotEmpty)
+        .toList(),
+  );
+}
+
+class LaunchCompatMod {
+  final String uniqueId;
+  final String name;
+  final String folderPath;
+  final String title;
+  final String reason;
+  final String suggestion;
+
+  LaunchCompatMod.fromJson(Map<String, dynamic> json)
+    : uniqueId = (json['uniqueId'] ?? '').toString(),
+      name = (json['name'] ?? '').toString(),
+      folderPath = (json['folderPath'] ?? '').toString(),
+      title = (json['title'] ?? '').toString(),
+      reason = (json['reason'] ?? '').toString(),
+      suggestion = (json['suggestion'] ?? '').toString();
+}
+
+class LaunchCompatCheckResult {
+  final bool hasCritical;
+  final List<LaunchCompatMod> mods;
+
+  LaunchCompatCheckResult.fromJson(Map<String, dynamic> json)
+    : hasCritical = json['hasCritical'] == true,
+      mods = (json['mods'] is List ? json['mods'] as List : const [])
+          .whereType<Map<String, dynamic>>()
+          .map(LaunchCompatMod.fromJson)
+          .toList();
+}
+
+class ModScanResult {
+  final List<ModItem> mods;
+  final String compatVersion;
+  final int compatIncompatibleCount;
+  final int compatNeedsAttentionCount;
+
+  const ModScanResult({
+    this.mods = const [],
+    this.compatVersion = '',
+    this.compatIncompatibleCount = 0,
+    this.compatNeedsAttentionCount = 0,
+  });
+
+  factory ModScanResult.fromJson(Map<String, dynamic> json) => ModScanResult(
+    mods: (json['mods'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => ModItem.fromJson(Map<String, dynamic>.from(item)))
+        .toList(),
+    compatVersion: (json['compatVersion'] ?? '').toString(),
+    compatIncompatibleCount: (json['compatIncompatibleCount'] as num?)?.toInt() ?? 0,
+    compatNeedsAttentionCount: (json['compatNeedsAttentionCount'] as num?)?.toInt() ?? 0,
+  );
 }
 
 class ModItem {
@@ -80,12 +200,14 @@ class ModItem {
   final bool enabled;
   final bool hasConfig;
   final bool isContentPack;
+  final String? contentPackFor;
   final List<String> missingDependencies;
   final List<String> disabledDependencies;
   final bool isDuplicate;
   final bool broken;
   final String? brokenReason;
   final int installedAtMs;
+  final ModCompatInfo? compat;
 
   const ModItem({
     required this.uniqueId,
@@ -101,11 +223,15 @@ class ModItem {
     required this.disabledDependencies,
     required this.isDuplicate,
     required this.broken,
+    this.contentPackFor,
     this.brokenReason,
     this.installedAtMs = 0,
+    this.compat,
   });
 
-  bool get hasIssue => broken || isDuplicate || missingDependencies.isNotEmpty;
+  bool get hasCompatIssue => compat?.hasIssue == true;
+
+  bool get hasIssue => broken || isDuplicate || missingDependencies.isNotEmpty || hasCompatIssue;
 
   factory ModItem.fromJson(Map<String, dynamic> j) => ModItem(
         uniqueId: (j['uniqueId'] ?? '').toString(),
@@ -117,6 +243,10 @@ class ModItem {
         enabled: j['enabled'] == true,
         hasConfig: j['hasConfig'] == true,
         isContentPack: j['isContentPack'] == true,
+        contentPackFor: () {
+          final value = j['contentPackFor']?.toString().trim();
+          return value == null || value.isEmpty ? null : value;
+        }(),
         missingDependencies:
             (j['missingDependencies'] as List?)?.map((e) => e.toString()).toList() ?? const [],
         disabledDependencies:
@@ -125,6 +255,9 @@ class ModItem {
         broken: j['broken'] == true,
         brokenReason: j['brokenReason']?.toString(),
         installedAtMs: (j['installedAtMs'] as num?)?.toInt() ?? 0,
+        compat: j['compat'] is Map
+            ? ModCompatInfo.fromJson(Map<String, dynamic>.from(j['compat'] as Map))
+            : null,
       );
 }
 
@@ -301,6 +434,7 @@ class LauncherSettings {
   // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
   // final String activeProfile;
   final bool onboardingCompleted;
+  final int ignoredLauncherVersionCode;
 
   const LauncherSettings({
     this.theme = 'bay',
@@ -314,6 +448,7 @@ class LauncherSettings {
     this.downloadMirror = 'auto',
     // this.activeProfile = '默认配置',
     this.onboardingCompleted = false,
+    this.ignoredLauncherVersionCode = 0,
   });
 
   factory LauncherSettings.fromJson(Map<String, dynamic> j) {
@@ -331,6 +466,7 @@ class LauncherSettings {
       downloadMirror: (j['downloadMirror'] ?? 'auto').toString(),
       // activeProfile: (j['activeProfile'] ?? '默认配置').toString(),
       onboardingCompleted: j['onboardingCompleted'] == true,
+      ignoredLauncherVersionCode: (j['ignoredLauncherVersionCode'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -346,6 +482,7 @@ class LauncherSettings {
         'downloadMirror': downloadMirror,
         // 'activeProfile': activeProfile,
         'onboardingCompleted': onboardingCompleted,
+        'ignoredLauncherVersionCode': ignoredLauncherVersionCode,
       };
 
   LauncherSettings copyWith({
@@ -359,6 +496,7 @@ class LauncherSettings {
     bool? enableLaunchPreflight,
     String? downloadMirror,
     bool? onboardingCompleted,
+    int? ignoredLauncherVersionCode,
   }) =>
       LauncherSettings(
         theme: theme ?? this.theme,
@@ -372,6 +510,7 @@ class LauncherSettings {
         downloadMirror: downloadMirror ?? this.downloadMirror,
         // activeProfile: activeProfile,
         onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
+        ignoredLauncherVersionCode: ignoredLauncherVersionCode ?? this.ignoredLauncherVersionCode,
       );
 }
 
@@ -477,10 +616,55 @@ class OnlinePluginItem {
       );
 }
 
+class OnlineLauncherInfo {
+  final String version;
+  final int versionCode;
+  final String publishedAt;
+  final String changelog;
+  final String path;
+  final String downloadUrl;
+  final int sizeBytes;
+  final String sha256;
+  final String installedVersion;
+  final int installedVersionCode;
+  final String status; // update_available | up_to_date
+
+  const OnlineLauncherInfo({
+    required this.version,
+    required this.versionCode,
+    required this.publishedAt,
+    required this.changelog,
+    required this.path,
+    required this.downloadUrl,
+    required this.sizeBytes,
+    required this.sha256,
+    required this.installedVersion,
+    required this.installedVersionCode,
+    required this.status,
+  });
+
+  bool get hasUpdate => status == 'update_available';
+
+  factory OnlineLauncherInfo.fromJson(Map<String, dynamic> j) => OnlineLauncherInfo(
+        version: (j['version'] ?? '').toString(),
+        versionCode: (j['versionCode'] as num?)?.toInt() ?? 0,
+        publishedAt: (j['publishedAt'] ?? '').toString(),
+        changelog: (j['changelog'] ?? '').toString(),
+        path: (j['path'] ?? '').toString(),
+        downloadUrl: (j['downloadUrl'] ?? '').toString(),
+        sizeBytes: (j['sizeBytes'] as num?)?.toInt() ?? 0,
+        sha256: (j['sha256'] ?? '').toString(),
+        installedVersion: (j['installedVersion'] ?? '').toString(),
+        installedVersionCode: (j['installedVersionCode'] as num?)?.toInt() ?? 0,
+        status: (j['status'] ?? 'up_to_date').toString(),
+      );
+}
+
 class OnlineRegistryData {
   final String updatedAt;
   final String activeMirrorId;
   final String activeMirrorName;
+  final OnlineLauncherInfo? launcher;
   final OnlineSmapiInfo? smapi;
   final List<OnlinePluginItem> plugins;
 
@@ -488,6 +672,7 @@ class OnlineRegistryData {
     required this.updatedAt,
     required this.activeMirrorId,
     required this.activeMirrorName,
+    this.launcher,
     required this.smapi,
     required this.plugins,
   });
@@ -496,6 +681,9 @@ class OnlineRegistryData {
         updatedAt: (j['updatedAt'] ?? '').toString(),
         activeMirrorId: (j['activeMirrorId'] ?? '').toString(),
         activeMirrorName: (j['activeMirrorName'] ?? '').toString(),
+        launcher: j['launcher'] is Map
+            ? OnlineLauncherInfo.fromJson(Map<String, dynamic>.from(j['launcher'] as Map))
+            : null,
         smapi: j['smapi'] is Map
             ? OnlineSmapiInfo.fromJson(Map<String, dynamic>.from(j['smapi'] as Map))
             : null,

@@ -4,11 +4,13 @@ class _LogsSubPage extends StatefulWidget {
   final DiagnosticsSnapshot? initialDiag;
   final Future<void> Function() onRefreshParent;
   final void Function(String msg) onToast;
+  final ValueChanged<String> onViewMod;
 
   const _LogsSubPage({
     required this.initialDiag,
     required this.onRefreshParent,
     required this.onToast,
+    required this.onViewMod,
   });
 
   @override
@@ -52,7 +54,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
         _totalLines = log.totalLines;
       });
     } catch (e) {
-      widget.onToast('读取日志失败：$e');
+      widget.onToast('读取日志失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -67,7 +69,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
       await widget.onRefreshParent();
       await _refreshLogs();
     } catch (e) {
-      widget.onToast('禁用失败：$e');
+      widget.onToast('禁用失败：${formatRpcError(e)}');
     }
   }
 
@@ -77,7 +79,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
       await LauncherApi.instance.system.openAiDiagnosis(provider);
       widget.onToast('已复制报错内容，打开 $label 后直接粘贴发送就行');
     } catch (e) {
-      widget.onToast('打开 $label 失败：$e');
+      widget.onToast('打开 $label 失败：${formatRpcError(e)}');
     }
   }
 
@@ -88,7 +90,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
       await LauncherApi.instance.system.copyText(report);
       widget.onToast('已复制运行记录');
     } catch (e) {
-      widget.onToast('复制失败：$e');
+      widget.onToast('复制失败：${formatRpcError(e)}');
     }
   }
 
@@ -180,9 +182,13 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                    ),
                   ),
                   const SizedBox(width: 3),
                   Icon(Icons.north_east_rounded, size: 14, color: cs.onSurfaceVariant),
@@ -319,16 +325,6 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                                   ),
                                 ),
-                                if (issue.canDisableMod)
-                                  FilledButton.tonal(
-                                    onPressed: () => _disableFaultyMod(issue),
-                                    style: FilledButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      minimumSize: Size.zero,
-                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                    ),
-                                    child: const Text('关掉它', style: TextStyle(fontSize: 11.5)),
-                                  ),
                               ],
                             ),
                             const SizedBox(height: 6),
@@ -341,6 +337,31 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                               Text(
                                 '怎么解决：${issue.suggestion}',
                                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.4),
+                              ),
+                            ],
+                            if (issue.folderPath.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    TextButton.icon(
+                                      onPressed: () {
+                                        LauncherApi.instance.haptic();
+                                        widget.onViewMod(issue.folderPath);
+                                      },
+                                      icon: const Icon(Icons.extension_outlined, size: 16),
+                                      label: const Text('查看模组'),
+                                    ),
+                                    if (issue.canDisableMod)
+                                      FilledButton.tonal(
+                                        onPressed: () => _disableFaultyMod(issue),
+                                        child: const Text('关掉它'),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ],
                           ],

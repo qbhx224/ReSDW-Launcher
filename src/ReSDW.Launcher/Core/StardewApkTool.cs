@@ -72,10 +72,10 @@ public static class StardewApkTool
     {
         ApkProbe probe;
         lock (RefreshLock)
-            probe = ProbeLocked(saveDiskCache: false);
+            probe = _lastProbe = ProbeLocked(saveDiskCache: false);
 
         if (probe.BaseApkPath == null)
-            throw new InvalidOperationException("未检测到正版星露谷物语，请先安装正版游戏");
+            throw new InvalidOperationException("未检测到《星露谷物语》，请先安装游戏本体");
         if (!IsSupported(probe))
             throw new InvalidOperationException($"当前星露谷版本 ({probe.VersionString}) 不受支持或缺少 ARM64/Content 分包（需要 >= {MinSupportedVersion}）");
     }

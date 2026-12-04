@@ -1,4 +1,4 @@
-package com.resdw.launcher;
+package org.qbhx.resdwlauncher;
 
 import android.app.Activity;
 import android.content.ClipData;
@@ -35,8 +35,8 @@ import io.flutter.plugin.common.MethodChannel;
  */
 public class FlutterLauncherActivity extends FlutterActivity {
     private static final String TAG = "ReSDW-Flutter";
-    private static final String RPC_CHANNEL = "com.resdw.launcher/rpc";
-    private static final String EVENT_CHANNEL = "com.resdw.launcher/events";
+    private static final String RPC_CHANNEL = "org.qbhx.resdwlauncher/rpc";
+    private static final String EVENT_CHANNEL = "org.qbhx.resdwlauncher/events";
 
     public static final int REQUEST_PICK_MOD_ARCHIVE = 4001;
     public static final int REQUEST_PICK_SAVE_ARCHIVE = 4002;

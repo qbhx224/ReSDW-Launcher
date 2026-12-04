@@ -27,11 +27,11 @@ void main() {
         final messenger =
             TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
         messenger.setMockMethodCallHandler(
-          const MethodChannel('com.resdw.launcher/events'),
+          const MethodChannel('org.qbhx.resdwlauncher/events'),
           (_) async => null,
         );
         messenger.setMockMethodCallHandler(
-          const MethodChannel('com.resdw.launcher/rpc'),
+          const MethodChannel('org.qbhx.resdwlauncher/rpc'),
           (call) async {
             final method = (call.arguments as Map)['method'] as String;
             requests.add(method);

@@ -39,6 +39,9 @@ public sealed class LauncherSettings
     [JsonProperty("onboardingCompleted")]
     public bool OnboardingCompleted { get; set; } = false;
 
+    [JsonProperty("ignoredLauncherVersionCode")]
+    public int IgnoredLauncherVersionCode { get; set; } = 0;
+
     public static LauncherSettings Load()
     {
         try

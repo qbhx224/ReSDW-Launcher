@@ -2,6 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 
+String formatRpcError(Object error) => switch (error) {
+  PlatformException(:final message, :final code) =>
+    message != null && message.trim().isNotEmpty ? message : code,
+  FormatException(:final message) => message,
+  _ => error.toString(),
+};
+
 class NativeEvent {
   final String name;
   final Map<String, dynamic> payload;
@@ -27,8 +34,8 @@ class NativeBridge {
   NativeBridge._();
   static final NativeBridge instance = NativeBridge._();
 
-  static const MethodChannel _rpc = MethodChannel('com.resdw.launcher/rpc');
-  static const EventChannel _events = EventChannel('com.resdw.launcher/events');
+  static const MethodChannel _rpc = MethodChannel('org.qbhx.resdwlauncher/rpc');
+  static const EventChannel _events = EventChannel('org.qbhx.resdwlauncher/events');
 
   int _seq = 1;
   Stream<NativeEvent>? _eventStream;

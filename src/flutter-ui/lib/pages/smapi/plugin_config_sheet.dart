@@ -71,7 +71,7 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
       widget.onSaved();
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      widget.onError('保存失败：$e');
+      widget.onError('保存失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

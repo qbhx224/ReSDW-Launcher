@@ -29,9 +29,12 @@ public static class ModFixService
     private const string SharedLibName = "SDWModFixes.Shared.dll";
     private static readonly object PluginMutationLock = new();
 
-    public static List<ModFixPluginDto> ListPlugins()
+    public static List<ModFixPluginDto> ListPlugins() => ListPlugins(ensureDirectories: true);
+
+    internal static List<ModFixPluginDto> ListPlugins(bool ensureDirectories)
     {
-        PathsConfig.EnsureCoreDirectories();
+        if (ensureDirectories)
+            PathsConfig.EnsureCoreDirectories();
 
         var results = new List<ModFixPluginDto>();
         if (!Directory.Exists(PathsConfig.ModFixesDir)) return results;

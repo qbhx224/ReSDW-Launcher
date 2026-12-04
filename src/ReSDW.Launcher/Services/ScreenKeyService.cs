@@ -15,6 +15,8 @@ namespace ReSDW.Launcher.Services;
 public static class ScreenKeyService
 {
     private const string DefaultSharePrefix = "SDWKEY1:";
+    private const int MaxPresetIdLength = 48;
+    private static readonly object PresetLock = new();
 
     private static readonly HashSet<string> ValidKeyboardSButtons = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -76,7 +78,7 @@ public static class ScreenKeyService
 
     private static string RequireScreenKeyDir() =>
         ModFixService.FindPluginDirectory("ScreenKeyOverlay")
-        ?? throw new FileNotFoundException("未安装屏幕快捷键插件（ScreenKeyOverlay）");
+        ?? throw new FileNotFoundException("未安装「屏幕快捷键」兼容性补丁");
 
     private sealed class ScreenKeyPluginMeta
     {
@@ -121,7 +123,8 @@ public static class ScreenKeyService
                 ["ActivePresetId"] = protectedIds.FirstOrDefault() ?? "default-smart",
                 ["Opacity"] = 0.78,
                 ["GlobalScale"] = 1.0,
-                ["StartCollapsed"] = false,
+                ["StartCollapsed"] = true,
+                ["AutoCollapseAfterPress"] = true,
                 ["HideInCutscenes"] = true,
                 ["HideOnTitleScreen"] = true,
                 ["HideInGameMenu"] = true,
@@ -131,6 +134,8 @@ public static class ScreenKeyService
                 ["TogglePillYRatio"] = 0.14,
                 ["CustomButtons"] = new JArray()
             };
+        defaultCfg["StartCollapsed"] ??= true;
+        defaultCfg["AutoCollapseAfterPress"] ??= true;
 
         var c = info?["constraints"] as JObject;
         double opMin = c?["opacityMin"]?.Value<double>() ?? 0.25;
@@ -163,8 +168,13 @@ public static class ScreenKeyService
     {
         string pluginDir = RequireScreenKeyDir();
         var meta = LoadScreenKeyMeta(pluginDir);
-        var config = LoadOrCreateConfig(meta);
-        var presets = LoadAllPresets(meta);
+        JObject config;
+        List<JObject> presets;
+        lock (PresetLock)
+        {
+            config = LoadOrCreateConfig(pluginDir, meta);
+            presets = LoadAllPresets(pluginDir, meta);
+        }
         var discovered = DiscoverInstalledModHotkeys();
         return new
         {
@@ -187,8 +197,15 @@ public static class ScreenKeyService
 
     public static JObject SaveConfig(JObject input)
     {
-        string pluginDir = RequireScreenKeyDir();
-        var meta = LoadScreenKeyMeta(pluginDir);
+        lock (PresetLock)
+        {
+            string pluginDir = RequireScreenKeyDir();
+            return SaveConfig(pluginDir, LoadScreenKeyMeta(pluginDir), input);
+        }
+    }
+
+    private static JObject SaveConfig(string pluginDir, ScreenKeyPluginMeta meta, JObject input)
+    {
         JObject cfg = (JObject)meta.DefaultConfig.DeepClone();
         foreach (var prop in input.Properties())
             cfg[prop.Name] = prop.Value.DeepClone();
@@ -200,17 +217,24 @@ public static class ScreenKeyService
         cfg["TogglePillYRatio"] = Math.Round(Math.Clamp(cfg["TogglePillYRatio"]?.Value<double>() ?? 0.14, 0.01, 0.95), 4);
         string shape = cfg["ButtonShape"]?.ToString() ?? "rounded";
         cfg["ButtonShape"] = shape.Equals("circle", StringComparison.OrdinalIgnoreCase) ? "circle" : "rounded";
+        if (cfg["AutoCollapseAfterPress"]?.Type != JTokenType.Boolean) cfg["AutoCollapseAfterPress"] = true;
         if (cfg["CustomButtons"] is not JArray) cfg["CustomButtons"] = new JArray();
 
-        Directory.CreateDirectory(pluginDir);
-        AtomicFile.WriteAllText(Path.Combine(pluginDir, "config.json"), cfg.ToString(Formatting.Indented));
+        WriteConfig(pluginDir, cfg);
         return cfg;
     }
 
     public static JObject SavePreset(JObject preset)
     {
-        string pluginDir = RequireScreenKeyDir();
-        var meta = LoadScreenKeyMeta(pluginDir);
+        lock (PresetLock)
+        {
+            string pluginDir = RequireScreenKeyDir();
+            return SavePreset(pluginDir, LoadScreenKeyMeta(pluginDir), preset);
+        }
+    }
+
+    private static JObject SavePreset(string pluginDir, ScreenKeyPluginMeta meta, JObject preset)
+    {
         var clean = (JObject)preset.DeepClone();
         clean.Remove("canDelete");
 
@@ -278,11 +302,14 @@ public static class ScreenKeyService
             ["Buttons"] = buttons
         };
 
-        var saved = SavePreset(preset);
-        var cfg = LoadOrCreateConfig(meta);
-        cfg["ActivePresetId"] = saved["Id"];
-        SaveConfig(cfg);
-        return saved;
+        lock (PresetLock)
+        {
+            var saved = SavePreset(pluginDir, meta, preset);
+            var cfg = LoadOrCreateConfig(pluginDir, meta);
+            cfg["ActivePresetId"] = saved["Id"];
+            SaveConfig(pluginDir, meta, cfg);
+            return saved;
+        }
     }
 
     public static JObject ImportShareCode(string shareCode)
@@ -291,40 +318,226 @@ public static class ScreenKeyService
         var meta = LoadScreenKeyMeta(pluginDir);
         var imported = DecodePresetShareCode(shareCode, meta.ShareCodePrefix);
 
-        string origId = SanitizePresetId(imported["Id"]?.ToString() ?? "imported");
-        if (string.IsNullOrEmpty(origId)) origId = "imported";
-        string presetsDir = Path.Combine(pluginDir, "presets");
-        bool exists = File.Exists(Path.Combine(presetsDir, origId + ".json"));
-        if (meta.ProtectedPresetIds.Contains(origId) || exists)
+        lock (PresetLock)
         {
-            imported["Id"] = $"{origId}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 10000}";
-        }
+            string origId = SanitizePresetId(imported["Id"]?.ToString() ?? "imported");
+            if (string.IsNullOrEmpty(origId)) origId = "imported";
+            string presetsDir = Path.Combine(pluginDir, "presets");
+            bool exists = File.Exists(Path.Combine(presetsDir, origId + ".json"));
+            if (meta.ProtectedPresetIds.Contains(origId) || exists)
+            {
+                imported["Id"] = $"{origId}-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() % 10000}";
+            }
 
-        var saved = SavePreset(imported);
-        var cfg = LoadOrCreateConfig(meta);
-        cfg["ActivePresetId"] = saved["Id"];
-        SaveConfig(cfg);
-        return saved;
+            var saved = SavePreset(pluginDir, meta, imported);
+            var cfg = LoadOrCreateConfig(pluginDir, meta);
+            cfg["ActivePresetId"] = saved["Id"];
+            SaveConfig(pluginDir, meta, cfg);
+            return saved;
+        }
     }
 
     public static void DeletePreset(string presetId)
     {
-        string pluginDir = RequireScreenKeyDir();
-        var meta = LoadScreenKeyMeta(pluginDir);
-        string safeId = SanitizePresetId(presetId);
-        if (string.IsNullOrEmpty(safeId) || meta.ProtectedPresetIds.Contains(safeId))
-            throw new InvalidOperationException("不能删除受保护的默认预设");
+        lock (PresetLock)
+        {
+            string pluginDir = RequireScreenKeyDir();
+            var meta = LoadScreenKeyMeta(pluginDir);
+            string safeId = SanitizePresetId(presetId);
+            if (string.IsNullOrEmpty(safeId) || meta.ProtectedPresetIds.Contains(safeId))
+                throw new InvalidOperationException("不能删除受保护的默认预设");
 
-        string presetsDir = Path.Combine(pluginDir, "presets");
-        string path = PathsConfig.ResolveSafeChild(presetsDir, safeId + ".json");
-        if (File.Exists(path)) File.Delete(path);
+            DeletePreset(pluginDir, meta, safeId, FindPresetPath(pluginDir, safeId));
+        }
+    }
 
-        var cfg = LoadOrCreateConfig(meta);
+    private static void DeletePreset(string pluginDir, ScreenKeyPluginMeta meta, string safeId, string? path)
+    {
+        if (path is not null) File.Delete(path);
+        var cfg = LoadOrCreateConfig(pluginDir, meta);
         if (string.Equals(cfg["ActivePresetId"]?.ToString(), safeId, StringComparison.OrdinalIgnoreCase))
         {
-            var remaining = LoadAllPresets(meta);
-            cfg["ActivePresetId"] = remaining.FirstOrDefault()?["Id"]?.ToString() ?? meta.DefaultPresetId;
-            SaveConfig(cfg);
+            var remaining = LoadAllPresets(pluginDir, meta);
+            cfg["ActivePresetId"] = remaining.FirstOrDefault(p =>
+                string.Equals(p["Id"]?.ToString(), "default-smart", StringComparison.OrdinalIgnoreCase))?["Id"]?.ToString()
+                ?? remaining.FirstOrDefault()?["Id"]?.ToString() ?? meta.DefaultPresetId;
+            WriteConfig(pluginDir, cfg);
+        }
+    }
+
+    public static string? EnsureEmptyPresetForModProfile(string profileId, string profileName, string? existingPresetId) =>
+        WithInstalledScreenKey<string?>(null, pluginDir =>
+        {
+            if (FindPresetPath(pluginDir, existingPresetId) is not null)
+                return existingPresetId;
+
+            var meta = LoadScreenKeyMeta(pluginDir);
+            string baseId = SanitizePresetId($"profile-{profileId}");
+            string id = baseId;
+            for (int suffix = 2; meta.ProtectedPresetIds.Contains(id) || FindPresetPath(pluginDir, id) is not null; suffix++)
+            {
+                string tag = $"-{suffix}";
+                id = baseId[..Math.Min(baseId.Length, MaxPresetIdLength - tag.Length)] + tag;
+            }
+
+            SavePreset(pluginDir, meta, new JObject
+            {
+                ["Id"] = id,
+                ["Name"] = profileName,
+                ["Description"] = ProfilePresetDescription(profileName),
+                ["Buttons"] = new JArray()
+            });
+            return id;
+        });
+
+    public static void ActivatePresetIfExists(string? presetId) => ActivatePresetForLaunch(presetId);
+
+    // Activate before the game reads config.json. Restore only our change if startup fails.
+    internal static Action? ActivatePresetForLaunch(string? presetId) =>
+        WithInstalledScreenKey<Action?>(null, pluginDir =>
+        {
+            if (FindPresetPath(pluginDir, presetId) is not { } path)
+                return null;
+
+            string id = Path.GetFileNameWithoutExtension(path);
+            var meta = LoadScreenKeyMeta(pluginDir);
+            var config = LoadOrCreateConfig(pluginDir, meta);
+            JToken? previous = config["ActivePresetId"]?.DeepClone();
+            if (string.Equals(previous?.ToString(), id, StringComparison.Ordinal))
+                return null;
+
+            config["ActivePresetId"] = id;
+            WriteConfig(pluginDir, config);
+            return () => WithInstalledScreenKey(false, currentDir =>
+            {
+                if (!string.Equals(pluginDir, currentDir, StringComparison.Ordinal))
+                    return false;
+                var current = LoadOrCreateConfig(currentDir, meta);
+                if (!string.Equals(current["ActivePresetId"]?.ToString(), id, StringComparison.Ordinal))
+                    return false;
+                current["ActivePresetId"] = previous;
+                WriteConfig(currentDir, current);
+                return true;
+            });
+        });
+
+    public static void RenamePresetIfExists(string? presetId, string newName) =>
+        WithInstalledScreenKey(false, pluginDir =>
+        {
+            if (FindPresetPath(pluginDir, presetId) is not { } path
+                || PluginConfigService.TryParseJsonFile(path) is not { } preset)
+                return false;
+
+            preset["Name"] = newName;
+            preset["Description"] = ProfilePresetDescription(newName);
+            AtomicFile.WriteAllText(path, preset.ToString(Formatting.Indented));
+            return true;
+        });
+
+    public static void DeletePresetIfExists(string? presetId) =>
+        WithInstalledScreenKey(false, pluginDir =>
+        {
+            if (FindPresetPath(pluginDir, presetId) is not { } path)
+                return false;
+
+            string id = Path.GetFileNameWithoutExtension(path);
+            var meta = LoadScreenKeyMeta(pluginDir);
+            if (meta.ProtectedPresetIds.Contains(id))
+                return false;
+
+            DeletePreset(pluginDir, meta, id, path);
+            return true;
+        });
+
+    public static int RemoveButtonsForMods(IEnumerable<string> modIds, bool allPresets) =>
+        WithInstalledScreenKey(0, pluginDir =>
+        {
+            var ids = modIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (ids.Count == 0)
+                return 0;
+
+            string presetsDir = Path.Combine(pluginDir, "presets");
+            string configPath = Path.Combine(pluginDir, "config.json");
+            int removed = RemoveButtonsFromFile(configPath, "CustomButtons", ids);
+            if (allPresets)
+            {
+                if (Directory.Exists(presetsDir))
+                {
+                    foreach (string path in Directory.EnumerateFiles(presetsDir, "*.json"))
+                        removed += RemoveButtonsFromFile(path, "Buttons", ids);
+                }
+            }
+            else
+            {
+                var config = LoadOrCreateConfig(pluginDir, LoadScreenKeyMeta(pluginDir));
+                if (FindPresetPath(pluginDir, config["ActivePresetId"]?.ToString()) is { } path)
+                    removed += RemoveButtonsFromFile(path, "Buttons", ids);
+            }
+            return removed;
+        });
+
+    private static int RemoveButtonsFromFile(string path, string property, HashSet<string> ids)
+    {
+        if (PluginConfigService.TryParseJsonFile(path) is not { } document
+            || document.GetValue(property, StringComparison.OrdinalIgnoreCase) is not JArray buttons)
+            return 0;
+
+        var matches = buttons.OfType<JObject>().Where(button =>
+            button.GetValue("ModId", StringComparison.OrdinalIgnoreCase)?.ToString().Trim() is { } id && ids.Contains(id)).ToArray();
+        if (matches.Length == 0)
+            return 0;
+
+        try
+        {
+            foreach (JObject button in matches)
+                button.Remove();
+            AtomicFile.WriteAllText(path, document.ToString(Formatting.Indented));
+            return matches.Length;
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"Screen key cleanup failed for {Path.GetFileName(path)}: {ex.Message}");
+            return 0;
+        }
+    }
+
+    private static string ProfilePresetDescription(string profileName) => $"与模组方案「{profileName}」自动关联";
+
+    private static string? FindPresetPath(string pluginDir, string? presetId)
+    {
+        if (string.IsNullOrWhiteSpace(presetId))
+            return null;
+
+        string id = presetId.Trim();
+        string safeId = SanitizePresetId(id);
+        if (!string.Equals(id, safeId, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        string presetsDir = Path.Combine(pluginDir, "presets");
+        string path = PathsConfig.ResolveSafeChild(presetsDir, id + ".json");
+        if (File.Exists(path))
+            return path;
+        return Directory.Exists(presetsDir)
+            ? Directory.EnumerateFiles(presetsDir, "*.json").FirstOrDefault(file =>
+                string.Equals(Path.GetFileNameWithoutExtension(file), id, StringComparison.OrdinalIgnoreCase))
+            : null;
+    }
+
+    private static T WithInstalledScreenKey<T>(T fallback, Func<string, T> action)
+    {
+        lock (PresetLock)
+        {
+            try
+            {
+                return ModFixService.FindPluginDirectory("ScreenKeyOverlay") is { } pluginDir && Directory.Exists(pluginDir)
+                    ? action(pluginDir) : fallback;
+            }
+            catch (Exception ex)
+            {
+                PathsConfig.AppendLauncherLog($"Screen key preset update failed: {ex.Message}");
+                return fallback;
+            }
         }
     }
 
@@ -695,28 +908,27 @@ public static class ScreenKeyService
         return HotkeyColorPalette[idx];
     }
 
-    private static JObject LoadOrCreateConfig(ScreenKeyPluginMeta meta)
+    private static void WriteConfig(string pluginDir, JObject config) =>
+        AtomicFile.WriteAllText(Path.Combine(pluginDir, "config.json"), config.ToString(Formatting.Indented));
+
+    private static JObject LoadOrCreateConfig(string pluginDir, ScreenKeyPluginMeta meta)
     {
         JObject cfg = (JObject)meta.DefaultConfig.DeepClone();
-        if (!File.Exists(ScreenKeyConfigPath))
-            return cfg;
-
-        try
+        if (PluginConfigService.TryParseJsonFile(Path.Combine(pluginDir, "config.json")) is { } existing)
         {
-            var existing = JObject.Parse(File.ReadAllText(ScreenKeyConfigPath));
             foreach (var prop in existing.Properties())
                 cfg[prop.Name] = prop.Value.DeepClone();
         }
-        catch { }
         return cfg;
     }
 
-    private static List<JObject> LoadAllPresets(ScreenKeyPluginMeta meta)
+    private static List<JObject> LoadAllPresets(string pluginDir, ScreenKeyPluginMeta meta)
     {
         var list = new List<JObject>();
-        if (!Directory.Exists(ScreenKeyPresetsDir)) return list;
+        string presetsDir = Path.Combine(pluginDir, "presets");
+        if (!Directory.Exists(presetsDir)) return list;
 
-        foreach (string file in Directory.EnumerateFiles(ScreenKeyPresetsDir, "*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        foreach (string file in Directory.EnumerateFiles(presetsDir, "*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
         {
             try
             {
@@ -740,6 +952,6 @@ public static class ScreenKeyService
     private static string SanitizePresetId(string raw)
     {
         string cleaned = Regex.Replace((raw ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9\-_]+", "-").Trim('-');
-        return cleaned.Length > 48 ? cleaned[..48] : cleaned;
+        return cleaned.Length > MaxPresetIdLength ? cleaned[..MaxPresetIdLength] : cleaned;
     }
 }

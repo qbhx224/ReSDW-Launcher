@@ -53,7 +53,7 @@ class StartPage extends StatelessWidget {
         ? '正在检查游戏状态...'
         : status!.gameInstalled
             ? '星露谷 ${status!.gameVersion}${status!.smapiVersion.isNotEmpty ? ' · SMAPI ${status!.smapiVersion}' : ''}'
-            : '未检测到正版《星露谷物语》';
+            : '未检测到《星露谷物语》';
 
     final heroCard = GlassSurfaceCard(
       borderRadius: 28,
@@ -307,29 +307,67 @@ class StartPage extends StatelessWidget {
       ],
     );
 
-    final statusCard = GlassSurfaceCard(
+    final (gameLabel, gameValueColor) = switch (status) {
+      null => ('检测中', cs.onSurfaceVariant),
+      GameStatus(gameInstalled: false) => ('未安装', cs.error),
+      GameStatus(gameSupported: false, :final gameVersion) =>
+        ('v$gameVersion · 需更新', cs.error),
+      GameStatus(:final gameVersion, :final cloneReady) =>
+        ('v$gameVersion', cloneReady ? cs.primary : cs.onSurfaceVariant),
+    };
+    final environmentReady = ready && status?.smapiInstalled == true;
+    final environmentCard = GlassSurfaceCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('当前状态', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          InfoLine(
-            label: '游戏本体',
-            value: status?.gameInstalled == true ? '${status!.gameVersion} (正版)' : '未安装',
+          Row(
+            children: [
+              const Expanded(
+                child: Text('运行环境', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: environmentReady ? cs.primaryContainer : cs.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  environmentReady ? '已就绪' : '待配置',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: environmentReady ? cs.onPrimaryContainer : cs.onTertiaryContainer,
+                  ),
+                ),
+              ),
+            ],
           ),
-          InfoLine(label: 'SMAPI 版本', value: smapiLabel),
-          if (profiles.profiles.isNotEmpty)
-            InfoLine(
-              label: '模组方案',
-              value: profiles.isCustomUnsaved
-                  ? '临时调整（未存方案）'
-                  : (profiles.activeProfile?.name ?? '默认方案（全部模组）'),
-            ),
-          InfoLine(
+          const SizedBox(height: 6),
+          _EnvironmentStatusRow(
+            icon: Icons.videogame_asset_outlined,
+            label: '游戏本体',
+            value: gameLabel,
+            valueColor: gameValueColor,
+            onTap: () {
+              LauncherApi.instance.haptic();
+              onRefresh();
+            },
+          ),
+          const Divider(height: 1),
+          _EnvironmentStatusRow(
+            icon: Icons.memory_rounded,
+            label: 'SMAPI 核心',
+            value: smapiLabel,
+            valueColor: status?.smapiInstalled == false ? cs.error : null,
+            onTap: () => onNavigate(3),
+          ),
+          const Divider(height: 1),
+          _EnvironmentStatusRow(
+            icon: Icons.auto_fix_high_outlined,
             label: '兼容性补丁',
             value: '${status?.modFixEnabledCount ?? 0} / ${status?.modFixTotalCount ?? 0} 已开启',
+            onTap: () => onNavigate(3),
           ),
-          const InfoLine(label: '文件存放', value: '独立应用空间（免额外权限）'),
         ],
       ),
     );
@@ -359,10 +397,10 @@ class StartPage extends StatelessWidget {
                 children: [
                   if (status != null && (!status!.gameInstalled || !status!.gameSupported)) ...[
                     ErrorBanner(
-                      title: status!.gameInstalled ? '当前游戏版本不支持启动' : '未检测到正版《星露谷物语》',
+                      title: status!.gameInstalled ? '当前游戏版本不支持启动' : '未检测到《星露谷物语》',
                       subtitle: status!.gameInstalled
-                          ? '检测到版本 ${status!.gameVersion}，暂不支持旧版，请更新至 $minGameVer 及以上正版游戏'
-                          : '请先安装 $minGameVer 及以上正版《星露谷物语》，再点击右侧刷新',
+                          ? '检测到版本 ${status!.gameVersion}，请更新至 $minGameVer 及以上'
+                          : '请先安装 $minGameVer 及以上版本《星露谷物语》，再点击右侧刷新',
                       actionLabel: '刷新',
                       onAction: onRefresh,
                     ),
@@ -379,7 +417,7 @@ class StartPage extends StatelessWidget {
                             children: [
                               heroCard,
                               const SizedBox(height: 14),
-                              statusCard,
+                              environmentCard,
                             ],
                           ),
                         ),
@@ -408,7 +446,7 @@ class StartPage extends StatelessWidget {
                       issueBanner,
                     ],
                     const SizedBox(height: 14),
-                    statusCard,
+                    environmentCard,
                   ],
                 ],
               ),
@@ -430,6 +468,63 @@ class StartPage extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _EnvironmentStatusRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final VoidCallback onTap;
+
+  const _EnvironmentStatusRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.valueColor,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: cs.primary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 5,
+              child: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 6,
+              child: Text(
+                value,
+                textAlign: TextAlign.end,
+                style: TextStyle(fontSize: 12, color: valueColor ?? cs.onSurfaceVariant),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 18, color: cs.onSurfaceVariant),
+          ],
+        ),
+      ),
     );
   }
 }

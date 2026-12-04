@@ -16,6 +16,7 @@ public sealed class ModItemDto
     [JsonProperty("enabled")] public bool Enabled { get; set; }
     [JsonProperty("hasConfig")] public bool HasConfig { get; set; }
     [JsonProperty("isContentPack")] public bool IsContentPack { get; set; }
+    [JsonProperty("contentPackFor")] public string? ContentPackFor { get; set; }
     [JsonProperty("requiredDependencies")] public List<string> RequiredDependencies { get; set; } = new();
     [JsonProperty("missingDependencies")] public List<string> MissingDependencies { get; set; } = new();
     [JsonProperty("disabledDependencies")] public List<string> DisabledDependencies { get; set; } = new();
@@ -25,6 +26,7 @@ public sealed class ModItemDto
     [JsonProperty("updateKeys")] public List<string> UpdateKeys { get; set; } = new();
     [JsonProperty("url")] public string Url { get; set; } = string.Empty;
     [JsonProperty("installedAtMs")] public long InstalledAtMs { get; set; }
+    [JsonProperty("compat")] public ModCompatEvaluationDto? Compat { get; set; }
 }
 
 public sealed class ModInstallSummary
@@ -40,6 +42,9 @@ public sealed class ModScanResponseDto
     [JsonProperty("ok")] public bool Ok { get; set; } = true;
     [JsonProperty("mods")] public List<ModItemDto> Mods { get; set; } = new();
     [JsonProperty("duplicateIds")] public List<string> DuplicateIds { get; set; } = new();
+    [JsonProperty("compatVersion")] public string CompatVersion { get; set; } = "";
+    [JsonProperty("compatIncompatibleCount")] public int CompatIncompatibleCount { get; set; }
+    [JsonProperty("compatNeedsAttentionCount")] public int CompatNeedsAttentionCount { get; set; }
     [JsonProperty("error")] public string? Error { get; set; }
 }
 
@@ -55,13 +60,20 @@ public sealed class StructuredConfigDto
     [JsonProperty("ok")] public bool Ok { get; set; } = true;
     [JsonProperty("content")] public string Content { get; set; } = "{}";
     [JsonProperty("fields")] public List<ConfigFieldDto> Fields { get; set; } = new();
+    [JsonProperty("normalized")] public string? Normalized { get; set; }
 }
 
 public static class ModService
 {
-    public static ModScanResponseDto ScanMods()
+    public static ModScanResponseDto ScanMods() => ScanMods(ensureDirectories: true);
+
+    internal static ModScanResponseDto ScanMods(bool ensureDirectories, Lazy<List<ModFixPluginDto>>? installedPlugins = null) =>
+        ModCompatService.EvaluateScan(ScanInstalledMods(ensureDirectories), installedPlugins);
+
+    internal static ModScanResponseDto ScanInstalledMods(bool ensureDirectories)
     {
-        PathsConfig.EnsureCoreDirectories();
+        if (ensureDirectories)
+            PathsConfig.EnsureCoreDirectories();
 
         // Try Rust parallel scanner first (enrich with disabledDependencies afterwards)
         ModScanResponseDto? parsed = null;
@@ -199,10 +211,15 @@ public static class ModService
 
             var reqDeps = new List<string>();
             var contentPack = GetTokenIgnoreCase(obj, "ContentPackFor") as JObject;
+            string? contentPackFor = null;
             if (contentPack != null)
             {
                 string? cpId = GetTokenIgnoreCase(contentPack, "UniqueID")?.ToString();
-                if (!string.IsNullOrWhiteSpace(cpId)) reqDeps.Add(cpId);
+                if (!string.IsNullOrWhiteSpace(cpId))
+                {
+                    contentPackFor = cpId.Trim();
+                    reqDeps.Add(cpId);
+                }
             }
 
             if (GetTokenIgnoreCase(obj, "Dependencies") is JArray deps)
@@ -250,6 +267,7 @@ public static class ModService
                 Enabled = enabled,
                 HasConfig = File.Exists(Path.Combine(dir, "config.json")),
                 IsContentPack = contentPack != null,
+                ContentPackFor = contentPackFor,
                 RequiredDependencies = reqDeps,
                 UpdateKeys = updateKeys,
                 Url = url
@@ -296,8 +314,15 @@ public static class ModService
         return string.Empty;
     }
 
-    public static bool ToggleMod(string folderPath, bool enable) =>
-        ToggleModWithPath(folderPath, enable, allowCopyFallback: true) != null;
+    public static bool ToggleMod(string folderPath, bool enable)
+    {
+        string? movedPath = ToggleModWithPath(folderPath, enable, allowCopyFallback: true);
+        if (movedPath is null)
+            return false;
+        if (!enable && ReadModUniqueId(Path.Combine(movedPath, "manifest.json")) is { } uniqueId)
+            ScreenKeyService.RemoveButtonsForMods([uniqueId], allPresets: false);
+        return true;
+    }
 
     internal static string? ToggleModWithPath(string folderPath, bool enable, bool allowCopyFallback = false)
     {
@@ -339,26 +364,47 @@ public static class ModService
     public static int DeleteModsSafely(IEnumerable<string> folderPaths)
     {
         int deleted = 0;
-        foreach (string rawPath in folderPaths.Distinct(StringComparer.Ordinal))
+        var deletedModIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
         {
-            string full = Path.GetFullPath(rawPath);
-            EnsureInsideAllowedRoots(full);
-            if (!Directory.Exists(full)) continue;
-            if (!File.Exists(Path.Combine(full, "manifest.json")))
-                throw new InvalidOperationException($"拒绝删除不含 manifest.json 的目录: {full}");
+            foreach (string rawPath in folderPaths.Distinct(StringComparer.Ordinal))
+            {
+                string full = Path.GetFullPath(rawPath);
+                EnsureInsideAllowedRoots(full);
+                if (!Directory.Exists(full)) continue;
+                string manifestPath = Path.Combine(full, "manifest.json");
+                if (!File.Exists(manifestPath))
+                    throw new InvalidOperationException($"拒绝删除不含 manifest.json 的目录: {full}");
 
-            VerifyNoSymlinks(full);
-            string? parent = Path.GetDirectoryName(full);
-            Directory.Delete(full, recursive: true);
-            PruneEmptyParent(parent);
-            deleted++;
+                VerifyNoSymlinks(full);
+                string? uniqueId = ReadModUniqueId(manifestPath);
+                Directory.Delete(full, recursive: true);
+                if (uniqueId is not null)
+                    deletedModIds.Add(uniqueId);
+                deleted++;
+                PruneEmptyParent(Path.GetDirectoryName(full));
+            }
+        }
+        finally
+        {
+            if (deletedModIds.Count > 0)
+                ScreenKeyService.RemoveButtonsForMods(deletedModIds, allPresets: true);
         }
         return deleted;
     }
 
+    private static string? ReadModUniqueId(string manifestPath)
+    {
+        var manifest = PluginConfigService.TryParseJsonFile(manifestPath);
+        string? id = manifest is not null && GetTokenIgnoreCase(manifest, "UniqueID") is { Type: JTokenType.String } token
+            ? token.ToString().Trim()
+            : null;
+        return string.IsNullOrEmpty(id) ? null : id;
+    }
+
     /// <summary>
     /// Atomic multi-mod archive installer using same-partition .staging directory for instant atomic moves.
-    /// Automatically preserves & merges existing config.json when upgrading an installed Mod with the same UniqueID.
+    /// Automatically preserves and merges existing config.json when upgrading an installed Mod with the same UniqueID.
     /// </summary>
     public static int InstallModArchive(string archiveFilePath) =>
         InstallModArchiveDetailed(archiveFilePath).InstalledCount;
@@ -665,6 +711,12 @@ public static class ModService
         return InstallModArchive(zipPath);
     }
 
+    public static bool ModDirectoryExists(string folderPath)
+    {
+        EnsureInsideAllowedRoots(folderPath);
+        return Directory.Exists(folderPath);
+    }
+
     public static string ReadModConfig(string folderPath)
     {
         EnsureInsideAllowedRoots(folderPath);
@@ -676,55 +728,67 @@ public static class ModService
     public static StructuredConfigDto ReadModConfigStructured(string folderPath)
     {
         string raw = ReadModConfig(folderPath);
-        var fields = new List<ConfigFieldDto>();
         try
         {
-            var token = JToken.Parse(raw);
-            if (token is JObject obj)
+            return ParseModConfigText(raw);
+        }
+        catch (FormatException)
+        {
+            return new StructuredConfigDto { Content = raw };
+        }
+    }
+
+    public static StructuredConfigDto ParseModConfigText(string content)
+    {
+        var token = ParseConfigJson(content);
+        var result = new StructuredConfigDto
+        {
+            Content = content,
+            Normalized = token.ToString(Formatting.Indented)
+        };
+        if (token is JObject obj)
+        {
+            foreach (var prop in obj.Properties())
             {
-                foreach (var prop in obj.Properties())
+                (string type, object? value) = prop.Value switch
                 {
-                    string type;
-                    object? val;
-                    switch (prop.Value.Type)
-                    {
-                        case JTokenType.Boolean:
-                            type = "bool";
-                            val = prop.Value.Value<bool>();
-                            break;
-                        case JTokenType.Integer:
-                            type = "number";
-                            val = prop.Value.Value<long>();
-                            break;
-                        case JTokenType.Float:
-                            type = "number";
-                            val = prop.Value.Value<double>();
-                            break;
-                        case JTokenType.String:
-                            type = "string";
-                            val = prop.Value.Value<string>();
-                            break;
-                        default:
-                            type = "json";
-                            val = prop.Value.ToString(Formatting.None);
-                            break;
-                    }
-                    fields.Add(new ConfigFieldDto { Key = prop.Name, Type = type, Value = val });
-                }
+                    JValue { Type: JTokenType.Boolean or JTokenType.String } scalar =>
+                        (scalar.Type == JTokenType.Boolean ? "bool" : "string", scalar.Value),
+                    JValue { Value: long or double } number => ("number", number.Value),
+                    _ => ("json", prop.Value.ToString(Formatting.None))
+                };
+                result.Fields.Add(new ConfigFieldDto { Key = prop.Name, Type = type, Value = value });
             }
         }
-        catch
-        {
-            // Fall back to raw JSON editing only
-        }
+        return result;
+    }
 
-        return new StructuredConfigDto { Ok = true, Content = raw, Fields = fields };
+    private static JToken ParseConfigJson(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            throw new FormatException("配置内容不能为空");
+
+        try
+        {
+            using var reader = new JsonTextReader(new StringReader(content)) { DateParseHandling = DateParseHandling.None };
+            var token = JToken.Load(reader, new JsonLoadSettings { CommentHandling = CommentHandling.Ignore });
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonToken.Comment)
+                    throw new JsonReaderException("只能包含一份 JSON 配置");
+            }
+            return token;
+        }
+        catch (JsonException ex)
+        {
+            throw new FormatException($"配置 JSON 格式有误：{ex.Message}", ex);
+        }
     }
 
     public static void WriteModConfig(string folderPath, string jsonContent)
     {
         EnsureInsideAllowedRoots(folderPath);
-        JToken.Parse(jsonContent); // Validate JSON before committing
+        ParseConfigJson(jsonContent);
         string cfg = Path.Combine(folderPath, "config.json");
         AtomicFile.WriteAllText(cfg, jsonContent);
     }

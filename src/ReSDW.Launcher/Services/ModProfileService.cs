@@ -12,6 +12,7 @@ public sealed class ModProfileDto
     [JsonProperty("builtin")] public bool Builtin { get; set; }
     [JsonProperty("enabledModIds")] public List<string> EnabledModIds { get; set; } = new();
     [JsonProperty("modHints")] public List<ModProfileShareModEntry> ModHints { get; set; } = new();
+    [JsonProperty("screenKeyPresetId")] public string? ScreenKeyPresetId { get; set; }
     [JsonProperty("updatedAt")] public string UpdatedAt { get; set; } = string.Empty;
 }
 
@@ -69,6 +70,7 @@ public static class ModProfileService
     private static string StorePath => PathsConfig.ModProfilesPath;
     private static readonly object StoreLock = new();
     private static bool _launchChangesPending;
+    private static Action? _rollbackLaunchScreenKeyPreset;
 
     public static ModProfilesStoreDto LoadStore() => LoadStore(null);
 
@@ -102,7 +104,7 @@ public static class ModProfileService
     }
 
     private static ModProfilesStoreDto LoadStoreLocked(bool reconcileMods, bool reconcileSaves,
-        Lazy<ModScanResponseDto>? modScan = null, bool persistChanges = true)
+        Lazy<ModScanResponseDto>? modScan = null, bool persistChanges = true, bool logAutoBindings = true)
     {
         if (_launchChangesPending && persistChanges)
             throw new InvalidOperationException("游戏正在启动，请稍后再修改方案");
@@ -177,7 +179,7 @@ public static class ModProfileService
             changed = true;
         }
 
-        if (reconcileSaves && ReconcileDiscoveredSavesLocked(store))
+        if (reconcileSaves && ReconcileDiscoveredSavesLocked(store, logAutoBindings))
         {
             changed = true;
         }
@@ -189,6 +191,28 @@ public static class ModProfileService
     private static void SaveStoreLocked(ModProfilesStoreDto store)
     {
         AtomicFile.WriteAllText(StorePath, JsonConvert.SerializeObject(store, Formatting.Indented));
+    }
+
+    private static void EnsureScreenKeyPreset(ModProfileDto profile)
+    {
+        profile.ScreenKeyPresetId = ScreenKeyService.EnsureEmptyPresetForModProfile(profile.Id, profile.Name, profile.ScreenKeyPresetId)
+            ?? profile.ScreenKeyPresetId;
+    }
+
+    private static void SaveProfileWithScreenKeyPresetLocked(ModProfilesStoreDto store, ModProfileDto profile)
+    {
+        string? previous = profile.ScreenKeyPresetId;
+        EnsureScreenKeyPreset(profile);
+        try
+        {
+            SaveStoreLocked(store);
+        }
+        catch
+        {
+            if (!string.Equals(previous, profile.ScreenKeyPresetId, StringComparison.OrdinalIgnoreCase))
+                ScreenKeyService.DeletePresetIfExists(profile.ScreenKeyPresetId);
+            throw;
+        }
     }
 
     private static (List<string> allIds, List<string> enabledIds) ScanInstalledModIdSets(Lazy<ModScanResponseDto>? modScan = null)
@@ -301,7 +325,7 @@ public static class ModProfileService
     /// Detects brand-new saves created during the last game session and automatically binds them
     /// to LastLaunchProfileId (e.g., creating a save under CJB profile binds it to CJB profile!).
     /// </summary>
-    private static bool ReconcileDiscoveredSavesLocked(ModProfilesStoreDto store)
+    private static bool ReconcileDiscoveredSavesLocked(ModProfilesStoreDto store, bool logAutoBindings)
     {
         // Never prune save bindings if external storage is momentarily unavailable
         if (!PathsConfig.IsExternalStorageReady)
@@ -364,8 +388,9 @@ public static class ModProfileService
                 if (hasSpecificLaunchProfile && !store.SaveBindings.ContainsKey(folderName))
                 {
                     store.SaveBindings[folderName] = launchProfile!;
-                    PathsConfig.AppendLauncherLog(
-                        $"Auto-bound newly created save '{folderName}' to profile '{launchProfile}'");
+                    if (logAutoBindings)
+                        PathsConfig.AppendLauncherLog(
+                            $"Auto-bound newly created save '{folderName}' to profile '{launchProfile}'");
                 }
             }
         }
@@ -463,7 +488,8 @@ public static class ModProfileService
             };
             store.Profiles.Add(profile);
             store.ActiveProfileId = profile.Id;
-            SaveStoreLocked(store);
+            SaveProfileWithScreenKeyPresetLocked(store, profile);
+            ScreenKeyService.ActivatePresetIfExists(profile.ScreenKeyPresetId);
             return profile;
         }
     }
@@ -483,7 +509,8 @@ public static class ModProfileService
             target.EnabledModIds = enabledIds;
             target.UpdatedAt = DateTime.UtcNow.ToString("O");
             store.ActiveProfileId = target.Id;
-            SaveStoreLocked(store);
+            SaveProfileWithScreenKeyPresetLocked(store, target);
+            ScreenKeyService.ActivatePresetIfExists(target.ScreenKeyPresetId);
             return target;
         }
     }
@@ -522,6 +549,7 @@ public static class ModProfileService
                 throw new InvalidOperationException($"已经有叫「{cleanName}」的方案了");
 
             wasActive = store.ActiveProfileId.Equals(profileId, StringComparison.OrdinalIgnoreCase);
+            bool renamed = !target.Name.Equals(cleanName, StringComparison.Ordinal);
             target.Name = cleanName;
             target.EnabledModIds = cleanIds;
             target.UpdatedAt = DateTime.UtcNow.ToString("O");
@@ -532,7 +560,12 @@ public static class ModProfileService
                 ReconcileActiveProfileLocked(store, allIds, curEnabledIds);
             }
 
-            SaveStoreLocked(store);
+            if (applyNow || wasActive)
+                SaveProfileWithScreenKeyPresetLocked(store, target);
+            else
+                SaveStoreLocked(store);
+            if (renamed)
+                ScreenKeyService.RenamePresetIfExists(target.ScreenKeyPresetId, cleanName);
             updated = target;
         }
 
@@ -570,6 +603,7 @@ public static class ModProfileService
             var (allIds, enabledIds) = ScanInstalledModIdSets();
             ReconcileActiveProfileLocked(store, allIds, enabledIds);
             SaveStoreLocked(store);
+            ScreenKeyService.DeletePresetIfExists(target.ScreenKeyPresetId);
         }
     }
 
@@ -610,7 +644,8 @@ public static class ModProfileService
                 ?? throw new KeyNotFoundException($"找不到模组方案: {profileId}");
 
             store.ActiveProfileId = target.Id;
-            SaveStoreLocked(store);
+            SaveProfileWithScreenKeyPresetLocked(store, target);
+            ScreenKeyService.ActivatePresetIfExists(target.ScreenKeyPresetId);
         }
 
         int enabledCount = 0;
@@ -622,7 +657,8 @@ public static class ModProfileService
             {
                 try
                 {
-                    ModService.ToggleMod(mod.FolderPath, shouldEnable);
+                    // Profile switches preserve the shortcut presets for every profile.
+                    ModService.ToggleModWithPath(mod.FolderPath, shouldEnable, allowCopyFallback: true);
                 }
                 catch (Exception ex)
                 {
@@ -969,7 +1005,9 @@ public static class ModProfileService
             store.Profiles.Add(created);
             var (curAll, curEnabled) = ScanInstalledModIdSets();
             ReconcileActiveProfileLocked(store, curAll, curEnabled);
-            SaveStoreLocked(store);
+            SaveProfileWithScreenKeyPresetLocked(store, created);
+            if (store.ActiveProfileId.Equals(created.Id, StringComparison.OrdinalIgnoreCase))
+                ScreenKeyService.ActivatePresetIfExists(created.ScreenKeyPresetId);
         }
 
         return new ModProfileImportResult
@@ -1004,30 +1042,85 @@ public static class ModProfileService
         }
     }
 
+    internal static bool HasPendingLaunchChanges(string? profileId, string? saveFolderName)
+    {
+        lock (StoreLock)
+        {
+            var modScan = new Lazy<ModScanResponseDto>(() => ModService.ScanInstalledMods(ensureDirectories: false));
+            var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true,
+                modScan: modScan, persistChanges: false, logAutoBindings: false);
+
+            ModProfileDto? target = ResolveLaunchProfile(store, profileId, saveFolderName);
+            if (target is not null)
+            {
+                if (!string.Equals(store.ActiveProfileId, target.Id, StringComparison.OrdinalIgnoreCase) ||
+                    GetProfileModTargets(target, modScan.Value).Any(change => change.Mod.Enabled != change.Enable))
+                    return true;
+            }
+            else
+            {
+                var (allModIds, enabledModIds) = ScanInstalledModIdSets(modScan);
+                if (ReconcileActiveProfileLocked(store, allModIds, enabledModIds))
+                    return true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(store.LastLaunchProfileId) &&
+                !string.Equals(store.LastLaunchProfileId, store.ActiveProfileId, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return PlanLaunchSaveVisibility(store, saveFolderName).Moves.Count > 0;
+        }
+    }
+
     private static ModProfileDto FindProfile(ModProfilesStoreDto store, string profileId) =>
         store.Profiles.FirstOrDefault(profile => profile.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
         ?? throw new KeyNotFoundException($"找不到模组方案：{profileId}");
 
-    private static IEnumerable<(ModItemDto Mod, bool Enable)> GetProfileModTargets(
-        ModProfileDto profile, ModScanResponseDto scan)
+    private static ModProfileDto? ResolveLaunchProfile(ModProfilesStoreDto store, string? profileId, string? saveFolderName)
     {
-        bool enableAll = profile.Id.Equals(DefaultId, StringComparison.OrdinalIgnoreCase);
-        bool disableAll = profile.Id.Equals(VanillaId, StringComparison.OrdinalIgnoreCase);
-        var wanted = new HashSet<string>(profile.EnabledModIds, StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(profileId))
+            return FindProfile(store, profileId);
+        if (!string.IsNullOrWhiteSpace(saveFolderName) && store.SaveBindings.TryGetValue(saveFolderName, out string? boundId))
+            return store.Profiles.FirstOrDefault(profile => profile.Id.Equals(boundId, StringComparison.OrdinalIgnoreCase));
+        return null;
+    }
+
+    internal static List<ModItemDto> GetModsEnabledForLaunch(string? profileId, string? saveFolderName)
+    {
+        lock (StoreLock)
+        {
+            var scan = new Lazy<ModScanResponseDto>(() => ModService.ScanInstalledMods(ensureDirectories: false));
+            if (string.IsNullOrWhiteSpace(profileId) && string.IsNullOrWhiteSpace(saveFolderName))
+                return GetProfileModTargets(null, scan.Value).Where(change => change.Enable).Select(change => change.Mod).ToList();
+
+            var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true,
+                modScan: scan, persistChanges: false, logAutoBindings: false);
+            ModProfileDto? target = ResolveLaunchProfile(store, profileId, saveFolderName);
+            return GetProfileModTargets(target, scan.Value).Where(change => change.Enable).Select(change => change.Mod).ToList();
+        }
+    }
+
+    private static IEnumerable<(ModItemDto Mod, bool Enable)> GetProfileModTargets(
+        ModProfileDto? profile, ModScanResponseDto scan)
+    {
+        bool enableAll = profile?.Id.Equals(DefaultId, StringComparison.OrdinalIgnoreCase) == true;
+        bool disableAll = profile?.Id.Equals(VanillaId, StringComparison.OrdinalIgnoreCase) == true;
+        var wanted = profile is null ? null : new HashSet<string>(profile.EnabledModIds, StringComparer.OrdinalIgnoreCase);
 
         foreach (var mod in scan.Mods)
         {
             if (!mod.Broken && !string.IsNullOrWhiteSpace(mod.UniqueId))
-                yield return (mod, enableAll || (!disableAll && wanted.Contains(mod.UniqueId)));
+                yield return (mod, wanted is null ? mod.Enabled : enableAll || (!disableAll && wanted.Contains(mod.UniqueId)));
         }
     }
 
     internal static (ModProfilesStoreDto Store, string? ProfileName, int EnabledCount) ApplyLaunchChanges(
-        string? profileId, string? targetSaveFolder, List<(string OriginalPath, string MovedPath)> moves)
+        string? profileId, string? targetSaveFolder, List<(string OriginalPath, string MovedPath)> moves,
+        bool disableCriticalMods = false)
     {
         lock (StoreLock)
         {
-            var modScan = new Lazy<ModScanResponseDto>(ModService.ScanMods);
+            var modScan = new Lazy<ModScanResponseDto>(() => ModService.ScanInstalledMods(ensureDirectories: true));
             bool hasProfile = !string.IsNullOrWhiteSpace(profileId);
             var store = LoadStoreLocked(reconcileMods: !hasProfile, reconcileSaves: true,
                 modScan: modScan, persistChanges: false);
@@ -1035,26 +1128,64 @@ public static class ModProfileService
 
             string? profileName = null;
             int enabledCount = 0;
-            if (hasProfile)
+            ModProfileDto? target = ResolveLaunchProfile(store, profileId, targetSaveFolder);
+            if (target is not null || disableCriticalMods)
             {
-                ModProfileDto target = FindProfile(store, profileId!);
+                var exclusions = disableCriticalMods ? ModCompatService.GetCriticalModPaths(modScan.Value.Mods) : null;
                 foreach (var (mod, enable) in GetProfileModTargets(target, modScan.Value))
                 {
-                    if (mod.Enabled != enable && ModService.ToggleModWithPath(mod.FolderPath, enable) is { } movedPath)
+                    bool shouldEnable = enable && exclusions?.Contains(mod.FolderPath) != true;
+                    if (mod.Enabled != shouldEnable && ModService.ToggleModWithPath(mod.FolderPath, shouldEnable) is { } movedPath)
+                    {
                         moves.Add((mod.FolderPath, movedPath));
-                    if (enable) enabledCount++;
+                        mod.Enabled = shouldEnable;
+                    }
+                    if (shouldEnable) enabledCount++;
                 }
-                store.ActiveProfileId = target.Id;
-                profileName = target.Name;
+                if (target is not null)
+                {
+                    store.ActiveProfileId = target.Id;
+                    profileName = target.Name;
+                }
+                else
+                {
+                    var (allIds, enabledIds) = ScanInstalledModIdSets(modScan);
+                    ReconcileActiveProfileLocked(store, allIds, enabledIds);
+                }
             }
 
-            ApplySaveVisibilityForLaunch(store, targetSaveFolder, moves);
+            var (saveMoves, saveNames) = PlanLaunchSaveVisibility(store, targetSaveFolder);
+            foreach (var (original, destination) in saveMoves)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                Directory.Move(original, destination);
+                moves.Add((original, destination));
+            }
+            store.KnownSaves = saveNames;
+            store.LastLaunchProfileId = store.ActiveProfileId;
+            if (store.Profiles.FirstOrDefault(p => p.Id.Equals(store.ActiveProfileId, StringComparison.OrdinalIgnoreCase)) is { } activeProfile)
+            {
+                string? previous = activeProfile.ScreenKeyPresetId;
+                EnsureScreenKeyPreset(activeProfile);
+                string? created = string.Equals(previous, activeProfile.ScreenKeyPresetId, StringComparison.OrdinalIgnoreCase)
+                    ? null : activeProfile.ScreenKeyPresetId;
+                Action? restore = ScreenKeyService.ActivatePresetForLaunch(activeProfile.ScreenKeyPresetId);
+                if (restore is not null || created is not null)
+                {
+                    _rollbackLaunchScreenKeyPreset = () =>
+                    {
+                        restore?.Invoke();
+                        if (created is not null)
+                            ScreenKeyService.DeletePresetIfExists(created);
+                    };
+                }
+            }
             return (store, profileName, enabledCount);
         }
     }
 
-    private static void ApplySaveVisibilityForLaunch(ModProfilesStoreDto store, string? targetSaveFolder,
-        List<(string OriginalPath, string MovedPath)> moves)
+    private static (List<(string Original, string Destination)> Moves, List<string> SaveNames)
+        PlanLaunchSaveVisibility(ModProfilesStoreDto store, string? targetSaveFolder)
     {
         var allSaveNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string root in new[] { PathsConfig.SavesDir, PathsConfig.HiddenSavesDir })
@@ -1076,6 +1207,7 @@ public static class ModProfileService
             ? DefaultId
             : activeId;
 
+        var moves = new List<(string Original, string Destination)>();
         foreach (string folderName in allSaveNames)
         {
             string effectiveBound = DefaultId;
@@ -1090,27 +1222,30 @@ public static class ModProfileService
                 : effectiveBound.Equals(visibleProfile, StringComparison.OrdinalIgnoreCase);
             string original = Path.Combine(visible ? PathsConfig.HiddenSavesDir : PathsConfig.SavesDir, folderName);
             string destination = Path.Combine(visible ? PathsConfig.SavesDir : PathsConfig.HiddenSavesDir, folderName);
-            if (!Directory.Exists(original)) continue;
-
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            Directory.Move(original, destination);
-            moves.Add((original, destination));
+            if (Directory.Exists(original))
+                moves.Add((original, destination));
         }
 
-        store.KnownSaves = allSaveNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList();
-        store.LastLaunchProfileId = activeId;
+        return (moves, allSaveNames.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToList());
     }
 
     internal static void CommitLaunchChanges(ModProfilesStoreDto store)
     {
         lock (StoreLock)
+        {
+            _rollbackLaunchScreenKeyPreset = null;
             SaveStoreLocked(store);
+        }
     }
 
     internal static void EndLaunchChanges()
     {
         lock (StoreLock)
+        {
+            _rollbackLaunchScreenKeyPreset?.Invoke();
+            _rollbackLaunchScreenKeyPreset = null;
             _launchChangesPending = false;
+        }
     }
 
     private static string SanitizeFileName(string raw)

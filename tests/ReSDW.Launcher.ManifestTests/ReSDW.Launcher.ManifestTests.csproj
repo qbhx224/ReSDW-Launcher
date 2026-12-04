@@ -8,10 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModService.cs" Link="ModService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModProfileService.cs" Link="ModProfileService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ScreenKeyService.cs" Link="ScreenKeyService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/PluginConfigService.cs" Link="PluginConfigService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Core/PathsConfig.cs" Link="PathsConfig.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Core/AtomicFile.cs" Link="AtomicFile.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/SmapiCoreManager.cs" Link="SmapiCoreManager.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/StorageMaintenance.cs" Link="StorageMaintenance.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Core/NativeCoreInterop.cs" Link="NativeCoreInterop.cs" />
   </ItemGroup>
 </Project>

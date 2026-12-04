@@ -2,10 +2,12 @@
 *.apk
 *.apks
 analysis/
+test-mods/
 
-# Signing keystores (keep local, never wipe on git checkout)
+# Signing keystores & local signing secrets (keep local, never commit)
 *.keystore
 *.jks
+signing.local.props
 
 # .NET build outputs
 **/bin/
@@ -31,3 +33,10 @@ src/ReSDW.Launcher/ThirdParty/flutter/
 .DS_Store
 Thumbs.db
 *.user
+
+# Local promo video workspace (Remotion project & renders)
+promo-video/
+.remotion/
+
+# Local icon design drafts (final icons live in Resources/)
+src/ReSDW.Launcher/Branding/

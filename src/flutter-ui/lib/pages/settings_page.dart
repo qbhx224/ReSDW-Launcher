@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../theme/palettes.dart';
+import '../widgets/launcher_update_dialog.dart';
 import '../widgets/md3_components.dart';
-import 'onboarding_page.dart';
 
 part 'settings/appearance_sub_page.dart';
 part 'settings/mirror_sub_page.dart';
@@ -18,6 +18,8 @@ class SettingsPage extends StatelessWidget {
   final void Function(List<BackupListItem> updated) onBackupsChanged;
   final Future<void> Function() onDataRestored;
   final SystemThemeData? systemTheme;
+  final OnlineLauncherInfo? launcherUpdateInfo;
+  final ValueChanged<OnlineLauncherInfo?>? onLauncherUpdateChecked;
   final Future<void> Function(LauncherSettings updated) onSaveSettings;
   final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
@@ -31,6 +33,8 @@ class SettingsPage extends StatelessWidget {
     required this.onBackupsChanged,
     required this.onDataRestored,
     required this.systemTheme,
+    this.launcherUpdateInfo,
+    this.onLauncherUpdateChecked,
     required this.onSaveSettings,
     required this.onRefresh,
     required this.onToast,
@@ -183,20 +187,26 @@ class SettingsPage extends StatelessWidget {
 
             _SettingsHubTile(
               icon: Icons.info_outline_rounded,
-              iconBg: cs.surfaceContainerHighest,
-              iconFg: cs.onSurface,
+              iconBg: launcherUpdateInfo?.hasUpdate == true
+                  ? cs.primaryContainer
+                  : cs.surfaceContainerHighest,
+              iconFg: launcherUpdateInfo?.hasUpdate == true
+                  ? cs.onPrimaryContainer
+                  : cs.onSurface,
               title: '关于软件',
-              subtitle:
-                  '${(status?.launcherVersion ?? '').isNotEmpty ? '版本 v${status!.launcherVersion} · ' : ''}新手引导与鸣谢',
+              subtitle: launcherUpdateInfo?.hasUpdate == true
+                  ? '发现新版本 v${launcherUpdateInfo!.version} · 点击查看更新'
+                  : '${(status?.launcherVersion ?? '').isNotEmpty ? '版本 v${status!.launcherVersion} · ' : ''}检查更新、更新日志与联系作者',
+              showBadgeDot: launcherUpdateInfo?.hasUpdate == true,
               onTap: () {
                 LauncherApi.instance.haptic();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => _AboutSubPage(
                       status: status,
-                      settings: settings,
-                      onRefresh: onRefresh,
-                      onSaveSettings: onSaveSettings,
+                      initialUpdateInfo: launcherUpdateInfo,
+                      onUpdateChecked: onLauncherUpdateChecked,
+                      onToast: onToast,
                     ),
                   ),
                 );
@@ -233,6 +243,7 @@ class _SettingsHubTile extends StatelessWidget {
   final Color iconFg;
   final String title;
   final String subtitle;
+  final bool showBadgeDot;
   final VoidCallback onTap;
 
   const _SettingsHubTile({
@@ -241,26 +252,28 @@ class _SettingsHubTile extends StatelessWidget {
     required this.iconFg,
     required this.title,
     required this.subtitle,
+    this.showBadgeDot = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final iconBox = Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: iconBg,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Icon(icon, color: iconFg, size: 22),
+    );
     return GlassSurfaceCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       onTap: onTap,
       child: Row(
         children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: iconBg,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(icon, color: iconFg, size: 22),
-          ),
+          showBadgeDot ? Badge(smallSize: 8, child: iconBox) : iconBox,
           const SizedBox(width: 14),
           Expanded(
             child: Column(

@@ -4,11 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resdw_flutter_ui/api/mods_api.dart';
 import 'package:resdw_flutter_ui/api/saves_api.dart';
+import 'package:resdw_flutter_ui/bridge/native_bridge.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.resdw.launcher/rpc');
+  const channel = MethodChannel('org.qbhx.resdwlauncher/rpc');
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   const mods = ModsApi();
@@ -25,6 +26,32 @@ void main() {
   }
 
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  test('RPC errors expose messages without platform exception details', () {
+    expect(
+      formatRpcError(
+        PlatformException(
+          code: 'GAME_RUNNING',
+          message: '游戏仍在后台运行',
+          details: 'Native exception details',
+          stacktrace: 'Native stack trace',
+        ),
+      ),
+      '游戏仍在后台运行',
+    );
+    for (final message in [null, '', '   ']) {
+      expect(
+        formatRpcError(PlatformException(code: 'GAME_RUNNING', message: message)),
+        'GAME_RUNNING',
+      );
+    }
+    expect(
+      formatRpcError(const FormatException('回包无效', 'raw response', 0)),
+      '回包无效',
+    );
+    final error = StateError('Unexpected error');
+    expect(formatRpcError(error), error.toString());
+  });
 
   final commands = <(String, String, Future<int> Function())>[
     ('toggleMods', 'count', () => mods.toggleMods(folders, true)),

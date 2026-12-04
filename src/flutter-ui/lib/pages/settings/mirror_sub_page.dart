@@ -56,7 +56,7 @@ class _MirrorSubPageState extends State<_MirrorSubPage> {
         setState(() => _latencies = next);
       }
     } catch (e) {
-      widget.onToast('测速失败：$e');
+      widget.onToast('测速失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _testing = false);
     }

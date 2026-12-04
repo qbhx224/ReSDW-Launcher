@@ -99,7 +99,7 @@ function Get-GradleArtifact($group, $artifact, $version, $extension) {
     throw "Missing Gradle artifact $name under $directory. Build the Flutter AAR first."
 }
 
-$moduleRepo = Join-Path $flutterDir 'build\host\outputs\repo\com\resdw\resdw_flutter_ui\flutter_release\1.0'
+$moduleRepo = Join-Path $flutterDir 'build\host\outputs\repo\org\qbhx\resdw_flutter_ui\flutter_release\1.0'
 $appAar = Join-Path $moduleRepo 'flutter_release-1.0.aar'
 if (-not (Test-Path -LiteralPath $appAar -PathType Leaf)) { throw "Missing Flutter AAR: $appAar" }
 [xml]$pom = Get-Content -LiteralPath (Join-Path $moduleRepo 'flutter_release-1.0.pom') -Raw

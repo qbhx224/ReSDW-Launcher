@@ -1,7 +1,35 @@
 import '../bridge/native_bridge.dart';
+import '../models/models.dart';
 
 class ModsApi {
   const ModsApi();
+
+  Future<LaunchCompatCheckResult> checkLaunchCompat({
+    String? profileId,
+    String? saveFolderName,
+  }) async {
+    final res = await NativeBridge.instance.call('checkLaunchCompat', {
+      'profileId': ?profileId,
+      'saveFolderName': ?saveFolderName,
+    });
+    if (res is! Map<String, dynamic> || res['hasCritical'] is! bool || res['mods'] is! List) {
+      throw const FormatException('启动兼容性检查回包无效');
+    }
+    return LaunchCompatCheckResult.fromJson(res);
+  }
+
+  Future<void> enableCompatPlugin(String pluginId) =>
+      _applyCompatPlugin('enableCompatPlugin', pluginId);
+
+  Future<void> installCompatPlugin(String pluginId) =>
+      _applyCompatPlugin('installCompatPlugin', pluginId);
+
+  Future<void> _applyCompatPlugin(String method, String pluginId) async {
+    final res = await NativeBridge.instance.call(method, {'pluginId': pluginId});
+    if (res is! Map || res['ok'] != true) {
+      throw const FormatException('兼容性补丁操作未确认成功');
+    }
+  }
 
   Future<void> toggleMod(String folderPath, bool enable) async {
     await NativeBridge.instance.call('toggleMod', {
@@ -47,6 +75,14 @@ class ModsApi {
     await NativeBridge.instance.call('pickAndImportMod');
   }
 
+  Future<bool> modDirectoryExists(String folderPath) async {
+    final res = await NativeBridge.instance.call('modDirectoryExists', {'folderPath': folderPath});
+    if (res is Map && res['ok'] == true && res['exists'] is bool) {
+      return res['exists'] as bool;
+    }
+    throw const FormatException('模组目录检查回包无效');
+  }
+
   Future<String> readModConfig(String folderPath) async {
     final res = await NativeBridge.instance.call('readModConfig', {'folderPath': folderPath});
     return res is Map ? (res['content'] ?? '{}').toString() : '{}';
@@ -55,6 +91,25 @@ class ModsApi {
   Future<Map<String, dynamic>?> readModConfigStructured(String folderPath) async {
     final res = await NativeBridge.instance.call('readModConfigStructured', {'folderPath': folderPath});
     return res is Map ? Map<String, dynamic>.from(res) : null;
+  }
+
+  Future<({List<Map<String, dynamic>> fields, String normalized})>
+      parseModConfigText(String content) async {
+    final res = await NativeBridge.instance.call('parseModConfigText', {'content': content});
+    if (res is! Map || res['ok'] != true) {
+      throw const FormatException('配置解析回包无效');
+    }
+    final fields = res['fields'];
+    final normalized = res['normalized'];
+    if (normalized is! String ||
+        fields is! List ||
+        fields.any((field) => field is! Map)) {
+      throw const FormatException('配置解析回包缺少字段或规范化文本');
+    }
+    return (
+      fields: fields.map((field) => Map<String, dynamic>.from(field as Map)).toList(),
+      normalized: normalized,
+    );
   }
 
   Future<void> writeModConfig(String folderPath, String content) async {

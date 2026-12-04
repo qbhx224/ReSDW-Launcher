@@ -101,7 +101,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
         });
       }
     } catch (e) {
-      if (!silent) widget.onToast('读取按键设置失败：$e');
+      if (!silent) widget.onToast('读取按键设置失败：${formatRpcError(e)}');
     } finally {
       if (mounted && _loading) setState(() => _loading = false);
     }
@@ -132,13 +132,13 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
         setState(() => _config = saved);
       }
     } catch (e) {
-      widget.onToast('保存按键设置失败：$e');
+      widget.onToast('保存按键设置失败：${formatRpcError(e)}');
     }
   }
 
-  Future<void> _persistActivePreset(List<Map<String, dynamic>> nextButtons) async {
+  Future<bool> _persistActivePreset(List<Map<String, dynamic>> nextButtons) async {
     final preset = _activePreset;
-    if (preset == null) return;
+    if (preset == null) return false;
     final updated = Map<String, dynamic>.from(preset)..['Buttons'] = nextButtons;
     setState(() {
       final idx = _presets.indexWhere((p) => p['Id'] == preset['Id']);
@@ -146,8 +146,14 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     });
     try {
       await LauncherApi.instance.screenKey.savePreset(updated);
+      return true;
     } catch (e) {
-      widget.onToast('保存预设失败：$e');
+      if (mounted) {
+        final idx = _presets.indexOf(updated);
+        if (idx >= 0) setState(() => _presets[idx] = preset);
+        widget.onToast('保存预设失败：${formatRpcError(e)}');
+      }
+      return false;
     }
   }
 
@@ -192,7 +198,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
         widget.onToast('已复制按键分享码，发给好友即可导入');
       }
     } catch (e) {
-      widget.onToast('生成分享码失败：$e');
+      widget.onToast('生成分享码失败：${formatRpcError(e)}');
     }
   }
 
@@ -267,7 +273,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
       await _load(silent: true);
       widget.onToast('已创建方案「$name」');
     } catch (e) {
-      widget.onToast('创建失败：$e');
+      widget.onToast('创建失败：${formatRpcError(e)}');
     }
   }
 
@@ -303,34 +309,39 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
       await _load();
       widget.onToast('已删除方案');
     } catch (e) {
-      widget.onToast('删除失败：$e');
+      widget.onToast('删除失败：${formatRpcError(e)}');
     }
   }
 
-  bool _isHotkeyInPreset(List<Map<String, dynamic>> buttons, Map<String, dynamic> item) {
+  bool _matchesHotkey(Map<String, dynamic> button, Map<String, dynamic> item) {
     final modId = (item['modId'] ?? '').toString().toLowerCase();
     final bindingKey = (item['bindingKey'] ?? '').toString().toLowerCase();
-    final keysSig = ((item['keys'] as List?) ?? []).map((e) => e.toString().toLowerCase()).join('+');
-    return buttons.any((b) {
-      final bMod = (b['ModId'] ?? '').toString().toLowerCase();
-      if (bMod != modId) return false;
-      final bKey = (b['BindingKey'] ?? '').toString().toLowerCase();
-      if (bindingKey.isNotEmpty && bKey.isNotEmpty) return bKey == bindingKey;
-      final bSig = ((b['Keys'] as List?) ?? []).map((e) => e.toString().toLowerCase()).join('+');
-      return bSig == keysSig;
-    });
+    final buttonMod = (button['ModId'] ?? '').toString().toLowerCase();
+    if (buttonMod != modId) return false;
+    final buttonBinding = (button['BindingKey'] ?? '').toString().toLowerCase();
+    if (bindingKey.isNotEmpty && buttonBinding.isNotEmpty) {
+      return buttonBinding == bindingKey;
+    }
+    final keys = ((item['keys'] as List?) ?? []).join('+').toLowerCase();
+    final buttonKeys = ((button['Keys'] as List?) ?? []).join('+').toLowerCase();
+    return buttonKeys == keys;
   }
+
+  bool _isHotkeyInPreset(List<Map<String, dynamic>> buttons, Map<String, dynamic> item) =>
+      buttons.any((button) => _matchesHotkey(button, item));
 
   Map<String, dynamic> _buildButtonFromDiscovered(Map<String, dynamic> item, int index) {
     final modId = (item['modId'] ?? '').toString();
     final bindingKey = (item['bindingKey'] ?? '').toString();
-    final slug = '$modId-$bindingKey'.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+    final keys = (item['keys'] as List? ?? ['P']).map((e) => e.toString()).toList();
+    final binding = bindingKey.isNotEmpty ? bindingKey : keys.join('-');
+    final slug = '$modId-$binding'.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-');
     final col = index ~/ 5;
     final row = index % 5;
     return {
       'Id': 'mod-$slug',
       'Label': (item['label'] ?? '键').toString(),
-      'Keys': List<String>.from((item['keys'] as List? ?? ['P']).map((e) => e.toString())),
+      'Keys': keys,
       'Mode': 'Tap',
       'ModId': modId,
       'ModName': (item['modName'] ?? '').toString(),
@@ -344,34 +355,44 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     };
   }
 
-  void _addButtonFromMod(Map<String, dynamic> item) {
+  Future<void> _toggleButtonFromMod(Map<String, dynamic> item) async {
     final buttons = _activeButtons;
-    if (_isHotkeyInPreset(buttons, item)) {
-      widget.onToast('当前方案里已经有这个快捷键了');
-      return;
+    final removing = _isHotkeyInPreset(buttons, item);
+    if (removing) {
+      buttons.removeWhere((button) => _matchesHotkey(button, item));
+    } else {
+      buttons.add(_buildButtonFromDiscovered(item, buttons.length));
     }
-    buttons.add(_buildButtonFromDiscovered(item, buttons.length));
     LauncherApi.instance.haptic('confirm');
-    _persistActivePreset(buttons);
-    final name = (item['displayName'] ?? item['label'] ?? '按键').toString();
-    widget.onToast('已添加「$name」，可进入横屏微调位置');
+    if (await _persistActivePreset(buttons) && mounted) {
+      final name = (item['displayName'] ?? item['label'] ?? '按键').toString();
+      widget.onToast(
+        removing ? '已从当前方案移除「$name」' : '已添加「$name」，可进入横屏微调位置',
+      );
+    }
   }
 
-  void _addAllButtonsForMod(String modName, List<Map<String, dynamic>> items) {
+  Future<void> _toggleAllButtonsForMod(String modName, List<Map<String, dynamic>> items) async {
     final buttons = _activeButtons;
-    int added = 0;
-    for (final item in items) {
-      if (_isHotkeyInPreset(buttons, item)) continue;
-      buttons.add(_buildButtonFromDiscovered(item, buttons.length));
-      added++;
-    }
-    if (added == 0) {
-      widget.onToast('「$modName」的快捷键已全部在当前方案中');
-      return;
+    final removing = items.every((item) => _isHotkeyInPreset(buttons, item));
+    final previousCount = buttons.length;
+    if (removing) {
+      buttons.removeWhere((button) => items.any((item) => _matchesHotkey(button, item)));
+    } else {
+      for (final item in items) {
+        if (!_isHotkeyInPreset(buttons, item)) {
+          buttons.add(_buildButtonFromDiscovered(item, buttons.length));
+        }
+      }
     }
     LauncherApi.instance.haptic('confirm');
-    _persistActivePreset(buttons);
-    widget.onToast('已为「$modName」添加 $added 个快捷键');
+    if (await _persistActivePreset(buttons) && mounted) {
+      widget.onToast(
+        removing
+            ? '已从当前方案移除「$modName」的全部扫描快捷键'
+            : '已为「$modName」添加 ${buttons.length - previousCount} 个快捷键',
+      );
+    }
   }
 
   Map<String, List<Map<String, dynamic>>> _groupDiscoveredByMod() {
@@ -629,7 +650,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                             Text(
                               grouped.isEmpty
                                   ? '未扫到模组快捷键：请先启动一次游戏让模组生成配置（装了 GMCM 会自动同步中文名称与改键）'
-                                  : '已从 GMCM 与模组配置扫描出 ${_discovered.length} 个快捷键，按需点选加入当前方案',
+                                  : '已从 GMCM 与模组配置扫描出 ${_discovered.length} 个快捷键，点选可加入或移除',
                               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                             ),
                             if (grouped.isNotEmpty) ...[
@@ -663,7 +684,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                           if (entry.value.length > 1) ...[
                                             const SizedBox(width: 6),
                                             TextButton(
-                                              onPressed: () => _addAllButtonsForMod(
+                                              onPressed: () => _toggleAllButtonsForMod(
                                                 (entry.value.first['modName'] ?? entry.key).toString(),
                                                 entry.value,
                                               ),
@@ -673,7 +694,11 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                                 minimumSize: Size.zero,
                                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                               ),
-                                              child: const Text('全部添加', style: TextStyle(fontSize: 11.5)),
+                                              child: Text(
+                                                entry.value.every((m) => _isHotkeyInPreset(buttons, m))
+                                                    ? '全部移除' : '全部添加',
+                                                style: const TextStyle(fontSize: 11.5),
+                                              ),
                                             ),
                                           ],
                                         ],
@@ -689,17 +714,16 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                                 final added = _isHotkeyInPreset(buttons, m);
                                                 final keysText = ((m['keys'] as List?) ?? []).join('+');
                                                 final title = (m['displayName'] ?? m['label'] ?? keysText).toString();
-                                                return ActionChip(
-                                                  avatar: Icon(
-                                                    added ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
-                                                    size: 16,
-                                                    color: added ? cs.primary : null,
-                                                  ),
+                                                return FilterChip(
+                                                  selected: added,
+                                                  selectedColor: cs.secondaryContainer,
+                                                  avatar: added ? null : const Icon(Icons.add_circle_outline_rounded, size: 16),
+                                                  tooltip: added ? '点击从当前方案移除' : '点击加入当前方案',
                                                   label: Text(
                                                     '$title ($keysText)',
                                                     style: const TextStyle(fontSize: 11.5),
                                                   ),
-                                                  onPressed: () => _addButtonFromMod(m),
+                                                  onSelected: (_) => _toggleButtonFromMod(m),
                                                 );
                                               },
                                             ),
@@ -793,10 +817,17 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                         ),
                         const Divider(),
                         SwitchListTile(
-                          title: const Text('进游戏时默认收起'),
+                          title: const Text('进游戏默认隐藏'),
                           subtitle: const Text('只显示小键盘图标，点击后再展开所有按键'),
-                          value: _config['StartCollapsed'] == true,
+                          value: _config['StartCollapsed'] != false,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['StartCollapsed'] = v),
+                        ),
+                        const Divider(),
+                        SwitchListTile(
+                          title: const Text('按下快捷键后自动收起'),
+                          subtitle: const Text('单击快捷键松手后，只显示小键盘图标'),
+                          value: _config['AutoCollapseAfterPress'] != false,
+                          onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['AutoCollapseAfterPress'] = v),
                         ),
                         const Divider(),
                         SwitchListTile(

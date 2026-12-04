@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.resdw.launcher"
-    android:versionCode="1"
-    android:versionName="0.1.0">
+    package="org.qbhx.resdwlauncher">
 
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
 
@@ -10,6 +8,7 @@
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
 
@@ -25,7 +24,8 @@
         android:appCategory="game"
         android:extractNativeLibs="true"
         android:hardwareAccelerated="true"
-        android:icon="@drawable/icon"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:largeHeap="true"
         android:resizeableActivity="true"
@@ -34,7 +34,7 @@
 
         <!-- Process 1 (Main): Native Flutter Impeller + Liquid Glass UI Host -->
         <activity
-            android:name="com.resdw.launcher.FlutterLauncherActivity"
+            android:name="org.qbhx.resdwlauncher.FlutterLauncherActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:hardwareAccelerated="true"
@@ -52,7 +52,7 @@
 
         <!-- External share/open handler for .zip / .7z mod or save archives -->
         <activity
-            android:name="com.resdw.launcher.SharedArchiveImportActivity"
+            android:name="org.qbhx.resdwlauncher.SharedArchiveImportActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:noHistory="true"
@@ -87,7 +87,7 @@
 
         <!-- Process 2 (:game): Pure MonoGame + SMAPI Game Runtime Host (Zero WebView Memory Overhead) -->
         <activity
-            android:name="com.resdw.launcher.SMAPIActivity"
+            android:name="org.qbhx.resdwlauncher.SMAPIActivity"
             android:process=":game"
             android:exported="false"
             android:launchMode="singleInstance"

@@ -24,6 +24,13 @@ namespace Android.Content
 
 namespace Android.OS
 {
+    internal sealed class StatFs : IDisposable
+    {
+        internal StatFs(string path) { }
+        internal long AvailableBytes => long.MaxValue;
+        public void Dispose() { }
+    }
+
     internal static class Process
     {
         internal static int MyPid() => Environment.ProcessId;
@@ -40,6 +47,16 @@ namespace ReSDW.Launcher.Core
 
 namespace ReSDW.Launcher.Services
 {
+    internal static class ModFixService
+    {
+        internal static string? FindPluginDirectory(string pluginId)
+        {
+            string directory = Path.Combine(Core.PathsConfig.ModFixesDir, pluginId);
+            string dll = Path.Combine(directory, pluginId + ".dll");
+            return File.Exists(dll) || File.Exists(dll + ".disabled") ? directory : null;
+        }
+    }
+
     internal sealed class BackupMetadataDto
     {
         public string? Type { get; init; }
@@ -54,5 +71,11 @@ namespace ReSDW.Launcher.Services
     {
         // The test ZIP represents a legacy backup without a metadata entry.
         internal static BackupMetadataDto? ReadBackupMetadata(string zipPath) => null;
+
+        internal static string ResolveExistingSaveDir(string folderName)
+        {
+            string active = Path.Combine(Core.PathsConfig.SavesDir, folderName);
+            return Directory.Exists(active) ? active : Path.Combine(Core.PathsConfig.HiddenSavesDir, folderName);
+        }
     }
 }

@@ -71,7 +71,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
     try {
       await LauncherApi.instance.screenKey.savePreset(_preset!);
     } catch (e) {
-      widget.onToast('保存按键位置失败：$e');
+      widget.onToast('保存按键位置失败：${formatRpcError(e)}');
     }
   }
 
@@ -79,8 +79,47 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
     try {
       await LauncherApi.instance.screenKey.saveConfig(_config);
     } catch (e) {
-      widget.onToast('保存按键设置失败：$e');
+      widget.onToast('保存按键设置失败：${formatRpcError(e)}');
     }
+  }
+
+  void _moveGroup(Offset delta, double width, double height) {
+    if (width <= 0 || height <= 0) return;
+
+    final pillX = ((_config['TogglePillXRatio'] as num?)?.toDouble() ?? 0.11).clamp(0.01, 0.95);
+    final pillY = ((_config['TogglePillYRatio'] as num?)?.toDouble() ?? 0.14).clamp(0.01, 0.95);
+    final buttons = _buttons;
+    var minX = pillX;
+    var maxX = pillX;
+    var minY = pillY;
+    var maxY = pillY;
+    for (final button in buttons) {
+      final x = (button['XRatio'] as num?)?.toDouble() ?? 0.12;
+      final y = (button['YRatio'] as num?)?.toDouble() ?? 0.30;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+
+    final minDx = 0.01 - minX;
+    final maxDx = 0.94 - maxX;
+    final minDy = 0.01 - minY;
+    final maxDy = 0.92 - maxY;
+    final dx = minDx <= maxDx ? (delta.dx / width).clamp(minDx, maxDx) : 0.0;
+    final dy = minDy <= maxDy ? (delta.dy / height).clamp(minDy, maxDy) : 0.0;
+    if (dx == 0 && dy == 0) return;
+
+    setState(() {
+      _config['TogglePillXRatio'] = pillX + dx;
+      _config['TogglePillYRatio'] = pillY + dy;
+      for (final button in buttons) {
+        button['XRatio'] = ((button['XRatio'] as num?)?.toDouble() ?? 0.12) + dx;
+        button['YRatio'] = ((button['YRatio'] as num?)?.toDouble() ?? 0.30) + dy;
+      }
+      if (_preset != null) _preset = Map<String, dynamic>.from(_preset!)..['Buttons'] = buttons;
+      _dirty = true;
+    });
   }
 
   Future<void> _addButton() async {
@@ -173,17 +212,12 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
                     left: pillX * w - (hit - size) / 2,
                     top: pillY * h - (hit - size) / 2,
                     child: GestureDetector(
+                      key: const ValueKey('screen-key-toggle-pill'),
                       behavior: HitTestBehavior.translucent,
-                      onPanUpdate: (d) {
-                        setState(() {
-                          _config['TogglePillXRatio'] =
-                              double.parse(((pillX * w + d.delta.dx) / w).clamp(0.01, 0.95).toStringAsFixed(4));
-                          _config['TogglePillYRatio'] =
-                              double.parse(((pillY * h + d.delta.dy) / h).clamp(0.01, 0.92).toStringAsFixed(4));
-                          _dirty = true;
-                        });
+                      onPanUpdate: (d) => _moveGroup(d.delta, w, h),
+                      onPanEnd: (_) async {
+                        await Future.wait([_saveConfig(), _savePreset()]);
                       },
-                      onPanEnd: (_) => _saveConfig(),
                       child: SizedBox(
                         width: hit,
                         height: hit,

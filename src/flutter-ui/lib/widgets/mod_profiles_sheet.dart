@@ -83,7 +83,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
       await _reloadState();
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      widget.onToast('切换失败：$e');
+      widget.onToast('切换失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -120,7 +120,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
       widget.onToast('已保存方案「$name」');
       await _reloadState();
     } catch (e) {
-      widget.onToast('保存失败：$e');
+      widget.onToast('保存失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -132,7 +132,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     try {
       await LauncherApi.instance.profiles.pickAndImport();
     } catch (e) {
-      widget.onToast('无法打开文件选择器：$e');
+      widget.onToast('无法打开文件选择器：${formatRpcError(e)}');
     }
   }
 
@@ -267,7 +267,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     try {
       await LauncherApi.instance.profiles.exportAndShare(p.id, includeMods: mode == 'bundle');
     } catch (e) {
-      widget.onToast('分享失败：$e');
+      widget.onToast('分享失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -412,7 +412,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
       widget.onToast('已用当前开启的模组更新「${p.name}」');
       await _reloadState();
     } catch (e) {
-      widget.onToast('更新失败：$e');
+      widget.onToast('更新失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -446,7 +446,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
       widget.onToast('已删除方案「${p.name}」');
       await _reloadState();
     } catch (e) {
-      widget.onToast('删除失败：$e');
+      widget.onToast('删除失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -764,7 +764,7 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
       widget.onToast('已保存「$name」（共 ${resultIds.length} 个模组）');
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      widget.onToast('保存失败：$e');
+      widget.onToast('保存失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

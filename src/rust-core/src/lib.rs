@@ -196,7 +196,42 @@ mod tests {
         let mod_a = report.mods.iter().find(|m| m.name == "Content Pack A").unwrap();
         assert!(mod_a.is_duplicate);
         assert_eq!(mod_a.missing_dependencies, vec!["Pathoschild.ContentPatcher"]);
+        assert_eq!(
+            serde_json::to_value(mod_a).unwrap()["contentPackFor"],
+            "Pathoschild.ContentPatcher"
+        );
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_scan_mods_with_gbk_description() {
+        let tmp = std::env::temp_dir().join(format!("resdw_core_test_gbk_{}", std::process::id()));
+        fs::create_dir(&tmp).unwrap();
+        let mods_dir = tmp.join("Mods");
+        let mod_dir = mods_dir.join("GbkMod");
+        fs::create_dir_all(&mod_dir).unwrap();
+        fs::write(
+            mod_dir.join("manifest.json"),
+            b"\xef\xbb\xbf{\
+                \"UniqueID\":\"Test.Gbk\",\
+                \"Name\":\"GBK Mod\",\
+                \"Version\":\"1.2.3\",\
+                \"Description\":\"\xd6\xd0\xce\xc4\",\
+            }",
+        )
+        .unwrap();
+
+        let report = mods::scan_mods(&mods_dir, &tmp.join("DisabledMods"));
+        fs::remove_dir_all(&tmp).unwrap();
+
+        assert!(report.ok);
+        assert_eq!(report.mods.len(), 1);
+        let scanned = &report.mods[0];
+        assert!(!scanned.broken, "{:?}", scanned.broken_reason);
+        assert_eq!(scanned.unique_id, "Test.Gbk");
+        assert_eq!(scanned.name, "GBK Mod");
+        assert_eq!(scanned.version, "1.2.3");
+        assert_eq!(scanned.description, "中文");
     }
 
     #[test]

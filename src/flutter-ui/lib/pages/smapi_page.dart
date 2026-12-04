@@ -22,6 +22,7 @@ class SmapiPage extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final Future<void> Function(LauncherSettings updated) onSaveSettings;
   final void Function(String msg) onToast;
+  final ValueChanged<String> onViewMod;
 
   const SmapiPage({
     super.key,
@@ -35,6 +36,7 @@ class SmapiPage extends StatelessWidget {
     required this.onRefresh,
     required this.onSaveSettings,
     required this.onToast,
+    required this.onViewMod,
   });
 
   Future<void> _resetClone(BuildContext context) async {
@@ -43,7 +45,7 @@ class SmapiPage extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('重新准备游戏文件'),
         content: const Text(
-          '将重新提取正版游戏文件并重建运行缓存，适合解决更新游戏后进不去或文件异常的情况。你的模组和存档完全不会丢失。',
+          '将重新提取游戏本体文件并重建运行缓存，适合解决更新游戏后进不去或文件异常的情况。你的模组和存档完全不会丢失。',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
@@ -58,7 +60,7 @@ class SmapiPage extends StatelessWidget {
       onToast('已重置完成，下次启动游戏时会自动重新准备');
       await onRefresh();
     } catch (e) {
-      onToast('操作失败：$e');
+      onToast('操作失败：${formatRpcError(e)}');
     }
   }
 
@@ -164,17 +166,20 @@ class SmapiPage extends StatelessWidget {
           subtitle: errCount > 0 || warnCount > 0
               ? '发现 $errCount 条错误 · $warnCount 条提醒'
               : '查看运行记录，闪退时可一键求助',
-          onTap: () {
+          onTap: () async {
             LauncherApi.instance.haptic();
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => _LogsSubPage(
-                  initialDiag: diag,
-                  onRefreshParent: onRefresh,
-                  onToast: onToast,
-                ),
+            final route = MaterialPageRoute<String>(
+              builder: (logsContext) => _LogsSubPage(
+                initialDiag: diag,
+                onRefreshParent: onRefresh,
+                onToast: onToast,
+                onViewMod: (path) => Navigator.of(logsContext).pop(path),
               ),
             );
+            final path = await Navigator.of(context).push(route);
+            if (path == null) return;
+            await route.completed;
+            if (context.mounted) onViewMod(path);
           },
         ),
       ],

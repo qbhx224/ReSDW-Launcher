@@ -6,7 +6,7 @@ import 'screen_key_api.dart';
 import 'smapi_api.dart';
 import 'system_api.dart';
 
-export '../bridge/native_bridge.dart' show NativeEvent;
+export '../bridge/native_bridge.dart' show NativeEvent, formatRpcError;
 export 'mod_profiles_api.dart';
 export 'mods_api.dart';
 export 'saves_api.dart';

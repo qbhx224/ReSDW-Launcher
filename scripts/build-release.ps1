@@ -11,6 +11,10 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $projectDir = Join-Path $repoRoot 'src\ReSDW.Launcher'
 $project = Join-Path $projectDir 'ReSDW.Launcher.csproj'
+$signingProps = Join-Path $projectDir 'signing.local.props'
+if (-not (Test-Path $signingProps)) {
+    throw "Missing release signing config: $signingProps. Copy signing.local.props.example and configure your release .jks keystore."
+}
 
 $tools = & (Join-Path $repoRoot 'src\flutter-ui\sync_to_launcher.ps1') @PSBoundParameters
 
@@ -51,5 +55,8 @@ $apkHash = Get-ZipEntrySha256 $apk.FullName 'lib/arm64-v8a/libapp.so'
 if ($aarHash -ne $apkHash) {
     throw "libapp.so SHA256 mismatch. AAR=$aarHash APK=$apkHash"
 }
+$apkSha = (Get-FileHash -Path $apk.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
 Write-Host "Signed APK $($apk.FullName)"
+Write-Host "APK SizeBytes $($apk.Length)"
+Write-Host "APK SHA256 $apkSha"
 Write-Host "Verified libapp.so SHA256 $apkHash"

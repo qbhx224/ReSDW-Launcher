@@ -19,6 +19,7 @@ public static class SmapiCoreManager
     private static (long Length, DateTime LastWriteTimeUtc, string Version)? _cachedVersion;
     private static bool _resolverInstalled;
     private static FileStream? _gameProcessLock;
+    private static FileStream? _assembliesGameLock;
     private static readonly object GameProcessLockGate = new();
     private const string CoreDllName = "StardewModdingAPI.dll";
     private const string CandidatePrefix = ".smapi-candidate-";
@@ -37,7 +38,11 @@ public static class SmapiCoreManager
         public void Dispose()
         {
             try { assemblies.Dispose(); }
-            finally { game?.Dispose(); }
+            finally
+            {
+                if (game != null)
+                    ReleaseAssembliesGameLock(game);
+            }
         }
     }
 
@@ -65,9 +70,22 @@ public static class SmapiCoreManager
 
     private static AssembliesLock? TryLockAssemblies()
     {
-        bool ownsGameLock = Volatile.Read(ref _gameProcessLock) != null;
-        FileStream? game = ownsGameLock ? null : OpenExclusiveLock(PathsConfig.GameLockPath);
-        if (!ownsGameLock && game == null) return null;
+        FileStream? game = null;
+        lock (GameProcessLockGate)
+        {
+            if (_gameProcessLock == null)
+            {
+                if (_assembliesGameLock != null)
+                    return null;
+
+                game = OpenExclusiveLock(PathsConfig.GameLockPath);
+                if (game == null)
+                    return null;
+
+                _assembliesGameLock = game;
+            }
+        }
+
         try
         {
             var assemblies = OpenExclusiveLock(PathsConfig.AssembliesLockPath)
@@ -76,13 +94,44 @@ public static class SmapiCoreManager
         }
         catch
         {
-            game?.Dispose();
+            if (game != null)
+                ReleaseAssembliesGameLock(game);
             throw;
         }
     }
 
-    internal static IDisposable LockAssemblies() =>
-        TryLockAssemblies() ?? throw new InvalidOperationException("请先退出游戏后再更新 SMAPI");
+    private static void ReleaseAssembliesGameLock(FileStream game)
+    {
+        lock (GameProcessLockGate)
+        {
+            if (!ReferenceEquals(_assembliesGameLock, game))
+                return;
+
+            try { game.Dispose(); }
+            finally { _assembliesGameLock = null; }
+        }
+    }
+
+    internal static bool IsGameRunning()
+    {
+        if (!Monitor.TryEnter(GameProcessLockGate))
+            return false;
+
+        try
+        {
+            if (_gameProcessLock != null)
+                return true;
+            if (_assembliesGameLock != null)
+                return false;
+
+            using var game = OpenExclusiveLock(PathsConfig.GameLockPath);
+            return game == null;
+        }
+        finally { Monitor.Exit(GameProcessLockGate); }
+    }
+
+    internal static IDisposable LockAssemblies(string? gameRunningMessage = null) =>
+        TryLockAssemblies() ?? throw new InvalidOperationException(gameRunningMessage ?? "请先退出游戏后再更新 SMAPI");
 
     public static bool IsInstalled => File.Exists(PathsConfig.SmapiDllPath);
 
@@ -148,6 +197,28 @@ public static class SmapiCoreManager
             throw new FileNotFoundException("尚未安装 SMAPI 模组核心，请先在线下载最新版或导入本地 SMAPI 压缩包");
     }
 
+    // The caller holds the assemblies lock.
+    internal static void QuarantineStrayFileAtDirectory(string targetDirPath)
+    {
+        if (!File.Exists(targetDirPath) || Directory.Exists(targetDirPath))
+            return;
+
+        string quarantinePath = Path.Combine(PathsConfig.StagingDir,
+            $"stray-assemblies-{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}");
+        try
+        {
+            long bytes = new FileInfo(targetDirPath).Length;
+            Directory.CreateDirectory(PathsConfig.StagingDir);
+            File.Move(targetDirPath, quarantinePath);
+            PathsConfig.AppendLauncherLog($"Quarantined stray file '{targetDirPath}' -> '{quarantinePath}' ({bytes} bytes)");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            PathsConfig.AppendLauncherLog($"Could not quarantine stray file '{targetDirPath}' -> '{quarantinePath}': {ex.Message}");
+            throw new IOException($"无法隔离占用程序集目录的文件「{targetDirPath}」。请检查存储权限或将文件移到其他位置。", ex);
+        }
+    }
+
     public static string InstallSmapiCoreArchive(string archiveFilePath, Action<string>? onProgress = null)
     {
         using var zip = ZipFile.OpenRead(archiveFilePath);
@@ -192,6 +263,7 @@ public static class SmapiCoreManager
                     Directory.Move(current, tx.BackupPath);
                     backedUp = true;
                 }
+                QuarantineStrayFileAtDirectory(current);
                 Directory.Move(tx.CandidatePath, current);
                 _cachedVersion = null;
             }
@@ -270,8 +342,7 @@ public static class SmapiCoreManager
                 string relative = Path.GetRelativePath(tx.CurrentPath, file);
                 string destination = PathsConfig.ResolveSafeChild(tx.CandidatePath, relative);
                 string name = Path.GetFileName(relative);
-                if (name.Equals("SkiaSharp.dll", StringComparison.OrdinalIgnoreCase) ||
-                    name.Equals(CoreDllName, StringComparison.OrdinalIgnoreCase) ||
+                if (name.Equals(CoreDllName, StringComparison.OrdinalIgnoreCase) ||
                     RequiredDependencies.Contains(name, StringComparer.OrdinalIgnoreCase) ||
                     (replacements.ContainsKey(destination) && !IsUserConfig(name)))
                     continue;
@@ -394,6 +465,7 @@ public static class SmapiCoreManager
                     : throw new InvalidDataException("没有可恢复的 SMAPI 程序集，已保留更新记录");
                 if (Directory.Exists(tx.CurrentPath))
                     Directory.Delete(tx.CurrentPath, recursive: true);
+                QuarantineStrayFileAtDirectory(tx.CurrentPath);
                 Directory.Move(restorePath, tx.CurrentPath);
             }
             _cachedVersion = null;

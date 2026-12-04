@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Content;
+using Android.Widget;
 using Newtonsoft.Json;
 using ReSDW.Launcher.Game;
 using ReSDW.Launcher.UI.Rpc;
@@ -75,6 +76,45 @@ public sealed class AndroidPlatformBridge
         });
     }
 
+    public bool CanRequestPackageInstalls()
+    {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(26)) return true;
+        return _host.HostActivity.PackageManager?.CanRequestPackageInstalls() ?? false;
+    }
+
+    public void OpenInstallUnknownAppsSettings()
+    {
+        var act = _host.HostActivity;
+        act.RunOnUiThread(() =>
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(26))
+            {
+                var uri = Android.Net.Uri.Parse($"package:{act.PackageName}");
+                var intent = new Intent(Android.Provider.Settings.ActionManageUnknownAppSources, uri);
+                intent.AddFlags(ActivityFlags.NewTask);
+                act.StartActivity(intent);
+            }
+        });
+    }
+
+    public void InstallApk(string apkPath)
+    {
+        if (!File.Exists(apkPath))
+            throw new FileNotFoundException("找不到已下载的安装包文件", apkPath);
+
+        var act = _host.HostActivity;
+        act.RunOnUiThread(() =>
+        {
+            var javaFile = new Java.IO.File(apkPath);
+            var uri = AndroidX.Core.Content.FileProvider.GetUriForFile(
+                act, $"{act.PackageName}.fileprovider", javaFile);
+            var intent = new Intent(Intent.ActionView);
+            intent.SetDataAndType(uri, "application/vnd.android.package-archive");
+            intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);
+            act.StartActivity(intent);
+        });
+    }
+
     public Task LaunchSmapiGameAsync(string modsPath)
     {
         var act = _host.HostActivity;
@@ -97,6 +137,12 @@ public sealed class AndroidPlatformBridge
             }
         });
         return completion.Task;
+    }
+
+    public void ShowToast(string message)
+    {
+        var act = _host.HostActivity;
+        act.RunOnUiThread(() => Toast.MakeText(act, message, ToastLength.Short)?.Show());
     }
 
     public void EmitEvent(string name, object? payload = null)

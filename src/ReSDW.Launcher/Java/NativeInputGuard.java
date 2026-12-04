@@ -1,4 +1,4 @@
-package com.resdw.launcher.input;
+package org.qbhx.resdwlauncher.input;
 
 import android.app.Activity;
 import android.media.AudioManager;

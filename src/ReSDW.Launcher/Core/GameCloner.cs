@@ -17,11 +17,14 @@ public sealed class ClonerState
 /// </summary>
 public static class GameCloner
 {
+    private const string GameRunningMessage = "游戏正在后台运行，请先退出游戏后再修复或准备游戏文件";
+
     public static bool IsCloneUpToDate()
     {
         if (!File.Exists(PathsConfig.ClonerStatePath)) return false;
         if (!File.Exists(PathsConfig.StardewDllPath)) return false;
         if (!File.Exists(Path.Combine(PathsConfig.AssembliesDir, "MonoGame.Framework.dll"))) return false;
+        if (!File.Exists(Path.Combine(PathsConfig.AssembliesDir, "SkiaSharp.dll"))) return false;
         if (!Directory.Exists(PathsConfig.ContentDir)) return false;
 
         try
@@ -41,7 +44,7 @@ public static class GameCloner
 
     public static void ResetCloneState()
     {
-        using var assembliesLock = SmapiCoreManager.LockAssemblies();
+        using var assembliesLock = SmapiCoreManager.LockAssemblies(GameRunningMessage);
         AtomicFile.TryDeleteFile(PathsConfig.ClonerStatePath);
         AtomicFile.TryDeleteFile(PathsConfig.BundledCoreVersionPath);
         AtomicFile.TryDeleteFile(PathsConfig.ModFixesInstallStatePath);
@@ -50,13 +53,13 @@ public static class GameCloner
 
     public static void EnsureReady(Action<string, int>? onProgress = null)
     {
-        using var assembliesLock = SmapiCoreManager.LockAssemblies();
+        using var assembliesLock = SmapiCoreManager.LockAssemblies(GameRunningMessage);
         SmapiCoreManager.RecoverPendingUpdate();
         PathsConfig.EnsureCoreDirectories(force: true);
         StardewApkTool.Refresh();
 
         if (!StardewApkTool.IsInstalled)
-            throw new InvalidOperationException("未检测到正版星露谷物语，请先安装正版游戏");
+            throw new InvalidOperationException("未检测到《星露谷物语》，请先安装游戏本体");
         if (!StardewApkTool.IsGameVersionSupported)
             throw new InvalidOperationException($"当前星露谷版本 ({StardewApkTool.CurrentVersionString}) 不受支持或缺少 ARM64/Content 分包（需要 >= {StardewApkTool.MinSupportedVersion}）");
 
@@ -67,6 +70,7 @@ public static class GameCloner
             GameAssetManager.VerifyAndExtractAssets(m => onProgress?.Invoke(m, 35));
 
             onProgress?.Invoke("正在提取并合并 XABA 托管程序集...", 55);
+            SmapiCoreManager.QuarantineStrayFileAtDirectory(PathsConfig.AssembliesDir);
             GameAssemblyManager.ExtractAllAssemblies(m => onProgress?.Invoke(m, 65));
 
             onProgress?.Invoke("正在应用 Mono.Cecil 宿主契约 IL 重写...", 78);

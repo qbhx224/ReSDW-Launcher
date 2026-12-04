@@ -109,9 +109,8 @@ public sealed class MemoryMonitorOverlay
 
                 var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
                 {
-                    Gravity = GravityFlags.Top | GravityFlags.End,
-                    TopMargin = 24,
-                    RightMargin = 24
+                    Gravity = GravityFlags.Top | GravityFlags.CenterHorizontal,
+                    TopMargin = 16
                 };
                 root.AddView(_label, lp);
             }

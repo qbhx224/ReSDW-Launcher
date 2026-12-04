@@ -415,6 +415,47 @@ class StatTile extends StatelessWidget {
   }
 }
 
+const _avatarTagClosers = {
+  '[': ']',
+  '【': '】',
+  '(': ')',
+  '（': '）',
+  '「': '」',
+  '『': '』',
+  '《': '》',
+  '{': '}',
+};
+final _avatarDecoration = RegExp(r'^[\s\p{P}~～]+$', unicode: true);
+final _avatarLowercaseAscii = RegExp(r'^[a-z]$');
+
+String extractAvatarGlyph(String raw) {
+  final original = raw.trim().characters;
+  if (original.isEmpty) return '?';
+
+  var remaining = original;
+  while (remaining.isNotEmpty) {
+    remaining = remaining.skipWhile(
+      (glyph) => !_avatarTagClosers.containsKey(glyph) && _avatarDecoration.hasMatch(glyph),
+    );
+    if (remaining.isEmpty) break;
+
+    final closer = _avatarTagClosers[remaining.first];
+    if (closer == null) break;
+    final endOfTag = remaining.skip(1).skipWhile((glyph) => glyph != closer);
+    if (endOfTag.isEmpty) break;
+    remaining = endOfTag.skip(1);
+  }
+
+  final body = remaining.skipWhile(_avatarDecoration.hasMatch);
+  final effective = body.isNotEmpty
+      ? body
+      : original.skipWhile(_avatarDecoration.hasMatch);
+  if (effective.isEmpty) return original.first.toUpperCase();
+
+  final glyph = effective.first;
+  return _avatarLowercaseAscii.hasMatch(glyph) ? glyph.toUpperCase() : glyph;
+}
+
 class LetterAvatar extends StatelessWidget {
   final String letter;
   final double size;
@@ -448,7 +489,6 @@ class LetterAvatar extends StatelessWidget {
             : active
                 ? cs.onPrimaryContainer
                 : cs.onSurfaceVariant;
-    final ch = letter.isNotEmpty ? letter.substring(0, 1).toUpperCase() : '?';
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       width: size,
@@ -461,7 +501,7 @@ class LetterAvatar extends StatelessWidget {
       child: selected
           ? Icon(Icons.check_rounded, color: fg, size: size * 0.54)
           : Text(
-              ch,
+              extractAvatarGlyph(letter),
               style: TextStyle(
                 color: fg,
                 fontWeight: FontWeight.w700,

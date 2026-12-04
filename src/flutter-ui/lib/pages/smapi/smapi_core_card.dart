@@ -73,7 +73,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
       final reg = await LauncherApi.instance.smapi.fetchOnlineRegistry(forceRefresh: true);
       remoteSmapi = reg?.smapi;
     } catch (e) {
-      widget.onToast('检查更新失败：$e');
+      widget.onToast('检查更新失败：${formatRpcError(e)}');
       if (mounted) {
         setState(() {
           _checking = false;
@@ -165,7 +165,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
       widget.onToast(ver.isNotEmpty ? '已安装最新 SMAPI v$ver' : 'SMAPI 下载安装完成');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('下载失败：$e');
+      widget.onToast('下载失败：${formatRpcError(e)}');
     } finally {
       if (mounted) {
         setState(() {
@@ -182,7 +182,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
     try {
       await LauncherApi.instance.smapi.pickAndImportSmapi();
     } catch (e) {
-      widget.onToast('无法打开文件选择器：$e');
+      widget.onToast('无法打开文件选择器：${formatRpcError(e)}');
     }
   }
 

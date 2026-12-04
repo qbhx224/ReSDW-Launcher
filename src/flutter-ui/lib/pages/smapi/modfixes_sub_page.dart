@@ -122,7 +122,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       await _reload();
       await _loadOnlineRegistry(force: false);
     } catch (e) {
-      widget.onToast('下载「${item.name}」失败：$e');
+      widget.onToast('下载「${item.name}」失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _downloadingPct.remove(item.id));
     }
@@ -140,7 +140,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
         setState(() => _registry = reg);
       }
     } catch (e) {
-      widget.onToast('检查更新失败：$e');
+      widget.onToast('检查更新失败：${formatRpcError(e)}');
       if (mounted) setState(() => _checkingUpdates = false);
       return;
     } finally {
@@ -189,7 +189,9 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
           await LauncherApi.instance.smapi.installOnlineModFix(item.id);
           okCount++;
         } catch (e) {
-          widget.onToast('「${item.name}」${isUpdateOnly ? '更新' : '安装'}失败：$e');
+          widget.onToast(
+            '「${item.name}」${isUpdateOnly ? '更新' : '安装'}失败：${formatRpcError(e)}',
+          );
         } finally {
           if (mounted) setState(() => _downloadingPct.remove(item.id));
         }
@@ -232,7 +234,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       await LauncherApi.instance.smapi.toggleModFix(item.id, val);
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('切换插件失败：$e');
+      widget.onToast('切换插件失败：${formatRpcError(e)}');
       await _reload();
     }
   }
@@ -276,7 +278,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
         ),
       );
     } catch (e) {
-      widget.onToast('读取补丁设置失败：$e');
+      widget.onToast('读取补丁设置失败：${formatRpcError(e)}');
     }
   }
 
@@ -307,7 +309,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       widget.onToast('已卸载「$displayName」');
       await _reload();
     } catch (e) {
-      widget.onToast('卸载失败：$e');
+      widget.onToast('卸载失败：${formatRpcError(e)}');
     }
   }
 
@@ -316,7 +318,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     try {
       await LauncherApi.instance.smapi.pickAndImportModFix();
     } catch (e) {
-      widget.onToast('无法打开文件选择器：$e');
+      widget.onToast('无法打开文件选择器：${formatRpcError(e)}');
     }
   }
 

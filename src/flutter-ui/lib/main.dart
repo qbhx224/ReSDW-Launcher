@@ -11,6 +11,8 @@ import 'pages/settings_page.dart';
 import 'pages/smapi_page.dart';
 import 'pages/start_page.dart';
 import 'theme/palettes.dart';
+import 'widgets/launcher_toast.dart';
+import 'widgets/launcher_update_dialog.dart';
 import 'widgets/md3_components.dart';
 
 Future<BootstrapState?> _fetchInitialBootstrap() async {
@@ -71,6 +73,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final GlobalKey<ModsPageState> _modsKey = GlobalKey<ModsPageState>();
+  final LauncherToastController _toastController = LauncherToastController();
   StreamSubscription<NativeEvent>? _eventSub;
 
   GameStatus? _status;
@@ -100,6 +103,8 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   bool _smapiUpdateAvailable = false;
   String _latestSmapiVersion = '';
   int _pluginUpdateCount = 0;
+  OnlineLauncherInfo? _launcherUpdateInfo;
+  bool _launcherUpdatePromptShown = false;
   bool _silentChecking = false;
 
   @override
@@ -141,6 +146,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _toastController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _eventSub?.cancel();
     super.dispose();
@@ -228,7 +234,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       if (_status == null) {
         setState(() => _primaryLoadFailed = true);
       } else {
-        _showToast('刷新状态失败：$e');
+        _showToast('刷新状态失败：${formatRpcError(e)}');
       }
     }
   }
@@ -270,13 +276,42 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       final smapiHasUpdate = reg.smapi != null && reg.smapi!.status == 'update_available';
       final smapiLatest = reg.smapi?.version ?? '';
       final pluginUpdates = reg.plugins.where((p) => p.installed && p.status == 'update_available').length;
+      final launcherInfo = reg.launcher;
+      final launcherChanged = _launcherUpdateInfo?.version != launcherInfo?.version ||
+          _launcherUpdateInfo?.versionCode != launcherInfo?.versionCode ||
+          _launcherUpdateInfo?.status != launcherInfo?.status;
       if (_smapiUpdateAvailable != smapiHasUpdate ||
           _pluginUpdateCount != pluginUpdates ||
-          _latestSmapiVersion != smapiLatest) {
+          _latestSmapiVersion != smapiLatest ||
+          launcherChanged) {
         setState(() {
           _smapiUpdateAvailable = smapiHasUpdate;
           _latestSmapiVersion = smapiLatest;
           _pluginUpdateCount = pluginUpdates;
+          _launcherUpdateInfo = launcherInfo;
+        });
+      }
+
+      if (launcherInfo != null &&
+          launcherInfo.hasUpdate &&
+          _settings.onboardingCompleted &&
+          !_launcherUpdatePromptShown &&
+          (launcherInfo.versionCode <= 0 ||
+              launcherInfo.versionCode != _settings.ignoredLauncherVersionCode)) {
+        _launcherUpdatePromptShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final navCtx = _navKey.currentContext;
+          if (!mounted || navCtx == null) return;
+          showLauncherUpdateDialog(
+            navCtx,
+            info: launcherInfo,
+            allowIgnore: true,
+            onIgnoreVersion: (code) async {
+              await _saveSettings(_settings.copyWith(ignoredLauncherVersionCode: code));
+              _showToast('已忽略 v${launcherInfo.version}，可在「关于软件」随时更新');
+            },
+            onToast: _showToast,
+          );
         });
       }
     } catch (_) {
@@ -495,7 +530,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     try {
       await LauncherApi.instance.system.saveSettings(updated);
     } catch (e) {
-      _showToast('保存设置失败：$e');
+      _showToast('保存设置失败：${formatRpcError(e)}');
     }
   }
 
@@ -506,15 +541,85 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       _progress = const LaunchProgress(message: '正在准备启动游戏...', percent: 5);
     });
     try {
+      LaunchCompatCheckResult? compat;
+      try {
+        compat = await LauncherApi.instance.mods.checkLaunchCompat(
+          profileId: profileId,
+          saveFolderName: saveFolderName,
+        );
+      } catch (_) {
+        // An unavailable compatibility check should not prevent launch.
+      }
+      if (!mounted) return;
+
+      var disableCriticalMods = false;
+      if (compat != null && compat.hasCritical) {
+        final mods = compat.mods;
+        final choice = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('检测到高危不兼容模组'),
+            scrollable: true,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final mod in mods)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: '${mod.name}\n', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      TextSpan(text: mod.reason.isEmpty ? mod.title : mod.reason),
+                    ])),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('仍要启动')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('禁用并启动')),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (choice == null) {
+          setState(() {
+            _launching = false;
+            _progress = null;
+          });
+          return;
+        }
+        disableCriticalMods = choice;
+      }
+
       await LauncherApi.instance.system.launchGame(
         profileId: profileId,
         saveFolderName: saveFolderName,
+        disableCriticalMods: disableCriticalMods,
       );
     } catch (e) {
       if (mounted) {
-        setState(() => _launching = false);
-        _showToast('启动失败：$e');
+        setState(() {
+          _launching = false;
+          _progress = null;
+        });
+        _showToast('启动失败：${formatRpcError(e)}');
       }
+    }
+  }
+
+  Future<void> _viewModFromLog(String path) async {
+    try {
+      final exists = await LauncherApi.instance.mods.modDirectoryExists(path);
+      if (!mounted) return;
+      if (!exists) {
+        _showToast('该模组目录已不存在');
+        return;
+      }
+      setState(() => _tabIndex = 0);
+      await _modsKey.currentState?.revealMod(path);
+    } catch (e) {
+      if (mounted) _showToast('查看模组失败：${formatRpcError(e)}');
     }
   }
 
@@ -541,21 +646,19 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   }
 
   void _showToast(String msg) {
+    final shown = _toastController.show(
+      navigatorState: _navKey.currentState,
+      message: msg,
+      adaptiveBottomMargin: adaptiveNavBottomMargin,
+    );
+    if (shown) return;
+
     final messenger = _messengerKey.currentState;
     if (messenger == null) return;
     final ctx = messenger.context;
-    final isTab = MediaQuery.sizeOf(ctx).width >= 720;
+    final isTab = Responsive.isTablet(ctx);
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(msg),
-        behavior: SnackBarBehavior.floating,
-        width: isTab ? 440 : null,
-        margin: isTab ? null : const EdgeInsets.fromLTRB(16, 0, 16, 114),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        duration: const Duration(seconds: 2),
-      ),
-    );
+    messenger.showSnackBar(buildLauncherSnackBar(msg, isTablet: isTab));
   }
 
   Brightness _resolveBrightness() {
@@ -618,6 +721,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                     tabIndex: _tabIndex,
                     issueCount: issueCount,
                     hasSmapiUpdates: _smapiUpdateAvailable || _pluginUpdateCount > 0,
+                    hasSettingsUpdates: _launcherUpdateInfo?.hasUpdate == true,
                     onTabSelected: (idx) {
                       LauncherApi.instance.haptic();
                       setState(() => _tabIndex = idx);
@@ -679,6 +783,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                         onRefresh: _refreshAll,
                         onSaveSettings: _saveSettings,
                         onToast: _showToast,
+                        onViewMod: _viewModFromLog,
                       ),
                       SettingsPage(
                         status: _status,
@@ -694,6 +799,11 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                           if (mounted) await _refreshPrimary(_refreshGeneration);
                         },
                         systemTheme: _systemTheme,
+                        launcherUpdateInfo: _launcherUpdateInfo,
+                        onLauncherUpdateChecked: (info) {
+                          if (!mounted) return;
+                          setState(() => _launcherUpdateInfo = info);
+                        },
                         onSaveSettings: _saveSettings,
                         onRefresh: _refreshAll,
                         onToast: _showToast,
@@ -703,6 +813,23 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                 ),
     );
   }
+}
+
+/// Builds the launcher floating toast SnackBar.
+///
+/// Flutter's [Scaffold] already positions floating snack bars above
+/// [Scaffold.bottomNavigationBar] (on root tabs) and above system bottom
+/// insets / keyboard (on pushed sub-pages), so only a compact breathing margin
+/// is needed here.
+SnackBar buildLauncherSnackBar(String msg, {required bool isTablet}) {
+  return SnackBar(
+    content: Text(msg),
+    behavior: SnackBarBehavior.floating,
+    width: isTablet ? 440 : null,
+    margin: isTablet ? null : const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    duration: const Duration(seconds: 2),
+  );
 }
 
 /// Adapts floating bottom navigation bar elevation to the device's physical navigation mode:
@@ -719,6 +846,7 @@ class LauncherShell extends StatelessWidget {
   final int tabIndex;
   final int issueCount;
   final bool hasSmapiUpdates;
+  final bool hasSettingsUpdates;
   final ValueChanged<int> onTabSelected;
   final List<Widget> pages;
 
@@ -727,6 +855,7 @@ class LauncherShell extends StatelessWidget {
     required this.tabIndex,
     required this.issueCount,
     required this.hasSmapiUpdates,
+    this.hasSettingsUpdates = false,
     required this.onTabSelected,
     required this.pages,
   });
@@ -750,6 +879,7 @@ class LauncherShell extends StatelessWidget {
                   selectedIndex: tabIndex,
                   issueCount: issueCount,
                   hasSmapiUpdates: hasSmapiUpdates,
+                  hasSettingsUpdates: hasSettingsUpdates,
                   onSelected: onTabSelected,
                 ),
               ),
@@ -798,6 +928,7 @@ class LauncherShell extends StatelessWidget {
           selectedIndex: tabIndex,
           issueCount: issueCount,
           hasSmapiUpdates: hasSmapiUpdates,
+          hasSettingsUpdates: hasSettingsUpdates,
           bottomMargin: navBottom,
           onSelected: onTabSelected,
         ),
@@ -810,6 +941,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
   final int selectedIndex;
   final int issueCount;
   final bool hasSmapiUpdates;
+  final bool hasSettingsUpdates;
   final double bottomMargin;
   final ValueChanged<int> onSelected;
 
@@ -817,6 +949,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
     required this.selectedIndex,
     required this.issueCount,
     required this.hasSmapiUpdates,
+    required this.hasSettingsUpdates,
     required this.bottomMargin,
     required this.onSelected,
   });
@@ -899,7 +1032,8 @@ class _ClassicCapsuleBar extends StatelessWidget {
                                                   : cs.onSurfaceVariant,
                                             ),
                                           )
-                                        : i == 3 && hasSmapiUpdates
+                                        : ((i == 3 && hasSmapiUpdates) ||
+                                                (i == 4 && hasSettingsUpdates))
                                             ? Badge(
                                                 smallSize: 7,
                                                 child: Icon(
@@ -950,12 +1084,14 @@ class _AdaptiveSideRail extends StatelessWidget {
   final int selectedIndex;
   final int issueCount;
   final bool hasSmapiUpdates;
+  final bool hasSettingsUpdates;
   final ValueChanged<int> onSelected;
 
   const _AdaptiveSideRail({
     required this.selectedIndex,
     required this.issueCount,
     required this.hasSmapiUpdates,
+    required this.hasSettingsUpdates,
     required this.onSelected,
   });
 
@@ -992,14 +1128,14 @@ class _AdaptiveSideRail extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
         child: Column(
           children: [
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: cs.primaryContainer,
-                borderRadius: BorderRadius.circular(14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                'assets/icons/app_icon.png',
+                width: 42,
+                height: 42,
+                fit: BoxFit.cover,
               ),
-              child: Icon(Icons.grass_rounded, color: cs.primary, size: 22),
             ),
             const SizedBox(height: 12),
             Expanded(
@@ -1014,7 +1150,8 @@ class _AdaptiveSideRail extends StatelessWidget {
                           label: _items[i].$3,
                           selected: i == selectedIndex,
                           badgeCount: i == 0 ? issueCount : 0,
-                          showDot: i == 3 && hasSmapiUpdates,
+                          showDot: (i == 3 && hasSmapiUpdates) ||
+                              (i == 4 && hasSettingsUpdates),
                           onTap: () => onSelected(i),
                         ),
                         if (i < _items.length - 1) const SizedBox(height: 8),

@@ -35,7 +35,7 @@ public static class PathsConfig
     public static string InternalFilesDir => Application.Context.FilesDir!.AbsolutePath;
 
     /// <summary>
-    /// Dedicated internal app-private config directory under /data/user/0/com.resdw.launcher/no_backup/resdw/.
+    /// Dedicated internal app-private config directory under /data/user/0/org.qbhx.resdwlauncher/no_backup/resdw/.
     /// Kept intentionally outside Context.FilesDir so Stardew Valley 1.6's Game1.InitializeRunner()
     /// (which moves/deletes everything inside Context.FilesDir into ExternalFilesDir on game boot)
     /// can never touch, copy, or delete launcher config files, and excluded from Android Auto Backup.
@@ -79,7 +79,7 @@ public static class PathsConfig
     public static string BundledCoreVersionPath => Path.Combine(AssembliesDir, "mobile-core.version");
 
     /// <summary>
-    /// Internal app-private config files under /data/user/0/com.resdw.launcher/no_backup/resdw/
+    /// Internal app-private config files under /data/user/0/org.qbhx.resdwlauncher/no_backup/resdw/
     /// (inaccessible to external file managers/USB, isolated from Stardew Valley's FilesDir migration,
     /// and excluded from Android Auto Backup).
     /// </summary>
@@ -90,6 +90,7 @@ public static class PathsConfig
     public static string ClonerStatePath => Path.Combine(InternalConfigDir, "cloner_state.json");
     public static string SettingsPath => Path.Combine(InternalConfigDir, "launcher-settings.json");
     public static string ModProfilesPath => Path.Combine(InternalConfigDir, "mod-profiles.json");
+    public static string ModCompatPath => Path.Combine(InternalConfigDir, "mod-compat.json");
     public static string ModFixesInstallStatePath => Path.Combine(InternalConfigDir, "modfixes-install-state.json");
     public static string SnapshotCachePath => Path.Combine(InternalConfigDir, "snapshot-cache.json");
     public static string ApkProbeCachePath => Path.Combine(InternalConfigDir, "apk-probe-cache.json");

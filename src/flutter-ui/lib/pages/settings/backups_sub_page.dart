@@ -76,7 +76,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
       widget.onToast('已恢复 $n 项内容');
       await widget.onDataRestored();
     } catch (e) {
-      widget.onToast('恢复失败：$e');
+      widget.onToast('恢复失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -88,7 +88,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     try {
       await LauncherApi.instance.saves.shareBackup(bk.fileName);
     } catch (e) {
-      widget.onToast('分享失败：$e');
+      widget.onToast('分享失败：${formatRpcError(e)}');
     }
   }
 
@@ -120,7 +120,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
       widget.onToast('已删除备份 ${bk.name}');
       await _reload();
     } catch (e) {
-      widget.onToast('删除失败：$e');
+      widget.onToast('删除失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

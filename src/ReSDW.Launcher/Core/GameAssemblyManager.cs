@@ -11,9 +11,9 @@ public static class GameAssemblyManager
 
         string gameApk = StardewApkTool.Arm64ApkPath
             ?? StardewApkTool.BaseApkPath
-            ?? throw new InvalidOperationException("未找到正版星露谷物语安装包");
+            ?? throw new InvalidOperationException("未找到《星露谷物语》安装包");
 
-        onProgress?.Invoke("正在提取正版游戏 XABA 程序集...");
+        onProgress?.Invoke("正在提取游戏程序集...");
         int gameCount = ExtractApkAssemblies(gameApk, PathsConfig.AssembliesDir);
 
         string launcherApk = Application.Context.ApplicationInfo?.PublicSourceDir

@@ -90,7 +90,7 @@ class _SavesPageState extends State<SavesPage> {
       widget.onToast('存档已备份，可在「设置 → 备份管理」查看');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('备份失败：$e');
+      widget.onToast('备份失败：${formatRpcError(e)}');
     }
   }
 
@@ -99,7 +99,7 @@ class _SavesPageState extends State<SavesPage> {
     try {
       await LauncherApi.instance.saves.exportAndShareSave(save.folderName);
     } catch (e) {
-      widget.onToast('导出分享失败：$e');
+      widget.onToast('导出分享失败：${formatRpcError(e)}');
     }
   }
 
@@ -165,7 +165,7 @@ class _SavesPageState extends State<SavesPage> {
       widget.onToast('已设为「${chosen.name}」');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('设置失败：$e');
+      widget.onToast('设置失败：${formatRpcError(e)}');
     }
   }
 
@@ -191,7 +191,7 @@ class _SavesPageState extends State<SavesPage> {
       widget.onToast('已清除该存档的即时存档');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('清除失败：$e');
+      widget.onToast('清除失败：${formatRpcError(e)}');
     }
   }
 
@@ -217,7 +217,7 @@ class _SavesPageState extends State<SavesPage> {
       widget.onToast('已恢复清晨防损备份');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('恢复失败：$e');
+      widget.onToast('恢复失败：${formatRpcError(e)}');
     }
   }
 
@@ -247,7 +247,7 @@ class _SavesPageState extends State<SavesPage> {
       widget.onToast('已删除存档');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('删除失败：$e');
+      widget.onToast('删除失败：${formatRpcError(e)}');
     }
   }
 
@@ -301,7 +301,7 @@ class _SavesPageState extends State<SavesPage> {
                     try {
                       await LauncherApi.instance.saves.pickAndImportSave();
                     } catch (e) {
-                      widget.onToast('导入失败：$e');
+                      widget.onToast('导入失败：${formatRpcError(e)}');
                     }
                   },
                 ),

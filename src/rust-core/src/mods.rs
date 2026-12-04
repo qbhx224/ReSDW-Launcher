@@ -1,5 +1,7 @@
+use encoding_rs::{GB18030, UTF_16BE, UTF_16LE};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,6 +53,7 @@ pub struct ScannedMod {
     pub enabled: bool,
     pub has_config: bool,
     pub is_content_pack: bool,
+    pub content_pack_for: Option<String>,
     pub required_dependencies: Vec<String>,
     pub missing_dependencies: Vec<String>,
     pub disabled_dependencies: Vec<String>,
@@ -68,6 +71,22 @@ pub struct ModScanReport {
     pub mods: Vec<ScannedMod>,
     pub duplicate_ids: Vec<String>,
     pub error: Option<String>,
+}
+
+fn decode_manifest_bytes(bytes: &[u8]) -> Cow<'_, str> {
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return Cow::Borrowed(text);
+    }
+
+    if bytes.starts_with(b"\xff\xfe") {
+        UTF_16LE.decode(bytes).0
+    } else if bytes.starts_with(b"\xfe\xff") {
+        UTF_16BE.decode(bytes).0
+    } else {
+        // Some legacy manifests have a UTF-8 BOM followed by GBK data.
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+        GB18030.decode(bytes).0
+    }
 }
 
 /// Strip UTF-8 BOM and simple JSON5 comments (`//` and `/* */`) common in Stardew mod manifests.
@@ -237,6 +256,7 @@ fn make_broken_mod(dir: &Path, folder_name: &str, enabled: bool, reason: String)
         enabled,
         has_config: dir.join("config.json").is_file(),
         is_content_pack: false,
+        content_pack_for: None,
         required_dependencies: Vec::new(),
         missing_dependencies: Vec::new(),
         disabled_dependencies: Vec::new(),
@@ -262,10 +282,11 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "UnknownMod".to_string());
 
-            let text = match fs::read_to_string(dir.join("manifest.json")) {
-                Ok(t) => t,
+            let bytes = match fs::read(dir.join("manifest.json")) {
+                Ok(bytes) => bytes,
                 Err(e) => return make_broken_mod(dir, &folder_name, *enabled, e.to_string()),
             };
+            let text = decode_manifest_bytes(&bytes);
             let cleaned = strip_json_comments(&text);
             let parsed: RawManifest = match serde_json::from_str(&cleaned) {
                 Ok(p) => p,
@@ -283,11 +304,12 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
 
             let mut req_deps = Vec::new();
             let is_content_pack = parsed.content_pack_for.is_some();
-            if let Some(cp) = parsed.content_pack_for {
-                if let Some(id) = cp.unique_id {
-                    if !id.trim().is_empty() {
-                        req_deps.push(id);
-                    }
+            let mut content_pack_for = None;
+            if let Some(id) = parsed.content_pack_for.and_then(|pack| pack.unique_id) {
+                let trimmed = id.trim();
+                if !trimmed.is_empty() {
+                    content_pack_for = Some(trimmed.to_owned());
+                    req_deps.push(id);
                 }
             }
             if let Some(deps) = parsed.dependencies {
@@ -321,6 +343,7 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
                 enabled: *enabled,
                 has_config: dir.join("config.json").is_file(),
                 is_content_pack,
+                content_pack_for,
                 required_dependencies: req_deps,
                 missing_dependencies: Vec::new(),
                 disabled_dependencies: Vec::new(),
@@ -392,5 +415,16 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
         mods,
         duplicate_ids,
         error: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::decode_manifest_bytes;
+
+    #[test]
+    fn decodes_both_utf16_byte_orders() {
+        assert_eq!(decode_manifest_bytes(b"\xff\xfe\x2d\x4e\x87\x65"), "中文");
+        assert_eq!(decode_manifest_bytes(b"\xfe\xff\x4e\x2d\x65\x87"), "中文");
     }
 }

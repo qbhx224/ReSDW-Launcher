@@ -31,7 +31,8 @@ class BootstrapState {
 
 class LauncherSnapshot {
   final GameStatus? status;
-  final List<ModItem> mods;
+  final ModScanResult modScan;
+  List<ModItem> get mods => modScan.mods;
   final List<ModFixPlugin> modFixes;
   final List<SaveItem> saves;
   final List<BackupListItem>? backups;
@@ -41,7 +42,7 @@ class LauncherSnapshot {
 
   const LauncherSnapshot({
     this.status,
-    this.mods = const [],
+    this.modScan = const ModScanResult(),
     this.modFixes = const [],
     this.saves = const [],
     this.backups,
@@ -54,10 +55,7 @@ class LauncherSnapshot {
         status: j['status'] is Map
             ? GameStatus.fromJson(Map<String, dynamic>.from(j['status'] as Map))
             : null,
-        mods: (j['mods'] as List? ?? const [])
-            .whereType<Map>()
-            .map((e) => ModItem.fromJson(Map<String, dynamic>.from(e)))
-            .toList(),
+        modScan: ModScanResult.fromJson(j),
         modFixes: (j['modFixes'] as List? ?? const [])
             .whereType<Map>()
             .map((e) => ModFixPlugin.fromJson(Map<String, dynamic>.from(e)))
@@ -215,6 +213,45 @@ class SystemApi {
     await NativeBridge.instance.call('copyText', {'text': text});
   }
 
+  Future<void> openUrl(String url) async {
+    await NativeBridge.instance.call('openUrl', {'url': url});
+  }
+
+  Future<String> exportDiagnosticBundle() async {
+    final res = await NativeBridge.instance.call('exportDiagnosticBundle');
+    return res is Map ? (res['fileName'] ?? '').toString() : '';
+  }
+
+  Future<void> openInstallPermissionSettings() async {
+    await NativeBridge.instance.call('openInstallPermissionSettings');
+  }
+
+  Future<({bool needsPermission, String apkPath, String version, int versionCode, String fallbackUrl})>
+      downloadAndInstallLauncherUpdate() async {
+    final res = await NativeBridge.instance.call('downloadAndInstallLauncherUpdate');
+    if (res is Map) {
+      return (
+        needsPermission: res['needsPermission'] == true,
+        apkPath: (res['apkPath'] ?? '').toString(),
+        version: (res['version'] ?? '').toString(),
+        versionCode: (res['versionCode'] as num?)?.toInt() ?? 0,
+        fallbackUrl: (res['fallbackUrl'] ?? '').toString(),
+      );
+    }
+    throw StateError('启动器更新响应格式异常');
+  }
+
+  Future<({bool needsPermission, String apkPath})> installDownloadedLauncherApk(String apkPath) async {
+    final res = await NativeBridge.instance.call('installDownloadedLauncherApk', {'apkPath': apkPath});
+    if (res is Map) {
+      return (
+        needsPermission: res['needsPermission'] == true,
+        apkPath: (res['apkPath'] ?? apkPath).toString(),
+      );
+    }
+    throw StateError('安装包调起响应格式异常');
+  }
+
   Future<void> syncSystemBars({required bool isDark, required String background}) async {
     await NativeBridge.instance.call('syncSystemBars', {
       'isDark': isDark,
@@ -222,10 +259,15 @@ class SystemApi {
     });
   }
 
-  Future<void> launchGame({String? profileId, String? saveFolderName}) async {
+  Future<void> launchGame({
+    String? profileId,
+    String? saveFolderName,
+    bool disableCriticalMods = false,
+  }) async {
     final args = <String, dynamic>{};
     if (profileId != null && profileId.isNotEmpty) args['profileId'] = profileId;
     if (saveFolderName != null && saveFolderName.isNotEmpty) args['saveFolderName'] = saveFolderName;
+    if (disableCriticalMods) args['disableCriticalMods'] = true;
     await NativeBridge.instance.call('launchGame', args.isEmpty ? null : args);
   }
 }

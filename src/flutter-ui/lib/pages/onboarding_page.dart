@@ -5,8 +5,7 @@ import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
 
-/// 4-step first-launch onboarding wizard inspired by SDWManager,
-/// tailored for ReSDW Launcher's single-App zero-privilege architecture.
+/// 4-step first-launch onboarding wizard for ReSDW Launcher.
 /// Steps: 欢迎 → 隐私与使用说明 → 环境检测与偏好 → 准备就绪
 class OnboardingPage extends StatefulWidget {
   final GameStatus? status;
@@ -124,6 +123,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     duration: const Duration(milliseconds: 260),
                     switchInCurve: Curves.easeOutCubic,
                     switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (currentChild, previousChildren) {
+                      return Stack(
+                        alignment: Alignment.topCenter,
+                        fit: StackFit.expand,
+                        children: [
+                          ...previousChildren,
+                          ?currentChild,
+                        ],
+                      );
+                    },
                     transitionBuilder: (child, anim) {
                       final offsetTween = Tween<Offset>(
                         begin: Offset(0.08 * _direction, 0),
@@ -171,11 +180,26 @@ class _OnboardingPageState extends State<OnboardingPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GlassSurfaceCard(
-              borderRadius: 32,
-              padding: const EdgeInsets.all(24),
-              tintColor: cs.primaryContainer,
-              child: Icon(Icons.grass_rounded, size: 68, color: cs.primary),
+            Container(
+              width: 104,
+              height: 104,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                boxShadow: [
+                  BoxShadow(
+                    color: cs.primary.withValues(alpha: 0.18),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(28),
+                child: Image.asset(
+                  'assets/icons/app_icon.png',
+                  fit: BoxFit.cover,
+                ),
+              ),
             ),
             const SizedBox(height: 28),
             const Text(
@@ -184,31 +208,30 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              '专为安卓打造的《星露谷物语》模组启动器\n支持 SMAPI 模组核心与兼容性补丁管理',
+              '星露谷物语安卓模组启动器',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14.5, color: cs.onSurfaceVariant, height: 1.55),
             ),
             const SizedBox(height: 28),
-            GlassSurfaceCard(
-              padding: const EdgeInsets.all(16),
+            const GlassSurfaceCard(
               child: Column(
                 children: [
                   _FeatureRow(
-                    icon: Icons.verified_user_outlined,
-                    title: '无需复杂权限，安装即用',
-                    subtitle: '免 Root、免 Shizuku，不弹窗索要所有文件权限',
+                    icon: Icons.extension_outlined,
+                    title: '模组与方案管理',
+                    subtitle: '支持压缩包一键导入、可视化编辑配置，并按方案快速切换模组组合',
                   ),
-                  const Divider(height: 20),
+                  Divider(height: 20),
                   _FeatureRow(
-                    icon: Icons.bolt_rounded,
-                    title: '极速准备，流畅稳定',
-                    subtitle: '几秒完成游戏准备，全面支持最新安卓系统',
+                    icon: Icons.auto_fix_high_rounded,
+                    title: 'SMAPI 与兼容性补丁',
+                    subtitle: '内置多线路下载与版本管理，提供安卓兼容性补丁与错误日志诊断',
                   ),
-                  const Divider(height: 20),
+                  Divider(height: 20),
                   _FeatureRow(
-                    icon: Icons.water_drop_outlined,
-                    title: '通透精致的界面体验',
-                    subtitle: '支持多套主题配色、跟随壁纸取色与深浅色切换',
+                    icon: Icons.archive_outlined,
+                    title: '存档与备份管理',
+                    subtitle: '随时备份或恢复模组与存档，支持导出分享与快速迁移',
                   ),
                 ],
               ),
@@ -263,15 +286,15 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     _PolicyBlock(
                       title: '安全与联网说明',
                       items: [
-                        '所有数据仅保存在本机应用空间内，无需 Shizuku 或“所有文件访问权限”',
+                        '所有模组、存档与设置仅保存在本机应用空间内，不会上传至服务器',
                         '游玩与本地管理均可离线使用；仅在下载或更新 SMAPI 与补丁、线路测速，或你主动使用 AI 排错时才会访问网络',
                       ],
                     ),
                     _PolicyBlock(
-                      title: '正版游戏说明',
+                      title: '游戏本体说明',
                       items: [
                         '本启动器仅用于加载和管理模组，不包含任何游戏本体文件',
-                        '开始游玩前，请确保手机已安装受支持版本的正版《星露谷物语》',
+                        '开始游玩前，请确保手机已安装受支持版本的《星露谷物语》',
                       ],
                     ),
                   ],
@@ -370,19 +393,21 @@ class _OnboardingPageState extends State<OnboardingPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            '无需繁琐授权，以下是当前手机的检查结果：',
+            '以下是当前设备的运行环境检查结果：',
             style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
 
           _CheckTile(
             ok: gameReady,
-            title: '正版《星露谷物语》',
-            subtitle: gameReady
-                ? '已就绪 · v${st.gameVersion}'
-                : st?.gameInstalled == true
-                    ? '当前版本 ${st!.gameVersion} 不受支持，请更新至 ${st.minSupportedGameVersion.isNotEmpty ? st.minSupportedGameVersion : '最新'} 及以上'
-                    : '暂未检测到正版游戏，可先跳过稍后再装',
+            title: '《星露谷物语》本体',
+            subtitle: st == null
+                ? '正在检测游戏本体...'
+                : gameReady
+                    ? '已就绪 · v${st.gameVersion}'
+                    : st.gameInstalled
+                        ? '当前版本 ${st.gameVersion} 不受支持，请更新至 ${st.minSupportedGameVersion.isNotEmpty ? st.minSupportedGameVersion : '最新'} 及以上'
+                        : '暂未检测到游戏本体，可先跳过稍后再装',
           ),
           const SizedBox(height: 10),
           _CheckTile(
@@ -397,33 +422,71 @@ class _OnboardingPageState extends State<OnboardingPage> {
           const SizedBox(height: 10),
           _CheckTile(
             ok: true,
-            title: '独立应用存储空间',
-            subtitle: '已就绪 · 无需申请繁琐的手机存储权限',
+            title: '本地数据目录',
+            subtitle: '已就绪 · 模组与存档独立存放，互不干扰',
           ),
           const SizedBox(height: 18),
 
           Text('深浅色模式（后续可在设置随时修改）',
               style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
           const SizedBox(height: 10),
-          GlassSurfaceCard(
-            padding: const EdgeInsets.all(14),
-            child: SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'system', label: Text('跟随系统', maxLines: 1)),
-                ButtonSegment(value: 'light', label: Text('浅色', maxLines: 1)),
-                ButtonSegment(value: 'dark', label: Text('深色', maxLines: 1)),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _buildThemeOption(context, 'system', Icons.brightness_auto_rounded, '跟随系统'),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildThemeOption(context, 'light', Icons.light_mode_outlined, '浅色'),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _buildThemeOption(context, 'dark', Icons.dark_mode_outlined, '深色'),
+                ),
               ],
-              selected: {_s.darkMode},
-              onSelectionChanged: (s) {
-                LauncherApi.instance.haptic();
-                final next = _s.copyWith(darkMode: s.first);
-                setState(() => _s = next);
-                widget.onSaveSettings(next);
-              },
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildThemeOption(BuildContext context, String value, IconData icon, String label) {
+    final cs = Theme.of(context).colorScheme;
+    final selected = _s.darkMode == value;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GlassSurfaceCard(
+        borderRadius: 16,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
+        tintColor: selected ? cs.primaryContainer : null,
+        borderColor: selected ? cs.primary : null,
+        borderWidth: 1.8,
+        onTap: () {
+          LauncherApi.instance.haptic();
+          final next = _s.copyWith(darkMode: value);
+          setState(() => _s = next);
+          widget.onSaveSettings(next);
+        },
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 22, color: selected ? cs.primary : cs.onSurfaceVariant),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

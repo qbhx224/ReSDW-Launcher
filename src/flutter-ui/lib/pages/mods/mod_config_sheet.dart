@@ -22,14 +22,18 @@ class _ModConfigSheet extends StatefulWidget {
 class _ModConfigSheetState extends State<_ModConfigSheet> {
   late TextEditingController _rawCtrl;
   late List<Map<String, dynamic>> _fields;
+  final _nestedDrafts = <int, String>{};
+  final _invalidNumbers = <int, String>{};
   bool _formMode = true;
-  bool _saving = false;
+  bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _rawCtrl = TextEditingController(text: widget.initialRaw);
-    _fields = widget.initialFields.map((e) => Map<String, dynamic>.from(e)).toList();
+    _fields = widget.initialFields
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
     _formMode = _fields.isNotEmpty;
   }
 
@@ -39,41 +43,114 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
     super.dispose();
   }
 
-  void _updateField(int idx, dynamic nextVal) {
+  void _updateField(int idx, Object? nextVal) {
     setState(() {
       _fields[idx]['value'] = nextVal;
-      try {
-        final decoded = jsonDecode(_rawCtrl.text);
-        if (decoded is Map<String, dynamic>) {
-          final key = _fields[idx]['key'].toString();
-          if (_fields[idx]['type'] == 'json' && nextVal is String) {
-            decoded[key] = jsonDecode(nextVal);
-          } else {
-            decoded[key] = nextVal;
-          }
-          _rawCtrl.text = const JsonEncoder.withIndent('  ').convert(decoded);
-        }
-      } catch (_) {}
+      _syncRawFromFields();
     });
   }
 
-  Future<void> _save() async {
-    try {
-      jsonDecode(_rawCtrl.text);
-    } catch (_) {
-      widget.onError('配置格式有误，请检查括号或引号后再保存');
+  void _syncRawFromFields() {
+    final entries = _fields.map((field) {
+      final value = field['value'];
+      final encoded = field['type'] == 'json' ? value : jsonEncode(value);
+      return '  ${jsonEncode(field['key'])}: $encoded';
+    });
+    _rawCtrl.text = '{\n${entries.join(',\n')}\n}';
+  }
+
+  void _editNumber(int idx, String text) {
+    final number = num.tryParse(text);
+    if (number == null || !number.isFinite) {
+      setState(() => _invalidNumbers[idx] = text);
       return;
     }
-    setState(() => _saving = true);
+    _invalidNumbers.remove(idx);
+    _updateField(idx, number);
+  }
+
+  Future<void> _applyFormDrafts() async {
+    if (_invalidNumbers.isNotEmpty) {
+      final key = _fields[_invalidNumbers.keys.first]['key'];
+      throw FormatException('「$key」请输入有效数字');
+    }
+    if (_nestedDrafts.isEmpty) return;
+
+    final validated = <int, String>{};
+    for (final draft in _nestedDrafts.entries) {
+      try {
+        final parsed = await LauncherApi.instance.mods.parseModConfigText(
+          draft.value,
+        );
+        validated[draft.key] = parsed.normalized;
+      } catch (e) {
+        throw FormatException(
+          '「${_fields[draft.key]['key']}」${formatRpcError(e)}',
+        );
+      }
+      if (!mounted) return;
+    }
+    setState(() {
+      for (final field in validated.entries) {
+        _fields[field.key]['value'] = field.value;
+      }
+      _nestedDrafts.clear();
+      _syncRawFromFields();
+    });
+  }
+
+  Future<void> _toggleMode() => _runConfigAction(() async {
+    if (_formMode) {
+      await _applyFormDrafts();
+      if (mounted) setState(() => _formMode = false);
+      return;
+    }
+
+    final parsed = await LauncherApi.instance.mods.parseModConfigText(
+      _rawCtrl.text,
+    );
+    if (!mounted) return;
+    if (parsed.fields.isEmpty) {
+      widget.onError('这份配置没有可编辑的顶层字段，请使用代码视图');
+      return;
+    }
+    setState(() {
+      _fields = parsed.fields;
+      _formMode = true;
+    });
+  });
+
+  Future<void> _save() => _runConfigAction(() async {
+    if (_formMode) await _applyFormDrafts();
+    if (!mounted) return;
+    if (_rawCtrl.text.trim().isEmpty) {
+      throw const FormatException('配置内容不能为空');
+    }
+    await LauncherApi.instance.mods.writeModConfig(
+      widget.mod.folderPath,
+      _rawCtrl.text,
+    );
+    if (!mounted) return;
+    LauncherApi.instance.haptic('confirm');
+    widget.onSaved();
+    Navigator.pop(context);
+  }, saving: true);
+
+  Future<void> _runConfigAction(
+    Future<void> Function() action, {
+    bool saving = false,
+  }) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
-      await LauncherApi.instance.mods.writeModConfig(widget.mod.folderPath, _rawCtrl.text);
-      LauncherApi.instance.haptic('confirm');
-      widget.onSaved();
-      if (mounted) Navigator.pop(context);
+      await action();
     } catch (e) {
-      widget.onError('保存失败：$e');
+      if (mounted) {
+        final message = formatRpcError(e);
+        widget.onError(saving ? '保存失败：$message' : message);
+      }
     } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -81,7 +158,12 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 20,
+      ),
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.68,
         child: Column(
@@ -93,16 +175,30 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.mod.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                      Text('模组配置（保存时自动防损坏）', style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+                      Text(
+                        widget.mod.name,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '模组配置（保存时自动防损坏）',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),
-                if (_fields.isNotEmpty)
-                  FilledButton.tonal(
-                    onPressed: () => setState(() => _formMode = !_formMode),
-                    child: Text(_formMode ? '代码视图' : '常规视图', style: const TextStyle(fontSize: 12)),
+                FilledButton.tonal(
+                  onPressed: _busy ? null : _toggleMode,
+                  child: Text(
+                    _formMode ? '代码视图' : '常规视图',
+                    style: const TextStyle(fontSize: 12),
                   ),
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -116,7 +212,10 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                         final type = (f['type'] ?? 'string').toString();
                         final key = (f['key'] ?? '').toString();
                         return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
                             color: cs.surfaceContainer,
                             borderRadius: BorderRadius.circular(14),
@@ -124,31 +223,56 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                           child: Row(
                             children: [
                               Expanded(
-                                child: Text(key, style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace')),
+                                child: Text(
+                                  key,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
                               ),
                               if (type == 'bool')
                                 Switch(
                                   value: f['value'] == true,
-                                  onChanged: (v) => _updateField(i, v),
+                                  onChanged: _busy
+                                      ? null
+                                      : (v) => _updateField(i, v),
                                 )
                               else
                                 SizedBox(
                                   width: 140,
                                   child: TextFormField(
-                                    initialValue: '${f['value'] ?? ''}',
-                                    keyboardType: type == 'number' ? TextInputType.number : TextInputType.text,
-                                    textAlign: type == 'number' ? TextAlign.end : TextAlign.start,
-                                    style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                                    initialValue:
+                                        _nestedDrafts[i] ??
+                                        _invalidNumbers[i] ??
+                                        '${f['value'] ?? ''}',
+                                    readOnly: _busy,
+                                    keyboardType: type == 'number'
+                                        ? TextInputType.number
+                                        : TextInputType.text,
+                                    textAlign: type == 'number'
+                                        ? TextAlign.end
+                                        : TextAlign.start,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontFamily: 'monospace',
+                                    ),
                                     decoration: InputDecoration(
                                       isDense: true,
                                       filled: true,
                                       fillColor: cs.surfaceContainerLowest,
-                                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                      errorText: _invalidNumbers.containsKey(i)
+                                          ? '请输入有效数字'
+                                          : null,
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
                                     ),
                                     onChanged: (val) {
                                       if (type == 'number') {
-                                        final n = num.tryParse(val);
-                                        if (n != null) _updateField(i, n);
+                                        _editNumber(i, val);
+                                      } else if (type == 'json') {
+                                        _nestedDrafts[i] = val;
                                       } else {
                                         _updateField(i, val);
                                       }
@@ -162,14 +286,20 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                     )
                   : TextField(
                       controller: _rawCtrl,
+                      readOnly: _busy,
                       maxLines: null,
                       expands: true,
                       textAlignVertical: TextAlignVertical.top,
-                      style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontFamily: 'monospace',
+                      ),
                       decoration: InputDecoration(
                         filled: true,
                         fillColor: cs.surfaceContainerLowest,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
                     ),
             ),
@@ -177,11 +307,14 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('取消'),
+                ),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: Text(_saving ? '保存中...' : '保存配置'),
+                  onPressed: _busy ? null : _save,
+                  child: Text(_busy ? '处理中...' : '保存配置'),
                 ),
               ],
             ),

@@ -8,8 +8,8 @@ import 'package:resdw_flutter_ui/api/system_api.dart';
 import 'package:resdw_flutter_ui/main.dart';
 
 void main() {
-  const rpc = MethodChannel('com.resdw.launcher/rpc');
-  const events = MethodChannel('com.resdw.launcher/events');
+  const rpc = MethodChannel('org.qbhx.resdwlauncher/rpc');
+  const events = MethodChannel('org.qbhx.resdwlauncher/events');
   const backups = [
     {'fileName': 'farm.zip', 'type': 'save', 'name': '测试农场', 'sizeBytes': 1024},
   ];

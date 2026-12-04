@@ -9,7 +9,7 @@ namespace ReSDW.Launcher.UI;
 /// and forwards them to LauncherActivity for atomic mod/save installation.
 /// </summary>
 [Activity(
-    Name = "com.resdw.launcher.SharedArchiveImportActivity",
+    Name = "org.qbhx.resdwlauncher.SharedArchiveImportActivity",
     Exported = true,
     LaunchMode = Android.Content.PM.LaunchMode.SingleTask,
     NoHistory = true,
@@ -43,7 +43,7 @@ public class SharedArchiveImportActivity : Activity
         }
 
         var forward = new Intent();
-        forward.SetClassName(PackageName!, "com.resdw.launcher.FlutterLauncherActivity");
+        forward.SetClassName(PackageName!, "org.qbhx.resdwlauncher.FlutterLauncherActivity");
         forward.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ClearTop);
         if (uris.Count > 0)
         {

@@ -23,6 +23,20 @@ public sealed class ModsRpcHandler
                 resultTask = Task.FromResult<object?>(ModService.ScanMods());
                 return true;
 
+            case "checkLaunchCompat":
+                resultTask = Task.FromResult<object?>(ModCompatService.CheckCriticalModsForLaunch(
+                    payload["profileId"]?.ToString(), payload["saveFolderName"]?.ToString()));
+                return true;
+
+            case "enableCompatPlugin":
+                ModFixService.TogglePlugin(payload["pluginId"]?.ToString() ?? "", enable: true);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "installCompatPlugin":
+                resultTask = InstallCompatPluginAsync(payload["pluginId"]?.ToString() ?? "");
+                return true;
+
             case "toggleMod":
                 ModService.ToggleMod(
                     payload["folderPath"]?.ToString() ?? "",
@@ -86,6 +100,14 @@ public sealed class ModsRpcHandler
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
 
+            case "modDirectoryExists":
+                resultTask = Task.FromResult<object?>(new
+                {
+                    ok = true,
+                    exists = ModService.ModDirectoryExists(payload["folderPath"]?.ToString() ?? "")
+                });
+                return true;
+
             case "readModConfig":
                 resultTask = Task.FromResult<object?>(new
                 {
@@ -99,10 +121,23 @@ public sealed class ModsRpcHandler
                     ModService.ReadModConfigStructured(payload["folderPath"]?.ToString() ?? ""));
                 return true;
 
+            case "parseModConfigText":
+                if (payload["content"] is not JValue { Type: JTokenType.String } content)
+                    throw new RpcException("INVALID_ARGUMENT", "缺少配置文本");
+                try
+                {
+                    resultTask = Task.FromResult<object?>(ModService.ParseModConfigText(content.ToString()));
+                }
+                catch (FormatException ex)
+                {
+                    throw new RpcException("INVALID_FORMAT", ex.Message, ex);
+                }
+                return true;
+
             case "writeModConfig":
                 ModService.WriteModConfig(
                     payload["folderPath"]?.ToString() ?? "",
-                    payload["content"]?.ToString() ?? "{}");
+                    payload["content"]?.ToString() ?? "");
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
 
@@ -191,5 +226,12 @@ public sealed class ModsRpcHandler
                 resultTask = Task.FromResult<object?>(null);
                 return false;
         }
+    }
+
+    private static async Task<object?> InstallCompatPluginAsync(string pluginId)
+    {
+        string name = await OnlineRegistryService.InstallOnlinePluginAsync(pluginId);
+        ModFixService.TogglePlugin(pluginId, enable: true);
+        return new { ok = true, name };
     }
 }

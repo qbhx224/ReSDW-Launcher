@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using Android.App;
@@ -497,6 +498,84 @@ public static class DiagnosticsService
         {
             return string.Empty;
         }
+    }
+
+    public static (string zipPath, string fileName) ExportDiagnosticBundleZip()
+    {
+        string shareDir = Path.Combine(PathsConfig.CacheDir, "share_exports");
+        Directory.CreateDirectory(shareDir);
+
+        foreach (string stale in Directory.GetFiles(shareDir, "resdw-diagnostics-*.zip"))
+        {
+            AtomicFile.TryDeleteFile(stale);
+        }
+
+        string fileName = $"resdw-diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip";
+        string zipPath = Path.Combine(shareDir, fileName);
+
+        var pluginScan = new Lazy<List<ModFixPluginDto>>(ModFixService.ListPlugins);
+        var mods = ModService.ScanMods(ensureDirectories: true, installedPlugins: pluginScan);
+        var modFixes = pluginScan.Value;
+        var settings = LauncherSettings.Load();
+        string exits = ReadSystemExitReasons();
+
+        var summary = new StringBuilder();
+        summary.AppendLine("ReSDW Launcher Pre-Release Diagnostic Bundle");
+        summary.AppendLine($"GeneratedAt: {DateTimeOffset.Now:O}");
+        summary.AppendLine($"LauncherVersion: {StardewApkTool.GetLauncherVersionName()} (code={StardewApkTool.GetLauncherVersionCode()})");
+        summary.AppendLine($"Android: {Build.VERSION.Release} (API {(int)Build.VERSION.SdkInt})");
+        summary.AppendLine($"Device: {Build.Manufacturer} {Build.Model} ({Build.Hardware})");
+        summary.AppendLine($"ABIs: {string.Join(", ", Build.SupportedAbis ?? Array.Empty<string>())}");
+        summary.AppendLine($"Game: installed={StardewApkTool.IsInstalled}, version={StardewApkTool.CurrentVersionString}, store={StardewApkTool.StoreKind}, pkg={StardewApkTool.CurrentPackageInfo?.PackageName ?? "-"}");
+        summary.AppendLine($"SMAPI: installed={SmapiCoreManager.IsInstalled}, version={SmapiCoreManager.GetInstalledSmapiVersion()}");
+        summary.AppendLine($"CloneReady: {GameCloner.IsCloneUpToDate()}");
+        summary.AppendLine($"RustCore: {NativeCoreInterop.Version}");
+        summary.AppendLine($"DownloadMirror: {settings.DownloadMirror}");
+        summary.AppendLine($"Mods: total={mods.Mods.Count}, enabled={mods.Mods.Count(m => m.Enabled && !m.Broken)}, broken={mods.Mods.Count(m => m.Broken)}");
+        summary.AppendLine($"ModFixes: enabled={modFixes.Count(f => f.Enabled)} / {modFixes.Count}");
+        summary.AppendLine();
+        summary.AppendLine("=== System Exit Reasons ===");
+        summary.AppendLine(exits);
+        summary.AppendLine();
+        summary.AppendLine("=== Enabled ModFixes ===");
+        foreach (var fix in modFixes.OrderBy(f => f.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            summary.AppendLine($"- [{(fix.Enabled ? "ON" : "OFF")}] {fix.Id} v{fix.Version} ({fix.Name})");
+        }
+        summary.AppendLine();
+        summary.AppendLine("=== Installed Mods ===");
+        foreach (var mod in mods.Mods.OrderByDescending(m => m.Enabled).ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            string state = mod.Broken ? "BROKEN" : (mod.Enabled ? "ON" : "OFF");
+            summary.AppendLine($"- [{state}] {mod.Name} ({mod.UniqueId}) v{mod.Version}");
+        }
+
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            WriteUtf8Entry(zip, "summary.txt", Redact(summary.ToString()));
+            WriteUtf8Entry(zip, "mod-compat-report.txt", Redact(ModCompatService.BuildCompatSummaryReport(mods)));
+
+            string launcherLog = ReadTail(PathsConfig.LauncherLogPath, 512 * 1024);
+            if (!string.IsNullOrWhiteSpace(launcherLog))
+                WriteUtf8Entry(zip, "launcher.log", Redact(launcherLog));
+
+            string crashLog = ReadTail(CrashManagedPath, 256 * 1024);
+            if (!string.IsNullOrWhiteSpace(crashLog))
+                WriteUtf8Entry(zip, "crash-managed.txt", Redact(crashLog));
+
+            string smapiLog = ReadTail(PathsConfig.LatestSmapiLogPath, 1024 * 1024);
+            if (!string.IsNullOrWhiteSpace(smapiLog))
+                WriteUtf8Entry(zip, "SMAPI-latest.txt", Redact(smapiLog));
+        }
+
+        return (zipPath, fileName);
+    }
+
+    private static void WriteUtf8Entry(ZipArchive zip, string entryName, string content)
+    {
+        var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
+        using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
+        writer.Write(content);
     }
 
     public static async Task<string> UploadToSmapiIoAsync()

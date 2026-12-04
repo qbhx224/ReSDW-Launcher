@@ -5,7 +5,7 @@ using ReSDW.Launcher.Core;
 namespace ReSDW.Launcher.Game;
 
 /// <summary>
-/// JNI bridge to embedded Java class com.resdw.launcher.input.NativeInputGuard.
+/// JNI bridge to embedded Java class org.qbhx.resdwlauncher.input.NativeInputGuard.
 /// </summary>
 public static class NativeLoadingInput
 {
@@ -13,7 +13,7 @@ public static class NativeLoadingInput
     {
         try
         {
-            IntPtr cls = JNIEnv.FindClass("com/resdw/launcher/input/NativeInputGuard");
+            IntPtr cls = JNIEnv.FindClass("org/qbhx/resdwlauncher/input/NativeInputGuard");
             IntPtr mid = JNIEnv.GetStaticMethodID(cls, "install", "(Landroid/app/Activity;)V");
             JNIEnv.CallStaticVoidMethod(cls, mid, new JValue(activity));
         }
@@ -27,7 +27,7 @@ public static class NativeLoadingInput
     {
         try
         {
-            IntPtr cls = JNIEnv.FindClass("com/resdw/launcher/input/NativeInputGuard");
+            IntPtr cls = JNIEnv.FindClass("org/qbhx/resdwlauncher/input/NativeInputGuard");
             IntPtr mid = JNIEnv.GetStaticMethodID(cls, "setBlocked", "(Z)V");
             JNIEnv.CallStaticVoidMethod(cls, mid, new JValue(blocked));
         }

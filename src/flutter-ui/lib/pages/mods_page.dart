@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
@@ -8,6 +11,27 @@ import '../widgets/mod_profiles_sheet.dart';
 
 part 'mods/mod_widgets.dart';
 part 'mods/mod_config_sheet.dart';
+
+const _contentPackFrameworks = {
+  'pathoschild.contentpatcher': 'CP',
+  'peacefulend.alternativetextures': 'AT',
+  'peacefulend.fashionsense': 'FS',
+  'spacechase0.jsonassets': 'JA',
+  'esca.farmtypemanager': 'FTM',
+  'platonymous.tmxloader': 'TMX',
+  'digus.producerframeworkmod': 'PFM',
+  'cherry.shoptileframework': 'STF',
+  'digus.mailframeworkmod': 'MFM',
+  'spacechase0.dynamicgameassets': 'DGA',
+};
+final _contentPackNameTag = RegExp(r'^\s*\[([A-Za-z]{2,4})\]');
+
+String formatContentPackBadge(ModItem mod) {
+  final framework = _contentPackFrameworks[mod.contentPackFor?.toLowerCase()];
+  final tag = framework ??
+      _contentPackNameTag.firstMatch(mod.name)?.group(1)?.toUpperCase();
+  return tag == null ? '内容包' : '$tag 内容包';
+}
 
 class ModsPage extends StatefulWidget {
   final List<ModItem> mods;
@@ -31,16 +55,25 @@ class ModsPage extends StatefulWidget {
   State<ModsPage> createState() => ModsPageState();
 }
 
-class ModsPageState extends State<ModsPage> {
+class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin {
   final _searchCtrl = TextEditingController();
+  final _listCtrl = ScrollController();
+  late final AnimationController _highlight;
+  GlobalKey? _targetCardKey;
+  String? _targetPath;
+  int _revealRequest = 0;
+  (int first, int last)? _laidOutRows;
   Timer? _searchTimer;
   String _query = '';
   bool _hasSearchText = false;
-  late int _enabledCount, _issueCount, _configurableCount, _contentPackCount;
+  late int _enabledCount, _disabledCount, _issueCount, _configurableCount, _contentPackCount;
+  final Map<String, int> _compatIssueCounts = {};
+  final Set<String> _compatActions = {};
+  late ({int all, int enabled, int disabled, int issues}) _filterCounts;
   (List<ModItem>, String, String, bool, bool, String)? _filterKey;
   late List<ModItem> _filtered;
 
-  late String _filter; // all | enabled | disabled | issues
+  late String _filter; // all | enabled | disabled | issues | compat
   String _sortBy = 'default'; // default | recent | name | issues
   bool _onlyConfigurable = false;
   bool _onlyContentPack = false;
@@ -66,8 +99,14 @@ class ModsPageState extends State<ModsPage> {
   @override
   void initState() {
     super.initState();
-    _countMods();
+    _highlight = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200))
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          setState(() => _targetPath = null);
+        }
+      });
     _filter = widget.initialFilter;
+    _countMods();
     _showFilters = _filter != 'all';
   }
 
@@ -96,7 +135,107 @@ class ModsPageState extends State<ModsPage> {
   void dispose() {
     _searchTimer?.cancel();
     _searchCtrl.dispose();
+    _listCtrl.dispose();
+    _highlight.dispose();
     super.dispose();
+  }
+
+  double get _headerHeight => _showFilters ? 192 : 146;
+
+  Future<void> revealMod(String folderPath) async {
+    final request = ++_revealRequest;
+    _highlight.stop();
+    final index = widget.mods.indexWhere((mod) => mod.folderPath == folderPath);
+    if (index < 0) {
+      setState(() => _targetPath = null);
+      widget.onToast('该模组已不在当前列表中');
+      return;
+    }
+
+    final mod = widget.mods[index];
+    final query = _searchCtrl.text.trim().toLowerCase();
+    final resetFilters = !_matchesStatus(mod, _filter) || !_matchesSearchAndOptions(mod, query);
+    _searchTimer?.cancel();
+    final cardKey = GlobalKey();
+    setState(() {
+      _targetPath = folderPath;
+      _targetCardKey = cardKey;
+      if (resetFilters) {
+        _filter = 'all';
+        _onlyConfigurable = false;
+        _onlyContentPack = false;
+        _searchCtrl.clear();
+        _hasSearchText = false;
+      }
+      _query = resetFilters ? '' : query;
+    });
+
+    double? earlierOffset;
+    double? laterOffset;
+    List<ModItem>? previousList;
+    int? previousColumns;
+    // Rows have variable heights. Use the laid-out range to correct offset estimates.
+    for (var attempt = 0; attempt < 24; attempt++) {
+      await SchedulerBinding.instance.endOfFrame;
+      if (!mounted || request != _revealRequest) return;
+
+      final filtered = _filteredMods;
+      final targetIndex = filtered.indexWhere((mod) => mod.folderPath == folderPath);
+      if (targetIndex < 0) break;
+      final laidOut = _laidOutRows;
+      if (!_listCtrl.hasClients || laidOut == null) continue;
+      final position = _listCtrl.position;
+      final card = cardKey.currentContext?.findRenderObject();
+      if (card != null && card.attached) {
+        final top = RenderAbstractViewport.of(card).getOffsetToReveal(card, 0).offset;
+        final header = MediaQuery.paddingOf(context).top + _headerHeight + 4;
+        final offset = (top - header)
+            .clamp(position.minScrollExtent, position.maxScrollExtent)
+            .toDouble();
+        if ((position.pixels - offset).abs() > 0.5) {
+          await position.animateTo(offset,
+              duration: const Duration(milliseconds: 160), curve: Curves.easeOutCubic);
+        }
+        if (!mounted || request != _revealRequest) return;
+        if (cardKey.currentContext == null) break;
+        setState(() {
+          unawaited(_highlight.forward(from: 0));
+        });
+        return;
+      }
+
+      final columns = Responsive.isTablet(context) && filtered.length > 1 ? 2 : 1;
+      if (!identical(previousList, filtered) || previousColumns != columns) {
+        earlierOffset = null;
+        laterOffset = null;
+        previousList = filtered;
+        previousColumns = columns;
+      }
+      final row = targetIndex ~/ columns;
+      final before = row < laidOut.$1;
+      if (before) {
+        laterOffset = position.pixels;
+      } else {
+        earlierOffset = position.pixels;
+      }
+      final double next;
+      if (earlierOffset != null && laterOffset != null) {
+        next = (earlierOffset + laterOffset) / 2;
+      } else {
+        final rows = (filtered.length + columns - 1) ~/ columns;
+        final averageHeight = (position.maxScrollExtent + position.viewportDimension) / rows;
+        final distance = before ? laidOut.$1 - row : math.max(1, row - laidOut.$2);
+        final step = math.max(position.viewportDimension * 0.7, distance * averageHeight);
+        next = before ? math.max(position.minScrollExtent, position.pixels - step) : position.pixels + step;
+      }
+      if ((position.pixels - next).abs() < 0.5) break;
+      position.jumpTo(next);
+    }
+
+    setState(() => _targetPath = null);
+    widget.onToast(widget.mods.any((mod) => mod.folderPath == folderPath)
+        ? '暂时无法定位该模组，请重试'
+        : '该模组已不在当前列表中');
   }
 
   void _enterSelection(ModItem mod) {
@@ -150,7 +289,7 @@ class ModsPageState extends State<ModsPage> {
       widget.onToast(enable ? '已批量启用 $changed 个模组' : '已批量禁用 $changed 个模组');
       _exitSelection();
     } catch (e) {
-      if (mounted) widget.onToast('批量操作失败：$e');
+      if (mounted) widget.onToast('批量操作失败：${formatRpcError(e)}');
     } finally {
       if (mounted) await widget.onModsChanged();
       if (mounted) setState(() => _batchBusy = false);
@@ -167,7 +306,7 @@ class ModsPageState extends State<ModsPage> {
       _exitSelection();
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('批量备份失败：$e');
+      widget.onToast('批量备份失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _batchBusy = false);
     }
@@ -204,7 +343,7 @@ class ModsPageState extends State<ModsPage> {
       _exitSelection();
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('批量删除失败：$e');
+      widget.onToast('批量删除失败：${formatRpcError(e)}');
     } finally {
       if (mounted) setState(() => _batchBusy = false);
     }
@@ -220,8 +359,28 @@ class ModsPageState extends State<ModsPage> {
     } catch (e) {
       if (mounted) {
         setState(() => _optimisticEnabled.remove(mod.folderPath));
-        widget.onToast('操作失败：$e');
+        widget.onToast('操作失败：${formatRpcError(e)}');
       }
+    }
+  }
+
+  Future<void> _applyCompatAction(
+    ModItem mod,
+    Future<void> Function() apply,
+    String successMessage,
+  ) async {
+    if (_compatActions.contains(mod.folderPath)) return;
+    LauncherApi.instance.haptic('confirm');
+    setState(() => _compatActions.add(mod.folderPath));
+    try {
+      await apply();
+      if (!mounted) return;
+      widget.onToast(successMessage);
+      await widget.onModsChanged();
+    } catch (e) {
+      if (mounted) widget.onToast('操作失败：${formatRpcError(e)}');
+    } finally {
+      if (mounted) setState(() => _compatActions.remove(mod.folderPath));
     }
   }
 
@@ -236,7 +395,7 @@ class ModsPageState extends State<ModsPage> {
         widget.onToast('未找到所需前置：$uniqueId');
       }
     } catch (e) {
-      widget.onToast('开启失败：$e');
+      widget.onToast('开启失败：${formatRpcError(e)}');
     }
   }
 
@@ -247,7 +406,7 @@ class ModsPageState extends State<ModsPage> {
       widget.onToast('备份完成，可在「设置 → 备份管理」查看');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('备份失败：$e');
+      widget.onToast('备份失败：${formatRpcError(e)}');
     }
   }
 
@@ -277,7 +436,7 @@ class ModsPageState extends State<ModsPage> {
       widget.onToast('已删除 ${mod.name}');
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('删除失败：$e');
+      widget.onToast('删除失败：${formatRpcError(e)}');
     }
   }
 
@@ -322,7 +481,7 @@ class ModsPageState extends State<ModsPage> {
         ),
       );
     } catch (e) {
-      widget.onToast('读取配置失败：$e');
+      widget.onToast('读取配置失败：${formatRpcError(e)}');
     }
   }
 
@@ -345,7 +504,7 @@ class ModsPageState extends State<ModsPage> {
       ('default', '默认顺序', '损坏置顶，已开启的模组排在前面', Icons.sort_rounded),
       ('recent', '最近安装', '最新导入或刚更新的模组排在最前', Icons.schedule_rounded),
       ('name', '按名称排序', '按模组名称 A–Z 字母顺序排列', Icons.sort_by_alpha_rounded),
-      ('issues', '异常优先', '损坏、缺前置或重复模组排在最前', Icons.warning_amber_rounded),
+      ('issues', '异常优先', '优先显示兼容问题、损坏、缺前置或重复的模组', Icons.warning_amber_rounded),
     ];
     final chosen = await showModalBottomSheet<String>(
       context: context,
@@ -424,28 +583,62 @@ class ModsPageState extends State<ModsPage> {
   }
 
   void _countMods() {
-    _enabledCount = widget.mods.where((m) => m.enabled && !m.broken).length;
+    _enabledCount = widget.mods.where((m) => m.enabled).length;
+    _disabledCount = widget.mods.where((m) => !m.enabled).length;
     _issueCount = widget.mods.where((m) => m.hasIssue).length;
     _configurableCount = widget.mods.where((m) => m.hasConfig).length;
     _contentPackCount = widget.mods.where((m) => m.isContentPack).length;
+    _compatIssueCounts.clear();
+    for (final mod in widget.mods) {
+      if (mod.compat case final compat? when mod.enabled && compat.hasIssue) {
+        _compatIssueCounts.update(compat.status, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    if (_compatIssueCounts.isEmpty && _filter == 'compat') _filter = 'all';
+  }
+
+  static bool _matchesStatus(ModItem mod, String filter) => switch (filter) {
+    'enabled' => mod.enabled,
+    'disabled' => !mod.enabled,
+    'issues' => mod.hasIssue,
+    'compat' => mod.enabled && mod.hasCompatIssue,
+    _ => true,
+  };
+
+  static int _issueRank(ModItem mod) {
+    final compat = mod.compat;
+    if (compat == null || !compat.hasIssue) return mod.hasIssue ? 1 : 0;
+    return switch (compat.status) {
+      'incompatible' => compat.severity == 'critical' ? 5 : 4,
+      'needs_patch' || 'needs_smapi' => 3,
+      _ => 2,
+    };
+  }
+
+  bool _matchesSearchAndOptions(ModItem mod, String query) {
+    if (_onlyConfigurable && !mod.hasConfig) return false;
+    if (_onlyContentPack && !mod.isContentPack) return false;
+    return query.isEmpty ||
+        mod.name.toLowerCase().contains(query) ||
+        mod.uniqueId.toLowerCase().contains(query) ||
+        mod.author.toLowerCase().contains(query) ||
+        mod.description.toLowerCase().contains(query);
   }
 
   List<ModItem> get _filteredMods {
     final key = (widget.mods, _filter, _sortBy, _onlyConfigurable, _onlyContentPack, _query);
     if (_filterKey == key) return _filtered;
-    final q = _query;
-    final filtered = widget.mods.where((m) {
-      if (_filter == 'enabled' && !m.enabled) return false;
-      if (_filter == 'disabled' && m.enabled) return false;
-      if (_filter == 'issues' && !m.hasIssue) return false;
-      if (_onlyConfigurable && !m.hasConfig) return false;
-      if (_onlyContentPack && !m.isContentPack) return false;
-      if (q.isEmpty) return true;
-      return m.name.toLowerCase().contains(q) ||
-          m.uniqueId.toLowerCase().contains(q) ||
-          m.author.toLowerCase().contains(q) ||
-          m.description.toLowerCase().contains(q);
-    }).toList();
+    final narrowed = _query.isNotEmpty || _onlyConfigurable || _onlyContentPack;
+    final candidates = narrowed
+        ? widget.mods.where((mod) => _matchesSearchAndOptions(mod, _query)).toList()
+        : widget.mods;
+    _filterCounts = (
+      all: candidates.length,
+      enabled: narrowed ? candidates.where((mod) => _matchesStatus(mod, 'enabled')).length : _enabledCount,
+      disabled: narrowed ? candidates.where((mod) => _matchesStatus(mod, 'disabled')).length : _disabledCount,
+      issues: narrowed ? candidates.where((mod) => _matchesStatus(mod, 'issues')).length : _issueCount,
+    );
+    final filtered = candidates.where((mod) => _matchesStatus(mod, _filter)).toList();
 
     filtered.sort((a, b) {
       switch (_sortBy) {
@@ -456,7 +649,7 @@ class ModsPageState extends State<ModsPage> {
         case 'name':
           return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         case 'issues':
-          final iCmp = (b.hasIssue ? 1 : 0).compareTo(a.hasIssue ? 1 : 0);
+          final iCmp = _issueRank(b).compareTo(_issueRank(a));
           if (iCmp != 0) return iCmp;
           final bCmp = (b.broken ? 1 : 0).compareTo(a.broken ? 1 : 0);
           if (bCmp != 0) return bCmp;
@@ -489,18 +682,21 @@ class ModsPageState extends State<ModsPage> {
         filtered.every((m) => _selectedPaths.contains(m.folderPath));
     final twoColumns = isTablet && filtered.length > 1;
     final rows = twoColumns ? (filtered.length + 1) ~/ 2 : filtered.length;
-    final headerHeight = _showFilters ? 192.0 : 146.0;
+    final headerHeight = _headerHeight;
+    final bannerRows = _compatIssueCounts.isEmpty ? 0 : 1;
 
     return Stack(
       children: [
         RefreshIndicator(
           onRefresh: widget.onRefresh,
           edgeOffset: topPad + headerHeight,
-          child: ListView.builder(
+          child: ListView.custom(
+            controller: _listCtrl,
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             padding: EdgeInsets.fromLTRB(hPad, topPad + headerHeight + 4, hPad, bottomPad + (isTablet ? 76 : 98)),
-            itemCount: filtered.isEmpty ? 1 : rows,
-            itemBuilder: (context, row) {
+            childrenDelegate: _ModRowDelegate((context, index) {
+              if (index < bannerRows) return _buildCompatBanner(context);
+              final row = index - bannerRows;
               if (filtered.isEmpty) {
                 return ResponsiveCenter(
                   child: EmptyStateCard(
@@ -531,7 +727,8 @@ class ModsPageState extends State<ModsPage> {
                       : SizedBox(width: double.infinity, child: card),
                 ),
               );
-            },
+            }, childCount: bannerRows + (filtered.isEmpty ? 1 : rows),
+                onLayout: (first, last) => _laidOutRows = (first - bannerRows, last - bannerRows)),
           ),
         ),
 
@@ -632,7 +829,7 @@ class ModsPageState extends State<ModsPage> {
                                         try {
                                           await LauncherApi.instance.mods.pickAndImportMod();
                                         } catch (e) {
-                                          widget.onToast('打开选择器失败：$e');
+                                          widget.onToast('打开选择器失败：${formatRpcError(e)}');
                                         }
                                       },
                                     ),
@@ -751,15 +948,15 @@ class ModsPageState extends State<ModsPage> {
                             child: Row(
                               children: [
                                 for (final chip in [
-                                  ('all', '全部 ${widget.mods.length}'),
-                                  ('enabled', '已开 $_enabledCount'),
-                                  ('disabled', '已关 ${widget.mods.length - _enabledCount}'),
-                                  ('issues', '异常 $_issueCount'),
+                                  ('all', '全部 ${_filterCounts.all}'),
+                                  ('enabled', '已开 ${_filterCounts.enabled}'),
+                                  ('disabled', '已关 ${_filterCounts.disabled}'),
+                                  ('issues', '异常 ${_filterCounts.issues}'),
                                 ]) ...[
                                   _GlassFilterPill(
                                     label: chip.$2,
                                     selected: _filter == chip.$1,
-                                    danger: chip.$1 == 'issues' && _issueCount > 0,
+                                    danger: chip.$1 == 'issues' && _filterCounts.issues > 0,
                                     onTap: () {
                                       LauncherApi.instance.haptic();
                                       setState(() => _filter = chip.$1);
@@ -837,6 +1034,153 @@ class ModsPageState extends State<ModsPage> {
     );
   }
 
+  Widget _buildCompatBanner(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final counts = _compatIssueCounts;
+    final summary = [
+      if (counts['incompatible'] case final count?) '$count 个不兼容模组',
+      if (counts['needs_patch'] case final count?) '$count 个模组需配兼容性补丁',
+      if (counts['needs_smapi'] case final count?) '$count 个模组需升级 SMAPI',
+      if (counts['caution'] case final count?) '$count 个模组需留意',
+    ];
+    final hasIncompatible = counts.containsKey('incompatible');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: ResponsiveCenter(
+        child: GlassSurfaceCard(
+          lightweight: true,
+          borderRadius: 16,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          tintColor: hasIncompatible ? cs.errorContainer : cs.tertiaryContainer,
+          child: Row(
+            children: [
+              Expanded(
+                child: Text('发现 ${summary.join('、')}', style: TextStyle(
+                  fontSize: 12.5,
+                  color: hasIncompatible ? cs.onErrorContainer : cs.onTertiaryContainer,
+                )),
+              ),
+              TextButton(
+                onPressed: () {
+                  LauncherApi.instance.haptic();
+                  setState(() => _filter = _filter == 'compat' ? 'all' : 'compat');
+                },
+                child: Text(_filter == 'compat' ? '显示全部' : '只看兼容问题'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompatBadge(BuildContext context, ModCompatInfo compat) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final (label, background, foreground) = switch (compat.status) {
+      'incompatible' => (
+        compat.severity == 'critical' ? '高危不兼容' : '不兼容',
+        cs.errorContainer,
+        cs.onErrorContainer,
+      ),
+      'caution' => (
+        '注意',
+        dark ? const Color(0xff514714) : const Color(0xffffefae),
+        dark ? const Color(0xffffefae) : const Color(0xff514714),
+      ),
+      _ => (
+        compat.status == 'needs_smapi' ? '需升级 SMAPI'
+            : compat.plugins.isNotEmpty && compat.plugins.every((plugin) => plugin.installed) ? '补丁未开' : '缺补丁',
+        dark ? const Color(0xff5c390c) : const Color(0xffffe0b5),
+        dark ? const Color(0xffffe0b5) : const Color(0xff5c390c),
+      ),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(6)),
+      child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: foreground)),
+    );
+  }
+
+  Widget _buildCompatDetails(BuildContext context, ModItem mod, ModCompatInfo compat) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final ready = compat.status == 'ready' || compat.status == 'verified';
+    final dark = theme.brightness == Brightness.dark;
+    final warningAccent = dark ? const Color(0xffffd18a) : const Color(0xff9c5700);
+    final accent = ready
+        ? (dark ? const Color(0xff99d9ae) : const Color(0xff216740))
+        : (compat.status == 'incompatible' && compat.hasIssue
+            ? cs.error
+            : (compat.hasIssue ? warningAccent : cs.onSurface));
+    final busy = _compatActions.contains(mod.folderPath);
+    final api = LauncherApi.instance.mods;
+    return GlassSurfaceCard(
+      lightweight: true,
+      padding: const EdgeInsets.all(12),
+      tintColor: cs.surfaceContainerHigh,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(ready ? Icons.check_circle_outline_rounded : Icons.phone_android_rounded, color: accent, size: 17),
+              const SizedBox(width: 6),
+              const Expanded(child: Text('手机端兼容状态', style: TextStyle(fontWeight: FontWeight.w600))),
+            ],
+          ),
+          if (compat.title.isNotEmpty || compat.status == 'verified')
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(compat.status == 'verified' ? '已实测兼容' : compat.title,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: accent)),
+            ),
+          for (final text in [
+            compat.reason,
+            compat.suggestion,
+            if (compat.smapiTooOld && compat.minSmapiVersion != null)
+              '需要 SMAPI 核心 ≥ ${compat.minSmapiVersion}，请前往 SMAPI 页一键更新。',
+          ])
+            if (text.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(text, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+              ),
+          if (compat.status == 'incompatible' && mod.enabled)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FilledButton.tonal(
+                onPressed: busy ? null : () => _applyCompatAction(
+                  mod, () => api.toggleMod(mod.folderPath, false), '已禁用「${mod.name}」',
+                ),
+                child: const Text('禁用此模组'),
+              ),
+            ),
+          if (compat.status == 'needs_patch')
+            for (final plugin in compat.plugins)
+              if (!plugin.installed || !plugin.enabled)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: FilledButton.tonal(
+                    onPressed: busy ? null : () => _applyCompatAction(
+                      mod,
+                      () => plugin.installed ? api.enableCompatPlugin(plugin.pluginId) : api.installCompatPlugin(plugin.pluginId),
+                      '已${plugin.installed ? '开启' : '安装并开启'}兼容性补丁「${plugin.displayName}」',
+                    ),
+                    child: Text('一键${plugin.installed ? '开启' : '安装'}：${plugin.displayName}'),
+                  ),
+                ),
+          if (busy)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: LinearProgressIndicator(semanticsLabel: '正在应用兼容性操作'),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildBatchActionBar(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
@@ -891,10 +1235,7 @@ class ModsPageState extends State<ModsPage> {
     final isExpanded = !_selectionMode && _expanded.contains(mod.folderPath);
     final isSelected = _selectedPaths.contains(mod.folderPath);
 
-    return Opacity(
-      key: ValueKey(mod.folderPath),
-      opacity: (mod.enabled || mod.broken || isSelected) ? 1.0 : 0.72,
-      child: GlassSurfaceCard(
+    final card = GlassSurfaceCard(
         lightweight: true,
         borderRadius: 20,
         padding: EdgeInsets.zero,
@@ -965,7 +1306,7 @@ class ModsPageState extends State<ModsPage> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    '内容包',
+                                    formatContentPackBadge(mod),
                                     style: TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w600,
@@ -974,7 +1315,7 @@ class ModsPageState extends State<ModsPage> {
                                   ),
                                 ),
                               ],
-                              if (mod.hasIssue) ...[
+                              if (mod.broken || mod.isDuplicate || mod.missingDependencies.isNotEmpty) ...[
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
@@ -998,6 +1339,10 @@ class ModsPageState extends State<ModsPage> {
                               ],
                             ],
                           ),
+                          if (mod.compat case final compat? when compat.hasIssue) ...[
+                            const SizedBox(height: 4),
+                            _buildCompatBadge(context, compat),
+                          ],
                         ],
                       ),
                     ),
@@ -1059,6 +1404,10 @@ class ModsPageState extends State<ModsPage> {
                             const SizedBox(height: 8),
                           ],
                           InfoLine(label: '模组编号', value: mod.uniqueId, mono: true),
+                          if (mod.compat case final compat?) ...[
+                            const SizedBox(height: 10),
+                            _buildCompatDetails(context, mod, compat),
+                          ],
                           if (mod.broken && mod.brokenReason != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 6),
@@ -1127,8 +1476,47 @@ class ModsPageState extends State<ModsPage> {
             ),
           ],
         ),
-      ),
+    );
+    return Opacity(
+      key: ValueKey(mod.folderPath),
+      opacity: (mod.enabled || mod.broken || isSelected) ? 1.0 : 0.72,
+      child: _targetPath == mod.folderPath
+          ? KeyedSubtree(
+              key: _targetCardKey,
+              child: _highlight.isAnimating
+                  ? AnimatedBuilder(
+                      animation: _highlight,
+                      child: card,
+                      builder: (_, child) {
+                        final pulse = (1 - math.cos(4 * math.pi * _highlight.value)) / 2;
+                        return DecoratedBox(
+                          key: ValueKey('mod-highlight:${mod.folderPath}'),
+                          position: DecorationPosition.foreground,
+                          decoration: BoxDecoration(
+                            color: cs.primary.withValues(alpha: 0.10 * pulse),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: cs.primary.withValues(alpha: 0.65 * pulse),
+                              width: 2,
+                            ),
+                          ),
+                          child: child,
+                        );
+                      },
+                    )
+                  : card,
+            )
+          : card,
     );
   }
+}
+
+class _ModRowDelegate extends SliverChildBuilderDelegate {
+  _ModRowDelegate(super.builder, {required super.childCount, required this.onLayout});
+
+  final void Function(int first, int last) onLayout;
+
+  @override
+  void didFinishLayout(int firstIndex, int lastIndex) => onLayout(firstIndex, lastIndex);
 }
 

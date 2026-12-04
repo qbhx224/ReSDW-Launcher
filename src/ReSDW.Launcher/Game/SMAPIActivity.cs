@@ -23,10 +23,10 @@ namespace ReSDW.Launcher.Game;
 ///   to StardewModdingAPI.Program.Main without monkey-patching SMAPI internals.
 /// </summary>
 [Activity(
-    Name = "com.resdw.launcher.SMAPIActivity",
+    Name = "org.qbhx.resdwlauncher.SMAPIActivity",
     Process = ":game",
     Label = "@string/app_name",
-    Icon = "@drawable/icon",
+    Icon = "@mipmap/ic_launcher",
     Theme = "@style/Theme.Splash",
     AlwaysRetainTaskState = true,
     LaunchMode = LaunchMode.SingleInstance,
