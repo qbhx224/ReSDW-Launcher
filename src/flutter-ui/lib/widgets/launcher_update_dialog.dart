@@ -8,8 +8,8 @@ const String kAuthorName = '千杯寒雪';
 const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224';
 
-const String kCurrentReleaseVersion = '0.9.0-beta.5';
-const String kCurrentReleaseDate = '2026-12-07';
+const String kCurrentReleaseVersion = '0.9.0-beta.6';
+const String kCurrentReleaseDate = '2026-12-08';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -35,6 +35,33 @@ class ReleaseChangelogEntry {
 }
 
 const List<ReleaseChangelogEntry> kReleaseChangelogs = [
+  ReleaseChangelogEntry(
+    version: '0.9.0-beta.6',
+    date: '2026-12-08',
+    sectionTitle: '本版本更新内容',
+    items: [
+      ReleaseChangelogItem(
+        title: '智能 Mod 汉化导入与保留',
+        detail: '支持直接导入纯 i18n 汉化压缩包或单个 .json 汉化文件，自动识别并匹配已装 Mod（多候选可手动选择）；Mod 原地升级时自动保留汉化，删除时同步清理。',
+      ),
+      ReleaseChangelogItem(
+        title: '旧版 XNB Mod 拦截提醒',
+        detail: '导入早期 .xnb 替换文件或纯 XNB 压缩包时自动拒绝并弹窗提示改用 Content Patcher（CP）内容包，不影响正常带 manifest.json 的 CP 模组。',
+      ),
+      ReleaseChangelogItem(
+        title: '更新提醒与主页精简',
+        detail: '移除主页「运行环境」常驻的 Mod 更新行，保留顶部新版本横幅；Mod 管理页更新横幅支持一键「忽略这次更新」或「永不提醒这些模组」（删除重装或新装 Mod 仍会正常提醒）。',
+      ),
+      ReleaseChangelogItem(
+        title: '屏幕快捷键全面优化',
+        detail: '移除冗余预设并忽略「原版无模组」方案；默认方案及新建方案自动预置「表情（Y）」与「SMAPI 命令」按钮，配合新版「屏幕快捷键」2.2.0 实现中文自适应宽度、自动避让工具栏与打开菜单自动收起。',
+      ),
+      ReleaseChangelogItem(
+        title: '配套核心与补丁升级建议',
+        detail: '升级后建议前往「SMAPI」页更新至 4.5.2.8 核心，并在「兼容性补丁」刷新更新「屏幕快捷键」2.2.0 与新增的「额外机器与动物配置修复」1.0.0。',
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '0.9.0-beta.5',
     date: '2026-12-07',

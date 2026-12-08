@@ -69,11 +69,9 @@ class _ModPageHeader extends StatelessWidget {
 class _ModUpdatesBanner extends StatelessWidget {
   final int count;
   final int checkedAtMs;
-  final bool filtering;
-  final VoidCallback onToggleFilter;
+  final VoidCallback? onIgnore;
 
-  const _ModUpdatesBanner({required this.count, required this.checkedAtMs,
-    required this.filtering, required this.onToggleFilter});
+  const _ModUpdatesBanner({required this.count, required this.checkedAtMs, required this.onIgnore});
 
   String get _lastChecked {
     final checked = DateTime.fromMillisecondsSinceEpoch(checkedAtMs);
@@ -112,7 +110,7 @@ class _ModUpdatesBanner extends StatelessWidget {
                   ],
                 ),
               ),
-              TextButton(onPressed: onToggleFilter, child: Text(filtering ? '显示全部' : '只看可更新')),
+              TextButton(onPressed: onIgnore, child: const Text('忽略')),
             ],
           ),
         ),

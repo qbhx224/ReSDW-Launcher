@@ -109,7 +109,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
 
   Map<String, dynamic>? get _activePreset {
     if (_presets.isEmpty) return null;
-    final activeId = (_config['ActivePresetId'] ?? 'default-smart').toString();
+    final activeId = (_config['ActivePresetId'] ?? 'profile-default').toString();
     for (final p in _presets) {
       if ((p['Id'] ?? '').toString() == activeId) return p;
     }
@@ -577,7 +577,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                               icon: const Icon(Icons.add_rounded, size: 17),
                               label: const Text('新建'),
                             ),
-                            if (activePreset != null && activePreset['Id'] != 'default-smart')
+                            if (activePreset != null && activePreset['Id'] != 'profile-default')
                               IconButton(
                                 onPressed: _deleteActivePreset,
                                 icon: Icon(Icons.delete_outline_rounded, size: 19, color: cs.error),

@@ -59,10 +59,10 @@ void main() {
       expect(find.text('可更新 1'), findsOneWidget);
       expect(find.text(other.name), findsOneWidget);
 
-      await tester.tap(find.text('只看可更新'));
+      await tester.tap(find.text('可更新 1'));
       await tester.pumpAndSettle();
       expect(find.text(other.name), findsNothing);
-      expect(find.text('显示全部'), findsOneWidget);
+      expect(find.text('忽略'), findsNWidgets(2));
 
       await tester.tap(find.text('前往下载'));
       await tester.pumpAndSettle();
@@ -103,7 +103,7 @@ void main() {
     const warning = '新版尚未实测适配（已测至 v2.8.0），更新前建议先备份';
     await tester.pumpWidget(_page([_mod('2.5.0')], modUpdates: result));
     expect(find.text(warning), findsOneWidget);
-    expect(find.text('忽略'), findsOneWidget);
+    expect(find.text('忽略'), findsNWidgets(2));
     expect(find.text('前往下载'), findsOneWidget);
 
     await tester.tap(find.text('测试模组'));
@@ -147,6 +147,19 @@ void main() {
                 },
               },
             });
+          case 'ignoreModUpdatesBatch':
+            final payload = jsonDecode(args['payload'] as String) as Map;
+            ignorePayloads.add(payload);
+            return jsonEncode({
+              ..._updateResult,
+              'updates': {},
+              'ignored': {
+                'Example.Mod': {
+                  'mode': payload['mode'],
+                  'version': payload['mode'] == 'version' ? '2.9.1' : '',
+                },
+              },
+            });
           case 'unignoreModUpdate':
             ignorePayloads.add(jsonDecode(args['payload'] as String) as Map);
             return jsonEncode(_updateResult);
@@ -161,50 +174,48 @@ void main() {
       await tester.pumpWidget(const ReSdwApp());
       await tester.pumpAndSettle();
       expect(updateRequests, ['cache', 'check']);
-      final checking = find.text('检查中...');
-      await tester.ensureVisible(checking);
-      expect(checking, findsOneWidget);
+      expect(find.text('Mod 更新'), findsNothing);
 
       check.complete(jsonEncode(_updateResult));
       await tester.pumpAndSettle();
-      final available = find.text('有 1 个可更新');
-      await tester.ensureVisible(available);
+      expect(find.text('Mod 更新'), findsNothing);
       expect(find.text('发现 1 个模组有新版本'), findsOneWidget);
-      await tester.tap(available);
+      await tester.tap(find.text('查看'));
       await tester.pumpAndSettle();
       expect(find.text('可更新 1'), findsOneWidget);
       expect(find.text('普通模组'), findsNothing);
 
-      await tester.tap(find.text('测试模组'));
+      // Test banner batch ignore ("忽略这次更新")
+      await tester.tap(find.text('忽略').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('忽略'));
-      await tester.pumpAndSettle();
-      expect(find.text('跳过 v2.9.1，有更高版本再提醒'), findsOneWidget);
-      expect(find.text('以后不再提醒此模组更新'), findsOneWidget);
-      await tester.tap(find.text('这次不更新'));
+      expect(find.text('忽略这次更新'), findsOneWidget);
+      expect(find.text('永不提醒这些模组'), findsOneWidget);
+      await tester.tap(find.text('忽略这次更新'));
       await tester.pumpAndSettle();
       expect(ignorePayloads.single, {
-        'uniqueId': 'Example.Mod',
         'mode': 'version',
-        'version': '2.9.1',
+        'items': [
+          {'uniqueId': 'Example.Mod', 'version': '2.9.1'},
+        ],
       });
-      expect(find.text('已跳过 v2.9.1 更新'), findsOneWidget);
-      expect(find.text('前往下载'), findsNothing);
+      expect(find.text('发现 1 个模组有新版本'), findsNothing);
+      expect(find.text('普通模组'), findsOneWidget);
 
       await tester.tap(find.text('启动'));
       await tester.pumpAndSettle();
-      expect(find.text('Mod 无更新'), findsOneWidget);
       expect(find.text('发现 1 个模组有新版本'), findsNothing);
-      await tester.ensureVisible(find.text('Mod 无更新'));
-      await tester.tap(find.text('Mod 无更新'));
+      expect(find.text('Mod 更新'), findsNothing);
+      await tester.tap(find.text('Mod'));
       await tester.pumpAndSettle();
-      expect(find.text('普通模组'), findsOneWidget);
+      await tester.tap(find.text('测试模组'));
+      await tester.pumpAndSettle();
+      expect(find.text('已跳过 v2.9.1 更新'), findsOneWidget);
       await tester.tap(find.text('恢复提醒'));
       await tester.pumpAndSettle();
       expect(ignorePayloads[1], {'uniqueId': 'Example.Mod'});
       expect(find.text('前往下载'), findsOneWidget);
 
-      await tester.tap(find.text('忽略'));
+      await tester.tap(find.text('忽略').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('忽略更新'));
       await tester.pumpAndSettle();
@@ -256,10 +267,10 @@ void main() {
 
     await tester.pumpWidget(const ReSdwApp());
     await tester.pumpAndSettle();
-    expect(find.text('有 1 个可更新'), findsOneWidget);
+    expect(find.text('发现 1 个模组有新版本'), findsOneWidget);
     await tester.tap(find.text('查看'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('忽略'));
+    await tester.tap(find.text('忽略').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('忽略更新'));
     await tester.pumpAndSettle();
@@ -271,7 +282,7 @@ void main() {
     expect(find.text('前往下载'), findsNothing);
     await tester.tap(find.text('启动'));
     await tester.pumpAndSettle();
-    expect(find.text('Mod 无更新'), findsOneWidget);
+    expect(find.text('发现 1 个模组有新版本'), findsNothing);
   });
 }
 

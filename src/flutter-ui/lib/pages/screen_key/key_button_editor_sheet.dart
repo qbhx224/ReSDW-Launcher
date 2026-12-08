@@ -124,6 +124,24 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
                     label: Text(k, style: const TextStyle(fontSize: 11.5)),
                     onPressed: () => setState(() => _keysCtrl.text = k),
                   ),
+                ActionChip(
+                  label: const Text('Y (表情)', style: TextStyle(fontSize: 11.5)),
+                  onPressed: () => setState(() {
+                    _keysCtrl.text = 'Y';
+                    if (_labelCtrl.text.trim().isEmpty || _labelCtrl.text.trim() == '按键') {
+                      _labelCtrl.text = '表情';
+                    }
+                  }),
+                ),
+                ActionChip(
+                  label: const Text('SMAPI 命令', style: TextStyle(fontSize: 11.5)),
+                  onPressed: () => setState(() {
+                    _keysCtrl.text = 'SMAPI_COMMAND';
+                    if (_labelCtrl.text.trim().isEmpty || _labelCtrl.text.trim() == '按键') {
+                      _labelCtrl.text = '命令';
+                    }
+                  }),
+                ),
               ],
             ),
             const SizedBox(height: 14),

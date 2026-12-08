@@ -68,5 +68,10 @@ namespace ReSDW.Launcher.Services
             string active = Path.Combine(Core.PathsConfig.SavesDir, folderName);
             return Directory.Exists(active) ? active : Path.Combine(Core.PathsConfig.HiddenSavesDir, folderName);
         }
+
+        internal static (int imported, int skipped) ImportSaveZip(
+            string zipPath,
+            bool overwriteExisting = false,
+            Action<string, int, int, int>? onProgress = null) => (0, 0);
     }
 }

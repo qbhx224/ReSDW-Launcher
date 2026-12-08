@@ -195,6 +195,14 @@ public static class ModProfileService
 
     private static void EnsureScreenKeyPreset(ModProfileDto profile)
     {
+        if (string.Equals(profile.Id, VanillaId, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!string.IsNullOrWhiteSpace(profile.ScreenKeyPresetId))
+                ScreenKeyService.DeletePresetIfExists(profile.ScreenKeyPresetId);
+            ScreenKeyService.DeletePresetIfExists("profile-vanilla");
+            profile.ScreenKeyPresetId = null;
+            return;
+        }
         profile.ScreenKeyPresetId = ScreenKeyService.EnsureEmptyPresetForModProfile(profile.Id, profile.Name, profile.ScreenKeyPresetId)
             ?? profile.ScreenKeyPresetId;
     }
@@ -1187,7 +1195,10 @@ public static class ModProfileService
                 EnsureScreenKeyPreset(activeProfile);
                 string? created = string.Equals(previous, activeProfile.ScreenKeyPresetId, StringComparison.OrdinalIgnoreCase)
                     ? null : activeProfile.ScreenKeyPresetId;
-                Action? restore = ScreenKeyService.ActivatePresetForLaunch(activeProfile.ScreenKeyPresetId);
+                string? launchPresetId = string.Equals(activeProfile.Id, VanillaId, StringComparison.OrdinalIgnoreCase)
+                    ? "profile-vanilla"
+                    : activeProfile.ScreenKeyPresetId;
+                Action? restore = ScreenKeyService.ActivatePresetForLaunch(launchPresetId);
                 if (restore is not null || created is not null)
                 {
                     _rollbackLaunchScreenKeyPreset = () =>

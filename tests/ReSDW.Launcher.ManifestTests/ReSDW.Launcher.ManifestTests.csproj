@@ -12,6 +12,7 @@
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageReference Include="SharpCompress" Version="0.38.0" />
     <Compile Include="../../src/ReSDW.Launcher/Core/ArchiveExtractor.cs" Link="ArchiveExtractor.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ArchiveImportService.cs" Link="ArchiveImportService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModService.cs" Link="ModService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModTranslationService.cs" Link="ModTranslationService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModUpdateService.cs" Link="ModUpdateService.cs" />

@@ -16,6 +16,11 @@ public static class ScreenKeyService
 {
     private const string DefaultSharePrefix = "SDWKEY1:";
     private const int MaxPresetIdLength = 48;
+    private const string DefaultProfilePresetId = "profile-default";
+    private static readonly HashSet<string> ObsoletePresetIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "default-smart", "pc-utility", "profile-vanilla"
+    };
     private static readonly object PresetLock = new();
 
     private static readonly HashSet<string> ValidKeyboardSButtons = new(StringComparer.OrdinalIgnoreCase)
@@ -34,7 +39,8 @@ public static class ScreenKeyService
         "Add", "Subtract", "Multiply", "Divide", "Decimal", "Separator",
         "OemTilde", "OemMinus", "OemPlus", "OemOpenBrackets", "OemCloseBrackets",
         "OemPipe", "OemSemicolon", "OemQuotes", "OemComma", "OemPeriod",
-        "OemQuestion", "OemBackslash", "Oem8", "OemClear", "Apps"
+        "OemQuestion", "OemBackslash", "Oem8", "OemClear", "Apps",
+        "SMAPI_COMMAND"
     };
 
     private static readonly HashSet<string> ValidControllerSButtons = new(StringComparer.OrdinalIgnoreCase)
@@ -84,7 +90,7 @@ public static class ScreenKeyService
     {
         public string ShareCodePrefix { get; init; } = DefaultSharePrefix;
         public HashSet<string> ProtectedPresetIds { get; init; } = new(StringComparer.OrdinalIgnoreCase);
-        public string DefaultPresetId { get; init; } = "default-smart";
+        public string DefaultPresetId { get; init; } = DefaultProfilePresetId;
         public JObject DefaultConfig { get; init; } = new();
         public double OpacityMin { get; init; } = 0.25;
         public double OpacityMax { get; init; } = 1.0;
@@ -111,7 +117,7 @@ public static class ScreenKeyService
         }
         else
         {
-            protectedIds.Add("default-smart");
+            protectedIds.Add(DefaultProfilePresetId);
         }
 
         JObject defaultCfg = info?["defaultConfig"] is JObject dc
@@ -120,7 +126,7 @@ public static class ScreenKeyService
             {
                 ["SchemaVersion"] = 1,
                 ["Enabled"] = true,
-                ["ActivePresetId"] = protectedIds.FirstOrDefault() ?? "default-smart",
+                ["ActivePresetId"] = protectedIds.FirstOrDefault() ?? DefaultProfilePresetId,
                 ["Opacity"] = 0.78,
                 ["GlobalScale"] = 1.0,
                 ["StartCollapsed"] = true,
@@ -146,8 +152,8 @@ public static class ScreenKeyService
         int szMax = c?["buttonSizeMax"]?.Value<int>() ?? 140;
 
         string defaultPresetId = defaultCfg["ActivePresetId"]?.ToString()?.Trim() ?? "";
-        if (string.IsNullOrEmpty(defaultPresetId))
-            defaultPresetId = protectedIds.FirstOrDefault() ?? "default-smart";
+        if (string.IsNullOrEmpty(defaultPresetId) || ObsoletePresetIds.Contains(defaultPresetId))
+            defaultPresetId = protectedIds.FirstOrDefault(id => !ObsoletePresetIds.Contains(id)) ?? DefaultProfilePresetId;
 
         return new ScreenKeyPluginMeta
         {
@@ -245,6 +251,7 @@ public static class ScreenKeyService
 
         clean["SchemaVersion"] = 1;
         clean["Id"] = safeId;
+        clean["StarterButtonsSeeded"] = true;
         if (string.IsNullOrWhiteSpace(clean["Name"]?.ToString()))
             clean["Name"] = safeId;
         if (clean["Buttons"] is not JArray buttons)
@@ -281,7 +288,7 @@ public static class ScreenKeyService
         if (string.IsNullOrEmpty(cleanName))
             throw new ArgumentException("请输入方案名称");
 
-        JArray buttons = new();
+        JArray buttons = CreateStarterButtons();
         if (!string.IsNullOrWhiteSpace(copyFromPresetId))
         {
             string sourcePath = PathsConfig.ResolveSafeChild(Path.Combine(pluginDir, "presets"), SanitizePresetId(copyFromPresetId) + ".json");
@@ -359,7 +366,7 @@ public static class ScreenKeyService
         {
             var remaining = LoadAllPresets(pluginDir, meta);
             cfg["ActivePresetId"] = remaining.FirstOrDefault(p =>
-                string.Equals(p["Id"]?.ToString(), "default-smart", StringComparison.OrdinalIgnoreCase))?["Id"]?.ToString()
+                string.Equals(p["Id"]?.ToString(), DefaultProfilePresetId, StringComparison.OrdinalIgnoreCase))?["Id"]?.ToString()
                 ?? remaining.FirstOrDefault()?["Id"]?.ToString() ?? meta.DefaultPresetId;
             WriteConfig(pluginDir, cfg);
         }
@@ -368,6 +375,14 @@ public static class ScreenKeyService
     public static string? EnsureEmptyPresetForModProfile(string profileId, string profileName, string? existingPresetId) =>
         WithInstalledScreenKey<string?>(null, pluginDir =>
         {
+            if (string.Equals(profileId, ModProfileService.VanillaId, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(existingPresetId))
+                    DeletePresetIfExists(existingPresetId);
+                DeletePresetIfExists("profile-vanilla");
+                return null;
+            }
+
             if (FindPresetPath(pluginDir, existingPresetId) is not null)
                 return existingPresetId;
 
@@ -385,9 +400,37 @@ public static class ScreenKeyService
                 ["Id"] = id,
                 ["Name"] = profileName,
                 ["Description"] = ProfilePresetDescription(profileName),
-                ["Buttons"] = new JArray()
+                ["Buttons"] = CreateStarterButtons()
             });
             return id;
+        });
+
+    private static JArray CreateStarterButtons() => new(
+        new JObject
+        {
+            ["Id"] = "builtin-emote",
+            ["Label"] = "表情",
+            ["Keys"] = new JArray("Y"),
+            ["Mode"] = "Tap",
+            ["OnlyWhenModLoaded"] = false,
+            ["XRatio"] = 0.11,
+            ["YRatio"] = 0.27,
+            ["SizePx"] = 64,
+            ["ColorHex"] = "#3D6B5E",
+            ["Enabled"] = true
+        },
+        new JObject
+        {
+            ["Id"] = "builtin-smapi-cmd",
+            ["Label"] = "命令",
+            ["Keys"] = new JArray("SMAPI_COMMAND"),
+            ["Mode"] = "Tap",
+            ["OnlyWhenModLoaded"] = false,
+            ["XRatio"] = 0.20,
+            ["YRatio"] = 0.27,
+            ["SizePx"] = 64,
+            ["ColorHex"] = "#4A586E",
+            ["Enabled"] = true
         });
 
     public static void ActivatePresetIfExists(string? presetId) => ActivatePresetForLaunch(presetId);
@@ -396,10 +439,21 @@ public static class ScreenKeyService
     internal static Action? ActivatePresetForLaunch(string? presetId) =>
         WithInstalledScreenKey<Action?>(null, pluginDir =>
         {
-            if (FindPresetPath(pluginDir, presetId) is not { } path)
+            bool isVanillaSuppression = string.Equals(presetId?.Trim(), "profile-vanilla", StringComparison.OrdinalIgnoreCase);
+            string id;
+            if (isVanillaSuppression)
+            {
+                id = "profile-vanilla";
+            }
+            else if (FindPresetPath(pluginDir, presetId) is { } path)
+            {
+                id = Path.GetFileNameWithoutExtension(path);
+            }
+            else
+            {
                 return null;
+            }
 
-            string id = Path.GetFileNameWithoutExtension(path);
             var meta = LoadScreenKeyMeta(pluginDir);
             var config = LoadOrCreateConfig(pluginDir, meta);
             JToken? previous = config["ActivePresetId"]?.DeepClone();
@@ -919,6 +973,9 @@ public static class ScreenKeyService
             foreach (var prop in existing.Properties())
                 cfg[prop.Name] = prop.Value.DeepClone();
         }
+        string activeId = cfg["ActivePresetId"]?.ToString()?.Trim() ?? "";
+        if (string.IsNullOrEmpty(activeId) || ObsoletePresetIds.Contains(activeId))
+            cfg["ActivePresetId"] = meta.DefaultPresetId;
         return cfg;
     }
 
@@ -933,6 +990,11 @@ public static class ScreenKeyService
             try
             {
                 string fileId = Path.GetFileNameWithoutExtension(file);
+                if (ObsoletePresetIds.Contains(fileId))
+                {
+                    AtomicFile.TryDeleteFile(file);
+                    continue;
+                }
                 var obj = JObject.Parse(File.ReadAllText(file));
                 string id = obj["Id"]?.ToString()?.Trim() ?? "";
                 if (string.IsNullOrWhiteSpace(id))
@@ -941,6 +1003,13 @@ public static class ScreenKeyService
                     obj["Id"] = id;
                 }
                 if (obj["Buttons"] is not JArray) obj["Buttons"] = new JArray();
+                if (obj["StarterButtonsSeeded"]?.Value<bool>() != true
+                    && ((JArray)obj["Buttons"]!).Count == 0)
+                {
+                    obj["Buttons"] = CreateStarterButtons();
+                    obj["StarterButtonsSeeded"] = true;
+                    AtomicFile.WriteAllText(file, obj.ToString(Formatting.Indented));
+                }
                 obj["canDelete"] = !meta.ProtectedPresetIds.Contains(id);
                 list.Add(obj);
             }

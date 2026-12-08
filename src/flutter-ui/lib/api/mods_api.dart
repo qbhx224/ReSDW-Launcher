@@ -23,6 +23,20 @@ class ModsApi {
     'version': ?version,
   });
 
+  Future<ModUpdateCheckResult> ignoreModUpdatesBatch(
+    List<({String uniqueId, String? version})> items, {
+    required String mode,
+  }) => _requestModUpdates('ignoreModUpdatesBatch', {
+    'mode': mode,
+    'items': [
+      for (final item in items)
+        {
+          'uniqueId': item.uniqueId,
+          'version': ?item.version,
+        },
+    ],
+  });
+
   Future<ModUpdateCheckResult> unignoreModUpdate(String uniqueId) =>
       _requestModUpdates('unignoreModUpdate', {'uniqueId': uniqueId});
 

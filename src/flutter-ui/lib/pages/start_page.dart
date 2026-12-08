@@ -42,11 +42,6 @@ class StartPage extends StatelessWidget {
     final issueMods = mods.where((m) => m.hasIssue).toList();
     final issueCount = status?.issueModCount ?? issueMods.length;
     final updateCount = modUpdates?.updateCount ?? 0;
-    final updateLabel = updateCount > 0
-        ? '有 $updateCount 个可更新'
-        : !checkingModUpdates || (modUpdates?.checkedAtMs ?? 0) > 0
-            ? 'Mod 无更新'
-            : '检查中...';
     final minGameVer = (status?.minSupportedGameVersion ?? '').isNotEmpty
         ? status!.minSupportedGameVersion
         : '最新';
@@ -377,14 +372,6 @@ class StartPage extends StatelessWidget {
             label: '兼容性补丁',
             value: '${status?.modFixEnabledCount ?? 0} / ${status?.modFixTotalCount ?? 0} 已开启',
             onTap: () => onNavigate(3),
-          ),
-          const Divider(height: 1),
-          _EnvironmentStatusRow(
-            icon: Icons.system_update_alt_rounded,
-            label: 'Mod 更新',
-            value: updateLabel,
-            valueColor: updateCount > 0 ? cs.primary : null,
-            onTap: () => onNavigate(0, modFilter: updateCount > 0 ? 'updatable' : 'all'),
           ),
         ],
       ),

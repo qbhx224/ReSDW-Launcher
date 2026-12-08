@@ -30,7 +30,8 @@ try
     TestModAliases();
     TestArchiveExtractorRarDetection(root);
     TestModTranslationLifecycle(root);
-    Console.WriteLine("Passed 19 manifest, config, core update, launch, screen key, compatibility, mod update, alias, archive, and translation regression tests.");
+    TestLegacyXnbModRejection(root);
+    Console.WriteLine("Passed 20 manifest, config, core update, launch, screen key, compatibility, mod update, alias, archive, translation, and XNB rejection regression tests.");
 }
 finally
 {
@@ -289,7 +290,7 @@ static void TestScreenKeyProfileLifecycle()
     Directory.CreateDirectory(pluginDir);
     File.WriteAllBytes(Path.Combine(pluginDir, "ScreenKeyOverlay.dll"), []);
     File.WriteAllText(ScreenKeyService.ScreenKeyConfigPath, """{"StartCollapsed":false}""");
-    ScreenKeyService.SavePreset(new JObject { ["Id"] = "default-smart" });
+    ScreenKeyService.SavePreset(new JObject { ["Id"] = "profile-default" });
 
     var config = (JObject)JObject.FromObject(ScreenKeyService.GetState())["config"]!;
     Assert(config.Value<bool>("AutoCollapseAfterPress") && !config.Value<bool>("StartCollapsed"),
@@ -298,18 +299,24 @@ static void TestScreenKeyProfileLifecycle()
     ScreenKeyService.SaveConfig(config);
     Assert(!ReadConfig().Value<bool>("AutoCollapseAfterPress"), "Persist an explicit false for auto-collapse.");
 
+    Assert(ScreenKeyService.EnsureEmptyPresetForModProfile("vanilla", "原版无模组", null) is null,
+        "Vanilla (no-mod) profile must never get a screen-key preset.");
+
     ScreenKeyService.SavePreset(new JObject { ["Id"] = "profile-collision" });
     string? collision = ScreenKeyService.EnsureEmptyPresetForModProfile("collision", "冲突", null);
     Assert(collision == "profile-collision-2"
         && ScreenKeyService.EnsureEmptyPresetForModProfile("collision", "冲突", collision) == collision
-        && ActivePresetId() == "default-smart", "Resolve an ID collision without changing the active preset.");
+        && ActivePresetId() == "profile-default", "Resolve an ID collision without changing the active preset.");
 
     string folder = Directory.CreateDirectory(Path.Combine(PathsConfig.ModsDir, "ScreenKeyLifecycle")).FullName;
     File.WriteAllText(Path.Combine(folder, "manifest.json"), $$"""{"uniqueID":"{{modId}}"}""");
     var profile = ModProfileService.CreateProfileFromCurrent("按键联动");
     string presetId = profile.ScreenKeyPresetId ?? throw new Exception("Expected a linked preset.");
-    Assert(ActivePresetId() == presetId && ((JArray)ReadPreset(presetId)["Buttons"]!).Count == 0,
-        "A newly active profile gets an empty preset.");
+    var starterButtons = (JArray)ReadPreset(presetId)["Buttons"]!;
+    Assert(ActivePresetId() == presetId && starterButtons.Count == 2
+        && starterButtons.Any(b => (string?)b["Id"] == "builtin-emote")
+        && starterButtons.Any(b => (string?)b["Id"] == "builtin-smapi-cmd"),
+        "A newly active profile gets starter Emote and SMAPI Command buttons.");
 
     var renamed = ModProfileService.UpdateProfile(profile.Id, "按键联动改名", profile.EnabledModIds, applyNow: true);
     Assert(renamed.ScreenKeyPresetId == presetId && (string?)ReadPreset(presetId)["Name"] == "按键联动改名"
@@ -359,7 +366,7 @@ static void TestScreenKeyProfileLifecycle()
 
     ModProfileService.DeleteProfile(profile.Id);
     Assert(!File.Exists(Path.Combine(ScreenKeyService.ScreenKeyPresetsDir, presetId + ".json"))
-        && ActivePresetId() == "default-smart", "Deleting the active profile restores the protected default preset.");
+        && ActivePresetId() == "profile-default", "Deleting the active profile restores the protected default preset.");
 
     static JObject ReadConfig() => JObject.Parse(File.ReadAllText(ScreenKeyService.ScreenKeyConfigPath));
     static JObject ReadPreset(string id) =>
@@ -415,7 +422,7 @@ static void TestModCompatibility()
     Install(patchedId, PathsConfig.ModsDir);
 
     var scan = ModService.ScanMods();
-    Assert(scan.CompatVersion == "2026.12.07.1", "Load embedded compatibility catalog without a local cache.");
+    Assert(scan.CompatVersion == "2026.12.08.1", "Load embedded compatibility catalog without a local cache.");
     Assert(scan.CompatIncompatibleCount == 1 && scan.CompatNeedsAttentionCount == 2, "Count enabled mods needing action.");
     Assert(Find(scan, compatibleId).Compat is { Status: "verified", HasIssue: false }, "Match verified aliases case-insensitively.");
     Assert(Find(scan, patchedId).Compat is { Status: "needs_patch", Plugins: [{ Installed: false }] }, "Report a missing patch.");
@@ -553,9 +560,16 @@ static void TestCachedModUpdates()
     var restored = ModUpdateService.UnignoreModUpdate(ignoredId);
     Assert(restored.UpdateCount == 4 && !restored.Ignored.ContainsKey(ignoredId), "Restore the cached update immediately.");
 
+    // Batch ignore currently installed updatable mods; deleting a mod must clear its ignore rule so reinstalling reminds again
+    var batchIgnored = ModUpdateService.IgnoreModUpdatesBatch([(ids[2], latest), (ids[3], latest)], "all");
+    Assert(batchIgnored.UpdateCount == 2 && batchIgnored.Ignored.ContainsKey(ids[2]) && batchIgnored.Ignored.ContainsKey(ids[3]),
+        "Batch ignore should hide only the targeted currently-installed mods.");
     WriteManifest(ids[0], "2.0.0+local");
     WriteManifest(ids[1], "2.0.1");
     Assert(ModService.DeleteModsSafely([Path.Combine(PathsConfig.ModsDir, ids[2])]) == 1, "Remove one installed mod.");
+    Assert(!ModUpdateService.GetCachedUpdates().Ignored.ContainsKey(ids[2]),
+        "Deleting a mod must clear its ignore rule so reinstalling it will remind updates again.");
+    ModUpdateService.UnignoreModUpdate(ids[3]);
     var filtered = ModUpdateService.GetCachedUpdates();
     Assert(filtered is { UpdateCount: 1, CheckedAtMs: 1000, CheckedCount: 4 } &&
         filtered.Updates.ContainsKey(ids[3].ToLowerInvariant()),
@@ -664,10 +678,24 @@ static void WriteEntry(ZipArchive zip, string path, string json)
 
 static void TestModTranslationLifecycle(DirectoryInfo root)
 {
-    string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-    string origZip = Path.Combine(repoRoot, "test-mods", "CJB Cheats Menu 1.42.0-4-1-42-0-1776647245.zip");
-    string cnZip = Path.Combine(repoRoot, "test-mods", "CJBCheatMenu Chinese 1.42.0-45731-1-42-0-1777721499.zip");
-    Assert(File.Exists(origZip) && File.Exists(cnZip), "Expected real CJB test archives under test-mods/.");
+    var txDir = root.CreateSubdirectory("translation-fixtures");
+    string origZip = Path.Combine(txDir.FullName, "CJBCheatsMenu-orig.zip");
+    string cnZip = Path.Combine(txDir.FullName, "CJBCheatsMenu-cn.zip");
+
+    string origZhContent = """{ "time.title": "Time", "warp.title": "Warp", "skills.title": "Skills", "player.title": "Player" }""";
+    string newZhContent = """{ "time.title": "时间设置（新版汉化）", "warp.title": "传送地点（新版汉化）", "skills.title": "技能等级（新版汉化）", "player.title": "玩家属性（新版汉化）" }""";
+
+    using (var zip = ZipFile.Open(origZip, ZipArchiveMode.Create))
+    {
+        WriteEntry(zip, "CJBCheatsMenu/manifest.json", """{ "Name": "CJB Cheats Menu", "Author": "CJBok", "Version": "1.42.0", "UniqueID": "CJBok.CheatsMenu", "EntryDll": "CJBCheatsMenu.dll" }""");
+        WriteEntry(zip, "CJBCheatsMenu/CJBCheatsMenu.dll", "dummy-dll-bytes");
+        WriteEntry(zip, "CJBCheatsMenu/i18n/default.json", origZhContent);
+        WriteEntry(zip, "CJBCheatsMenu/i18n/zh.json", origZhContent);
+    }
+    using (var zip = ZipFile.Open(cnZip, ZipArchiveMode.Create))
+    {
+        WriteEntry(zip, "CJBCheatsMenu/i18n/zh.json", newZhContent);
+    }
 
     // 1. Install original CJB Cheats Menu
     var install1 = ModService.InstallModArchiveDetailed(origZip);
@@ -676,8 +704,10 @@ static void TestModTranslationLifecycle(DirectoryInfo root)
     var scan1 = ModService.ScanInstalledMods(ensureDirectories: true);
     var cjb = scan1.Mods.Single(m => m.UniqueId.Equals("CJBok.CheatsMenu", StringComparison.OrdinalIgnoreCase));
     string liveZhPath = Path.Combine(cjb.FolderPath, "i18n", "zh.json");
+    long expectedNewLen = new System.Text.UTF8Encoding(false).GetByteCount(newZhContent);
     long origZhLen = new FileInfo(liveZhPath).Length;
-    Assert(origZhLen == 8828, $"Original CJB zh.json should be 8828 bytes, got {origZhLen}.");
+    long expectedOrigLen = new System.Text.UTF8Encoding(false).GetByteCount(origZhContent);
+    Assert(origZhLen == expectedOrigLen, $"Original CJB zh.json should be {expectedOrigLen} bytes, got {origZhLen}.");
 
     // 2. Detect & stage CJB Chinese translation zip (no manifest.json, mismatched wrapper folder name)
     using (var zip = ZipFile.OpenRead(cnZip))
@@ -696,7 +726,7 @@ static void TestModTranslationLifecycle(DirectoryInfo root)
     var applied = ModTranslationService.ApplyStagedTranslation(staged, cjb);
     Assert(applied.Ok && applied.FileCount == 1, "Apply staged CJB translation.");
     Assert(File.Exists(Path.Combine(cjb.FolderPath, "CJBCheatsMenu.dll")), "Preserve original mod DLL after applying translation.");
-    Assert(new FileInfo(liveZhPath).Length == 8834, "Live zh.json should now be replaced by 8834-byte Chinese translation.");
+    Assert(new FileInfo(liveZhPath).Length == expectedNewLen, "Live zh.json should now be replaced by new Chinese translation.");
     Assert(ModTranslationService.HasInlineTranslation(cjb.FolderPath), "Inline translation marker should exist inside mod folder.");
     Assert(!Directory.Exists(Path.Combine(PathsConfig.ActiveDataRoot, "ModTranslations")), "Should not create external ModTranslations directory.");
 
@@ -705,8 +735,8 @@ static void TestModTranslationLifecycle(DirectoryInfo root)
     Assert(install2.InstalledCount == 1 && install2.UpgradedCount == 1 && install2.TranslationReappliedCount == 1,
         "Upgrading mod in-place should preserve inline translation.");
     var cjbUpgraded = ModService.ScanInstalledMods(ensureDirectories: true).Mods.Single(m => m.UniqueId == "CJBok.CheatsMenu");
-    Assert(new FileInfo(Path.Combine(cjbUpgraded.FolderPath, "i18n", "zh.json")).Length == 8834,
-        "Upgraded CJB mod should automatically retain 8834-byte zh.json.");
+    Assert(new FileInfo(Path.Combine(cjbUpgraded.FolderPath, "i18n", "zh.json")).Length == expectedNewLen,
+        "Upgraded CJB mod should automatically retain new zh.json.");
     Assert(ModTranslationService.HasInlineTranslation(cjbUpgraded.FolderPath),
         "Upgraded CJB mod should retain inline translation marker.");
 
@@ -723,6 +753,69 @@ static void TestModTranslationLifecycle(DirectoryInfo root)
         ["MyMod/manifest.json", "MyMod/i18n/zh.json"],
         rel => rel.EndsWith("manifest.json") ? "{ \"UniqueID\": \"Test.DllMod\", \"EntryDll\": \"Test.dll\" }" : null),
         "Detect incomplete manifest+i18n pack missing EntryDll as translation overlay instead of full mod.");
+}
+
+static void TestLegacyXnbModRejection(DirectoryInfo root)
+{
+    var xnbDir = root.CreateSubdirectory("xnb-tests");
+
+    // 1. Standalone .xnb file by extension
+    string singleXnb = Path.Combine(xnbDir.FullName, "Abigail.xnb");
+    File.WriteAllBytes(singleXnb, [(byte)'X', (byte)'N', (byte)'B', (byte)'w', 5, 0, 0, 0]);
+    Assert(ArchiveImportService.DetectArchiveKind(singleXnb, "Abigail.xnb") == DetectedArchiveKind.LegacyXnbMod,
+        "Detect standalone .xnb file as LegacyXnbMod.");
+
+    bool threwSingle = false;
+    try
+    {
+        ArchiveImportService.ImportSmart(singleXnb, "mod", displayFileName: "Abigail.xnb");
+    }
+    catch (LegacyXnbModException ex)
+    {
+        threwSingle = ex.SourceName == "Abigail.xnb" && ex.Message.Contains("Content Patcher");
+    }
+    Assert(threwSingle, "ImportSmart should reject standalone .xnb with LegacyXnbModException.");
+
+    // 2. Standalone .xnb file without extension (detected by XNB magic bytes)
+    string renamedXnb = Path.Combine(xnbDir.FullName, "import-noext.archive");
+    File.WriteAllBytes(renamedXnb, [(byte)'X', (byte)'N', (byte)'B', (byte)'w', 5, 0, 0, 0]);
+    Assert(ArchiveImportService.DetectArchiveKind(renamedXnb, "mystery-file") == DetectedArchiveKind.LegacyXnbMod,
+        "Detect extensionless XNB binary via magic bytes.");
+
+    // 3. Archive containing only .xnb files (and readme) without manifest.json
+    string xnbZip = Path.Combine(xnbDir.FullName, "OldPortraitXnb.zip");
+    using (var zip = ZipFile.Open(xnbZip, ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(zip.CreateEntry("Content/Portraits/Abigail.xnb").Open()))
+            w.Write("XNBw_dummy");
+        using (var w = new StreamWriter(zip.CreateEntry("README.txt").Open()))
+            w.Write("Replace Content/Portraits/Abigail.xnb");
+    }
+    Assert(ArchiveImportService.DetectArchiveKind(xnbZip, "OldPortraitXnb.zip") == DetectedArchiveKind.LegacyXnbMod,
+        "Detect .xnb-only zip without manifest.json as LegacyXnbMod.");
+
+    bool threwZip = false;
+    try
+    {
+        ArchiveImportService.ImportSmart(xnbZip, "auto", displayFileName: "OldPortraitXnb.zip");
+    }
+    catch (LegacyXnbModException ex)
+    {
+        threwZip = ex.SourceName == "OldPortraitXnb.zip";
+    }
+    Assert(threwZip, "ImportSmart should reject .xnb-only zip with LegacyXnbModException.");
+
+    // 4. Legitimate Content Patcher mod shipping .xnb assets alongside manifest.json must NOT be rejected
+    string validCpZip = Path.Combine(xnbDir.FullName, "ValidCpMod.zip");
+    using (var zip = ZipFile.Open(validCpZip, ZipArchiveMode.Create))
+    {
+        using (var w = new StreamWriter(zip.CreateEntry("ValidCpMod/manifest.json").Open()))
+            w.Write("""{ "Name": "Valid CP", "Author": "Test", "Version": "1.0.0", "UniqueID": "Test.ValidCp", "ContentPackFor": { "UniqueID": "Pathoschild.ContentPatcher" } }""");
+        using (var w = new StreamWriter(zip.CreateEntry("ValidCpMod/assets/Abigail.xnb").Open()))
+            w.Write("XNBw_dummy");
+    }
+    Assert(ArchiveImportService.DetectArchiveKind(validCpZip, "ValidCpMod.zip") == DetectedArchiveKind.Mod,
+        "Valid CP mod with manifest.json and .xnb assets must still be detected as Mod.");
 }
 
 static void Assert(bool condition, string message)

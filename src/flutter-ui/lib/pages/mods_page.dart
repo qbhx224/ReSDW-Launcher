@@ -175,6 +175,50 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     if (_listCtrl.hasClients) _listCtrl.jumpTo(0);
   }
 
+  Future<void> _chooseBatchIgnoreMode() async {
+    if (_updatesById.isEmpty) return;
+    LauncherApi.instance.haptic();
+    final count = _updatesById.length;
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.skip_next_rounded),
+              title: const Text('忽略这次更新'),
+              subtitle: Text('跳过当前 $count 个模组的最新版本，有更高版本再提醒'),
+              onTap: () => Navigator.pop(sheetContext, 'version'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_off_outlined),
+              title: const Text('永不提醒这些模组'),
+              subtitle: Text('仅针对当前这 $count 个已装模组，删除重装或新装模组仍会提醒'),
+              onTap: () => Navigator.pop(sheetContext, 'all'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || mode == null) return;
+    final items = [
+      for (final entry in _updatesById.entries)
+        (
+          uniqueId: entry.value.uniqueId.isNotEmpty ? entry.value.uniqueId : entry.key,
+          version: mode == 'version' ? entry.value.latestVersion : null,
+        ),
+    ];
+    await _changeIgnoreRule(() => LauncherApi.instance.mods.ignoreModUpdatesBatch(
+      items,
+      mode: mode,
+    ));
+    if (mounted && _filter == 'updatable' && _updatesById.isEmpty) {
+      setState(() => _filter = 'all');
+    }
+  }
+
   Future<void> _chooseIgnoreMode(ModItem mod, ModUpdateInfo update) async {
     LauncherApi.instance.haptic();
     final mode = await showModalBottomSheet<String>(
@@ -860,11 +904,9 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                 return _ModUpdatesBanner(
                   count: _updatesById.length,
                   checkedAtMs: widget.modUpdates?.checkedAtMs ?? 0,
-                  filtering: _filter == 'updatable',
-                  onToggleFilter: () {
-                    LauncherApi.instance.haptic();
-                    setState(() => _filter = _filter == 'updatable' ? 'all' : 'updatable');
-                  },
+                  onIgnore: (!_changingIgnore && widget.onModUpdatesChanged != null)
+                      ? _chooseBatchIgnoreMode
+                      : null,
                 );
               }
               if (index < bannerRows) return _buildCompatBanner(context);

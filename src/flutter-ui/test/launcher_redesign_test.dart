@@ -255,10 +255,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.5')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.6')),
       findsOneWidget,
     );
-    expect(find.textContaining('支持 RAR 压缩包直接导入'), findsOneWidget);
+    expect(find.textContaining('智能 Mod 汉化导入与保留'), findsOneWidget);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();

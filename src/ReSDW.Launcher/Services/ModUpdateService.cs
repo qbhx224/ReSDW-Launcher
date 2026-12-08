@@ -131,6 +131,64 @@ public static class ModUpdateService
         }
     }
 
+    public static ModUpdateCheckResultDto IgnoreModUpdatesBatch(
+        IEnumerable<(string UniqueId, string? Version)> items,
+        string mode)
+    {
+        if (mode is not ("version" or "all"))
+            throw new ArgumentException("无效的模组更新忽略规则。");
+
+        var entries = items
+            .Where(item => !string.IsNullOrWhiteSpace(item.UniqueId))
+            .Select(item => (UniqueId: NormalizeUniqueId(item.UniqueId), Version: item.Version?.Trim() ?? ""))
+            .ToList();
+
+        lock (CacheLock)
+        {
+            var cached = ReadCache();
+            var rules = ReadIgnoreRules();
+            bool changed = false;
+            foreach (var (uniqueId, version) in entries)
+            {
+                if (mode == "version" && string.IsNullOrWhiteSpace(version))
+                    continue;
+                rules[uniqueId] = new ModUpdateIgnoreRuleDto
+                {
+                    Mode = mode,
+                    Version = mode == "version" ? version : ""
+                };
+                changed = true;
+            }
+            if (changed)
+                AtomicFile.WriteAllText(IgnorePath, JsonConvert.SerializeObject(rules));
+            return WithIgnoreRules(cached, rules);
+        }
+    }
+
+    public static void ClearIgnoreRulesForMods(IEnumerable<string> uniqueIds)
+    {
+        var ids = uniqueIds
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim().ToLowerInvariant())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (ids.Count == 0)
+            return;
+
+        lock (CacheLock)
+        {
+            var rules = ReadIgnoreRules();
+            bool changed = false;
+            foreach (string id in ids)
+            {
+                if (rules.Remove(id))
+                    changed = true;
+            }
+            if (changed)
+                AtomicFile.WriteAllText(IgnorePath, JsonConvert.SerializeObject(rules));
+        }
+    }
+
     private static string NormalizeUniqueId(string uniqueId)
     {
         if (string.IsNullOrWhiteSpace(uniqueId))

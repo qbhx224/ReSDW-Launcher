@@ -473,7 +473,17 @@ public static class ModService
         finally
         {
             if (deletedModIds.Count > 0)
+            {
                 ScreenKeyService.RemoveButtonsForMods(deletedModIds, allPresets: true);
+                var remainingIds = ScanInstalledMods(ensureDirectories: false).Mods
+                    .Where(m => !m.Broken && !string.IsNullOrWhiteSpace(m.UniqueId))
+                    .Select(m => m.UniqueId)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var fullyRemovedIds = deletedModIds
+                    .Where(id => !remainingIds.Contains(id))
+                    .ToList();
+                ModUpdateService.ClearIgnoreRulesForMods(fullyRemovedIds);
+            }
         }
         return deleted;
     }

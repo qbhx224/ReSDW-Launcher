@@ -273,11 +273,12 @@ public static class ModTranslationService
             .Where(p => Path.GetFileName(p).Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        // Case A: pure i18n translation archive (no manifest.json and no DLLs)
+        // Case A: pure i18n translation archive (no manifest.json, no DLLs, and no legacy XNB replacement files)
         if (manifestPaths.Count == 0)
         {
             bool hasDll = normalized.Any(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
-            return !hasDll;
+            bool hasXnb = normalized.Any(p => p.EndsWith(".xnb", StringComparison.OrdinalIgnoreCase));
+            return !hasDll && !hasXnb;
         }
 
         // Case B: single manifest.json declaring EntryDll, but the DLL is missing from the archive

@@ -32,6 +32,20 @@ public sealed class ModsRpcHandler
                     payload["uniqueId"]?.ToString() ?? "", payload["mode"]?.ToString() ?? "", payload["version"]?.ToString()));
                 return true;
 
+            case "ignoreModUpdatesBatch":
+                resultTask = Task.Run<object?>(() =>
+                {
+                    string mode = payload["mode"]?.ToString() ?? "";
+                    var items = (payload["items"] as JArray ?? new JArray())
+                        .OfType<JObject>()
+                        .Select(o => (
+                            UniqueId: o["uniqueId"]?.ToString() ?? "",
+                            Version: o["version"]?.ToString()))
+                        .ToList();
+                    return ModUpdateService.IgnoreModUpdatesBatch(items, mode);
+                });
+                return true;
+
             case "unignoreModUpdate":
                 resultTask = Task.Run<object?>(() => ModUpdateService.UnignoreModUpdate(payload["uniqueId"]?.ToString() ?? ""));
                 return true;

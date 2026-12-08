@@ -12,7 +12,18 @@ public enum DetectedArchiveKind
     ModFix,
     SmapiCore,
     ModProfile,
-    ModTranslation
+    ModTranslation,
+    LegacyXnbMod
+}
+
+public sealed class LegacyXnbModException : InvalidOperationException
+{
+    public string SourceName { get; }
+
+    public LegacyXnbModException(string sourceName, string message) : base(message)
+    {
+        SourceName = sourceName;
+    }
 }
 
 public sealed class ArchiveImportResult
@@ -34,8 +45,44 @@ public sealed class ArchiveImportResult
 /// </summary>
 public static class ArchiveImportService
 {
+    public const string LegacyXnbRejectMessage =
+        "不支持旧版 XNB 替换类 Mod：星露谷 1.4 及以上版本已改用 Content Patcher（CP）内容包，XNB 替换文件无法在 SMAPI 模组目录生效，请改用对应的 CP 版 Mod。";
+
+    public static bool IsStandaloneXnbFile(string filePath, string? displayFileName = null)
+    {
+        if (!string.IsNullOrWhiteSpace(displayFileName)
+            && displayFileName.Trim().EndsWith(".xnb", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(filePath)
+            && filePath.Trim().EndsWith(".xnb", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        try
+        {
+            var fi = new FileInfo(filePath);
+            if (!fi.Exists || fi.Length < 4)
+                return false;
+
+            using var fs = File.OpenRead(filePath);
+            Span<byte> header = stackalloc byte[4];
+            int read = fs.Read(header);
+            // XNA/MonoGame XNB binary header: ASCII "XNB" + platform char ('w'/'m'/'x'/'a'/'i')
+            if (read >= 4 && header[0] == (byte)'X' && header[1] == (byte)'N' && header[2] == (byte)'B'
+                && header[3] >= 0x20 && header[3] <= 0x7E)
+                return true;
+        }
+        catch { }
+
+        return false;
+    }
+
     public static DetectedArchiveKind DetectArchiveKind(string archiveFilePath, string? displayFileName = null)
     {
+        // Fast path -1: standalone legacy .xnb replacement file
+        if (IsStandaloneXnbFile(archiveFilePath, displayFileName))
+            return DetectedArchiveKind.LegacyXnbMod;
+
         // Fast path 0: direct Mod Profile .json share file or standalone translation .json file
         try
         {
@@ -172,6 +219,11 @@ public static class ArchiveImportService
         if (hasSharedLib || (hasPluginInfo && hasDll) || hasDll)
             return DetectedArchiveKind.ModFix;
 
+        bool hasXnb = paths.Any(p =>
+            p.EndsWith(".xnb", StringComparison.OrdinalIgnoreCase));
+        if (hasXnb)
+            return DetectedArchiveKind.LegacyXnbMod;
+
         return DetectedArchiveKind.Unknown;
     }
 
@@ -183,6 +235,7 @@ public static class ArchiveImportService
         DetectedArchiveKind.SmapiCore => "SMAPI 核心",
         DetectedArchiveKind.ModProfile => "模组方案",
         DetectedArchiveKind.ModTranslation => "模组汉化包",
+        DetectedArchiveKind.LegacyXnbMod => "旧版 XNB 替换包",
         _ => "未知类型"
     };
 
@@ -205,6 +258,14 @@ public static class ArchiveImportService
         var expected = ParseExpectedKind(expectedKindStr);
         onProgress?.Invoke("正在识别压缩包类型…", 26, 0, 0);
         var detected = DetectArchiveKind(archiveFilePath, displayFileName);
+
+        if (detected == DetectedArchiveKind.LegacyXnbMod)
+        {
+            string source = string.IsNullOrWhiteSpace(displayFileName)
+                ? Path.GetFileName(archiveFilePath)
+                : displayFileName;
+            throw new LegacyXnbModException(source, LegacyXnbRejectMessage);
+        }
 
         if (detected == DetectedArchiveKind.Unknown)
         {

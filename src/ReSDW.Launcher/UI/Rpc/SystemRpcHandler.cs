@@ -482,6 +482,7 @@ public sealed class SystemRpcHandler
             var appliedTranslations = new List<string>();
             var pendingTranslations = new List<PendingTranslationPromptDto>();
             int reroutedCount = 0;
+            var rejectedXnbFiles = new List<string>();
             var errors = new List<string>();
 
             var stagedFiles = new List<(string TempPath, string ShortName, DetectedArchiveKind Kind)>(totalFiles);
@@ -500,7 +501,11 @@ public sealed class SystemRpcHandler
                         : displayName;
 
                     string ext = Path.GetExtension(shortName);
-                    string safeExt = ext.Equals(".json", StringComparison.OrdinalIgnoreCase) ? ".json" : ".archive";
+                    string safeExt = ext.Equals(".json", StringComparison.OrdinalIgnoreCase)
+                        ? ".json"
+                        : ext.Equals(".xnb", StringComparison.OrdinalIgnoreCase)
+                            ? ".xnb"
+                            : ".archive";
                     string tempFile = Path.Combine(PathsConfig.StagingDir, $"import-{Guid.NewGuid():N}{safeExt}");
                     try
                     {
@@ -630,6 +635,10 @@ public sealed class SystemRpcHandler
                                 break;
                         }
                     }
+                    catch (LegacyXnbModException xnbEx)
+                    {
+                        rejectedXnbFiles.Add(string.IsNullOrWhiteSpace(xnbEx.SourceName) ? shortName : xnbEx.SourceName);
+                    }
                     catch (Exception ex)
                     {
                         errors.Add(ex.Message);
@@ -695,6 +704,15 @@ public sealed class SystemRpcHandler
             else if (errors.Count > 0)
             {
                 _platform.EmitToast($"导入失败：{errors[0]}", "IMPORT_FAILED");
+            }
+
+            if (rejectedXnbFiles.Count > 0)
+            {
+                _platform.EmitEvent("legacyXnbRejected", new
+                {
+                    files = rejectedXnbFiles,
+                    message = ArchiveImportService.LegacyXnbRejectMessage
+                });
             }
 
             foreach (var pending in pendingTranslations)

@@ -408,7 +408,98 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       case 'translationTargetRequired':
         _showTranslationTargetSheet(ev.payload);
         break;
+      case 'legacyXnbRejected':
+        _showLegacyXnbRejectedDialog(ev.payload);
+        break;
     }
+  }
+
+  Future<void> _showLegacyXnbRejectedDialog(Map<String, dynamic> payload) async {
+    final navCtx = _navKey.currentContext;
+    if (navCtx == null || !mounted) return;
+    final files = (payload['files'] as List? ?? const [])
+        .map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    await showDialog<void>(
+      context: navCtx,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return AlertDialog(
+          icon: Icon(Icons.warning_amber_rounded, color: cs.error, size: 32),
+          title: const Text('不支持旧版 XNB Mod'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '检测到旧版 XNB 替换文件，已拒绝安装。\n\n'
+                  '自《星露谷物语》1.4 起，通过直接替换游戏 .xnb 文件修改内容的方式已被 Content Patcher（CP）内容包替代。'
+                  '旧版 XNB 文件既无法在 SMAPI 模组目录生效，也容易引发版本冲突或闪退。\n\n'
+                  '建议改用带有 manifest.json 的 CP（Content Patcher）版 Mod。',
+                ),
+                if (files.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '已拦截的文件（${files.length}）：',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        ...files.take(6).map(
+                              (f) => Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  '• $f',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        if (files.length > 6)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              '…等共 ${files.length} 个文件',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('我知道了'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _showTranslationTargetSheet(Map<String, dynamic> payload) async {
