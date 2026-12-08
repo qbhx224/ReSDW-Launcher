@@ -1,9 +1,49 @@
 use rayon::prelude::*;
 use serde::Serialize;
 use std::fs::{self, File};
-use std::io::Read;
+use std::io::{BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, Instant};
+use unrar_rs::{RarArchive, RarError};
 use zip::ZipArchive;
+
+pub type ExtractProgressCallback = extern "C" fn(done: usize, total: usize);
+
+const RAR4_MAGIC: [u8; 7] = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00];
+const RAR5_MAGIC: [u8; 8] = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00];
+const SEVENZ_MAGIC: [u8; 6] = [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C];
+
+struct ProgressReporter {
+    cb: Option<ExtractProgressCallback>,
+    last_emit: Instant,
+    last_done: usize,
+}
+
+impl ProgressReporter {
+    fn new(cb: Option<ExtractProgressCallback>) -> Self {
+        Self {
+            cb,
+            last_emit: Instant::now() - Duration::from_secs(1),
+            last_done: 0,
+        }
+    }
+
+    fn report(&mut self, done: usize, total: usize, force: bool) {
+        let Some(cb) = self.cb else {
+            return;
+        };
+        let now = Instant::now();
+        if force
+            || done == 1
+            || (total > 0 && done >= total)
+            || (done != self.last_done && now.duration_since(self.last_emit) >= Duration::from_millis(60))
+        {
+            self.last_emit = now;
+            self.last_done = done;
+            cb(done, total);
+        }
+    }
+}
 
 #[derive(Debug, Serialize)]
 pub struct ArchiveExtractResult {
@@ -86,39 +126,162 @@ pub fn extract_stardew_content(apk_path: &Path, assets_out_dir: &Path) -> Archiv
     }
 }
 
-/// Extract a `.zip` or `.7z` mod/save archive with strict Zip-Slip protection.
+fn map_rar_error(err: RarError) -> String {
+    match err {
+        RarError::EncryptedArchive
+        | RarError::EncryptedMember { .. }
+        | RarError::InvalidPassword
+        | RarError::WrongPassword { .. } => {
+            "此 RAR 压缩包已加密，请先取消密码后再导入。".to_string()
+        }
+        RarError::MissingVolume { .. } => {
+            "暂不支持分卷 RAR 压缩包（如 .part1.rar），请先合并或重新打包为单个压缩包后再导入。"
+                .to_string()
+        }
+        other => format!("RAR extraction failed: {other}"),
+    }
+}
+
+fn extract_rar_safe(
+    archive_path: &Path,
+    out_dir: &Path,
+    reporter: &mut ProgressReporter,
+) -> Result<usize, String> {
+    {
+        let mut probe_file = File::open(archive_path)
+            .map_err(|e| format!("Cannot open RAR archive {}: {e}", archive_path.display()))?;
+        let probe = unrar_rs::probe_volume(&mut probe_file).map_err(map_rar_error)?;
+        if probe.is_multi_volume || probe.has_next_volume {
+            return Err(
+                "暂不支持分卷 RAR 压缩包（如 .part1.rar），请先合并或重新打包为单个压缩包后再导入。"
+                    .to_string(),
+            );
+        }
+        if probe.is_header_encrypted || probe.has_encrypted_files {
+            return Err("此 RAR 压缩包已加密，请先取消密码后再导入。".to_string());
+        }
+    }
+
+    let file = File::open(archive_path)
+        .map_err(|e| format!("Cannot open RAR archive {}: {e}", archive_path.display()))?;
+    let mut archive = RarArchive::open(file).map_err(map_rar_error)?;
+    if archive.more_volumes() {
+        return Err(
+            "暂不支持分卷 RAR 压缩包（如 .part1.rar），请先合并或重新打包为单个压缩包后再导入。"
+                .to_string(),
+        );
+    }
+
+    let mut files: Vec<(usize, String)> = Vec::with_capacity(archive.len());
+    for (idx, info) in archive.entries().enumerate() {
+        if info.is_directory {
+            continue;
+        }
+        if info.is_encrypted {
+            return Err("此 RAR 压缩包已加密，请先取消密码后再导入。".to_string());
+        }
+        let name = info.name.trim_start_matches(['/', '\\']).to_string();
+        if name.is_empty() {
+            continue;
+        }
+        files.push((idx, name));
+    }
+
+    let total = files.len();
+    reporter.report(0, total, true);
+
+    let mut count = 0usize;
+    for (idx, name) in files {
+        let dest = safe_join(out_dir, &name)?;
+        if let Some(parent) = dest.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let out_file = File::create(&dest).map_err(|e| e.to_string())?;
+        let mut writer = BufWriter::with_capacity(64 * 1024, out_file);
+        archive
+            .by_index(idx)
+            .map_err(map_rar_error)?
+            .copy_to(&mut writer)
+            .map_err(map_rar_error)?;
+        writer.flush().map_err(|e| e.to_string())?;
+        count += 1;
+        reporter.report(count, total, false);
+    }
+
+    reporter.report(count, total, true);
+    Ok(count)
+}
+
+/// Extract a `.zip`, `.7z`, or `.rar` (RAR4/RAR5) archive with strict Zip-Slip protection.
 pub fn extract_archive_safe(archive_path: &Path, out_dir: &Path) -> ArchiveExtractResult {
+    extract_archive_safe_with_progress(archive_path, out_dir, None)
+}
+
+/// Extract a `.zip`, `.7z`, or `.rar` (RAR4/RAR5) archive with strict Zip-Slip protection
+/// and optional throttled file-count progress callback.
+pub fn extract_archive_safe_with_progress(
+    archive_path: &Path,
+    out_dir: &Path,
+    progress: Option<ExtractProgressCallback>,
+) -> ArchiveExtractResult {
     let run = || -> Result<usize, String> {
-        let mut header = [0u8; 6];
+        let mut header = [0u8; 8];
+        let read_len;
         {
             let mut f = File::open(archive_path)
                 .map_err(|e| format!("Cannot open archive {}: {e}", archive_path.display()))?;
-            let n = f.read(&mut header).map_err(|e| e.to_string())?;
-            if n < 4 {
+            read_len = f.read(&mut header).map_err(|e| e.to_string())?;
+            if read_len < 4 {
                 return Err("Archive file is too small".to_string());
             }
         }
 
         fs::create_dir_all(out_dir).map_err(|e| e.to_string())?;
+        let mut reporter = ProgressReporter::new(progress);
+
+        // RAR4 (7 bytes) / RAR5 (8 bytes)
+        if (read_len >= RAR5_MAGIC.len() && header == RAR5_MAGIC)
+            || (read_len >= RAR4_MAGIC.len() && header[..RAR4_MAGIC.len()] == RAR4_MAGIC)
+        {
+            return extract_rar_safe(archive_path, out_dir, &mut reporter);
+        }
 
         // 7z magic: 37 7A BC AF 27 1C
-        if header == [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C] {
+        if read_len >= SEVENZ_MAGIC.len() && header[..SEVENZ_MAGIC.len()] == SEVENZ_MAGIC {
+            let mut reader = sevenz_rust::SevenZReader::open(
+                archive_path,
+                sevenz_rust::Password::empty(),
+            )
+            .map_err(|e| format!("7z open failed: {e}"))?;
+            let total = reader
+                .archive()
+                .files
+                .iter()
+                .filter(|f| !f.is_directory())
+                .count();
+            reporter.report(0, total, true);
+
             let mut count = 0usize;
-            sevenz_rust::decompress_file_with_extract_fn(archive_path, out_dir, |entry, reader, _| {
-                if entry.is_directory() {
-                    return Ok(true);
-                }
-                let dest = safe_join(out_dir, entry.name())
-                    .map_err(|msg| sevenz_rust::Error::other(msg))?;
-                if let Some(parent) = dest.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                let mut out_file = File::create(&dest)?;
-                std::io::copy(reader, &mut out_file)?;
-                count += 1;
-                Ok(true)
-            })
-            .map_err(|e| format!("7z extraction failed: {e}"))?;
+            reader
+                .for_each_entries(|entry, data_reader| {
+                    if entry.is_directory() {
+                        return Ok(true);
+                    }
+                    let dest = safe_join(out_dir, entry.name())
+                        .map_err(|msg| sevenz_rust::Error::other(msg))?;
+                    if let Some(parent) = dest.parent() {
+                        fs::create_dir_all(parent)?;
+                    }
+                    let out_file = File::create(&dest)?;
+                    let mut writer = BufWriter::with_capacity(64 * 1024, out_file);
+                    std::io::copy(data_reader, &mut writer)?;
+                    writer.flush()?;
+                    count += 1;
+                    reporter.report(count, total, false);
+                    Ok(true)
+                })
+                .map_err(|e| format!("7z extraction failed: {e}"))?;
+            reporter.report(count, total, true);
             return Ok(count);
         }
 
@@ -126,6 +289,16 @@ pub fn extract_archive_safe(archive_path: &Path, out_dir: &Path) -> ArchiveExtra
         if &header[0..2] == b"PK" {
             let file = File::open(archive_path).map_err(|e| e.to_string())?;
             let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid ZIP: {e}"))?;
+            let mut total = 0usize;
+            for i in 0..archive.len() {
+                if let Ok(entry) = archive.by_index_raw(i) {
+                    if !entry.is_dir() {
+                        total += 1;
+                    }
+                }
+            }
+            reporter.report(0, total, true);
+
             let mut count = 0usize;
             for i in 0..archive.len() {
                 let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
@@ -136,14 +309,18 @@ pub fn extract_archive_safe(archive_path: &Path, out_dir: &Path) -> ArchiveExtra
                 if let Some(parent) = dest.parent() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
-                let mut out_file = File::create(&dest).map_err(|e| e.to_string())?;
-                std::io::copy(&mut entry, &mut out_file).map_err(|e| e.to_string())?;
+                let out_file = File::create(&dest).map_err(|e| e.to_string())?;
+                let mut writer = BufWriter::with_capacity(64 * 1024, out_file);
+                std::io::copy(&mut entry, &mut writer).map_err(|e| e.to_string())?;
+                writer.flush().map_err(|e| e.to_string())?;
                 count += 1;
+                reporter.report(count, total, false);
             }
+            reporter.report(count, total, true);
             return Ok(count);
         }
 
-        Err("Unsupported archive format (supported: .zip, .7z)".to_string())
+        Err("Unsupported archive format (supported: .zip, .7z, .rar)".to_string())
     };
 
     match run() {

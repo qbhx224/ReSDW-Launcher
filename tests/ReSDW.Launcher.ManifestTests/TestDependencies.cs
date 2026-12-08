@@ -42,21 +42,12 @@ namespace ReSDW.Launcher.Core
     internal static class StardewApkTool
     {
         internal static string CurrentVersionString => throw new NotSupportedException();
+        internal static string GetLauncherVersionName() => "test";
     }
 }
 
 namespace ReSDW.Launcher.Services
 {
-    internal static class ModFixService
-    {
-        internal static string? FindPluginDirectory(string pluginId)
-        {
-            string directory = Path.Combine(Core.PathsConfig.ModFixesDir, pluginId);
-            string dll = Path.Combine(directory, pluginId + ".dll");
-            return File.Exists(dll) || File.Exists(dll + ".disabled") ? directory : null;
-        }
-    }
-
     internal sealed class BackupMetadataDto
     {
         public string? Type { get; init; }

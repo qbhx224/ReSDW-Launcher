@@ -150,15 +150,13 @@ public static class ModFixService
             });
     }
 
-    public static bool IsPluginInstalled(string pluginId) => FindPluginDirectory(pluginId) != null;
-
     /// <summary>
     /// Uninstalls a single ModFix plugin completely, including its directory (config, presets, quicksaves, rolling backups).
     /// </summary>
     public static void DeletePlugin(string pluginId)
     {
         if (string.IsNullOrWhiteSpace(pluginId))
-            throw new ArgumentException("无效的补丁插件 ID");
+            throw new ArgumentException("无效的兼容性补丁 ID");
 
         lock (PluginMutationLock)
         {
@@ -197,33 +195,75 @@ public static class ModFixService
         lock (PluginMutationLock)
         {
             PathsConfig.EnsureCoreDirectories(force: true);
-            string targetDllName = pluginId + ".dll";
             string? currentPath = FindPluginFiles(pluginId).FirstOrDefault();
 
             if (currentPath == null)
-                throw new FileNotFoundException($"找不到补丁插件: {pluginId}");
+                throw new FileNotFoundException($"找不到兼容性补丁：{pluginId}");
 
-            string dir = Path.GetDirectoryName(currentPath)!;
-            string enabledPath = PathsConfig.ResolveSafeChild(PathsConfig.ModFixesDir, Path.GetRelativePath(PathsConfig.ModFixesDir, Path.Combine(dir, targetDllName)));
-            string disabledPath = enabledPath + ".disabled";
+            bool disabled = currentPath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
+            if (enable != disabled)
+                return;
 
-            if (enable && File.Exists(disabledPath))
-            {
-                File.Move(disabledPath, enabledPath, overwrite: true);
-            }
-            else if (!enable && File.Exists(enabledPath))
-            {
-                File.Move(enabledPath, disabledPath, overwrite: true);
-            }
+            string destination = enable ? currentPath[..^".disabled".Length] : currentPath + ".disabled";
+            string safePath = PathsConfig.ResolveSafeChild(PathsConfig.ModFixesDir, Path.GetRelativePath(PathsConfig.ModFixesDir, destination));
+            File.Move(currentPath, safePath, overwrite: true);
         }
     }
 
-    public static int InstallFixArchive(string archiveFilePath)
+    public static int InstallFixArchive(
+        string archiveFilePath,
+        Action<string, int, int, int>? onProgress = null)
     {
-        using var zip = ZipFile.OpenRead(archiveFilePath);
-        lock (PluginMutationLock)
+        if (!ArchiveExtractor.IsRarFile(archiveFilePath))
         {
-            return InstallFixEntries(zip);
+            try
+            {
+                using var zip = ZipFile.OpenRead(archiveFilePath);
+                onProgress?.Invoke("正在安装兼容性补丁…", 65, 0, 0);
+                lock (PluginMutationLock)
+                {
+                    return InstallFixEntries(zip);
+                }
+            }
+            catch (InvalidDataException)
+            {
+                // Fall through to staging extraction for .7z / non-ZIP archives
+            }
+        }
+
+        PathsConfig.EnsureCoreDirectories(force: true);
+        string stageDir = Path.Combine(PathsConfig.StagingDir, $"fix-stage-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(stageDir);
+        try
+        {
+            onProgress?.Invoke("正在解压兼容性补丁…", 30, 0, 0);
+            ArchiveExtractor.ExtractSafe(archiveFilePath, stageDir, skipEntry: null, onProgress: (done, total) =>
+            {
+                int pct = total > 0 ? 30 + (int)Math.Round(done * 50.0 / total) : 55;
+                string msg = total > 0
+                    ? $"正在解压兼容性补丁（{done} / {total}）…"
+                    : $"正在解压兼容性补丁（已解压 {done} 个）…";
+                onProgress?.Invoke(msg, Math.Clamp(pct, 30, 80), done, total);
+            });
+            onProgress?.Invoke("正在写入兼容性补丁…", 88, 0, 0);
+            string tempZip = Path.Combine(PathsConfig.StagingDir, $"fix-repack-{Guid.NewGuid():N}.zip");
+            try
+            {
+                ZipFile.CreateFromDirectory(stageDir, tempZip, CompressionLevel.Fastest, includeBaseDirectory: false);
+                using var zip = ZipFile.OpenRead(tempZip);
+                lock (PluginMutationLock)
+                {
+                    return InstallFixEntries(zip);
+                }
+            }
+            finally
+            {
+                AtomicFile.TryDeleteFile(tempZip);
+            }
+        }
+        finally
+        {
+            try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true); } catch { }
         }
     }
 

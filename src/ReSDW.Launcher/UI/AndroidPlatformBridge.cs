@@ -166,6 +166,30 @@ public sealed class AndroidPlatformBridge
     public void EmitDownloadProgress(string targetId, string message, int percent, bool done = false, string? code = null) =>
         EmitEvent("downloadProgress", new { code = code ?? "DOWNLOAD_PROGRESS", targetId, message, percent, done });
 
+    public void EmitImportProgress(
+        string stage,
+        string message,
+        int percent,
+        int fileIndex,
+        int totalFiles,
+        string? fileName = null,
+        int extractedEntries = 0,
+        int totalEntries = 0,
+        bool done = false) =>
+        EmitEvent("importProgress", new
+        {
+            code = "IMPORT_PROGRESS",
+            stage,
+            message,
+            percent,
+            fileIndex,
+            totalFiles,
+            fileName = fileName ?? string.Empty,
+            extractedEntries,
+            totalEntries,
+            done
+        });
+
     public void EmitSystemThemeChanged()
     {
         try

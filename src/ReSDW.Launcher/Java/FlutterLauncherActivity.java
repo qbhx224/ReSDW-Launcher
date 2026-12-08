@@ -238,14 +238,7 @@ public class FlutterLauncherActivity extends FlutterActivity {
         if (multi != null && !multi.isEmpty()) {
             intent.removeExtra("shared_archive_uris");
             dispatchImportList(multi, "auto");
-            return;
         }
-        String sharedUri = intent.getStringExtra("shared_archive_uri");
-        if (sharedUri == null || sharedUri.isEmpty()) return;
-        intent.removeExtra("shared_archive_uri");
-        List<String> single = new ArrayList<>();
-        single.add(sharedUri);
-        dispatchImportList(single, "auto");
     }
 
     private void dispatchImportList(List<String> uriStrings, String kind) {

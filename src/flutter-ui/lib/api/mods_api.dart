@@ -4,6 +4,39 @@ import '../models/models.dart';
 class ModsApi {
   const ModsApi();
 
+  Future<ModUpdateCheckResult?> getCachedModUpdates() async {
+    final res = await NativeBridge.instance.call('getCachedModUpdates');
+    return res is Map<String, dynamic> && res['ok'] == true
+        ? ModUpdateCheckResult.fromJson(res)
+        : null;
+  }
+
+  Future<ModUpdateCheckResult> checkModUpdates() => _requestModUpdates('checkModUpdates');
+
+  Future<ModUpdateCheckResult> ignoreModUpdate(
+    String uniqueId, {
+    required String mode,
+    String? version,
+  }) => _requestModUpdates('ignoreModUpdate', {
+    'uniqueId': uniqueId,
+    'mode': mode,
+    'version': ?version,
+  });
+
+  Future<ModUpdateCheckResult> unignoreModUpdate(String uniqueId) =>
+      _requestModUpdates('unignoreModUpdate', {'uniqueId': uniqueId});
+
+  Future<ModUpdateCheckResult> _requestModUpdates(
+    String method, [
+    Map<String, dynamic>? payload,
+  ]) async {
+    final res = await NativeBridge.instance.call(method, payload);
+    if (res is! Map<String, dynamic> || res['ok'] != true || res['updates'] is! Map) {
+      throw const FormatException('模组更新检查回包无效');
+    }
+    return ModUpdateCheckResult.fromJson(res);
+  }
+
   Future<LaunchCompatCheckResult> checkLaunchCompat({
     String? profileId,
     String? saveFolderName,
@@ -54,6 +87,23 @@ class ModsApi {
   Future<int> deleteMods(List<String> folderPaths) async {
     final res = await NativeBridge.instance.call('deleteMods', {'folderPaths': folderPaths});
     return requireRpcCount(res, 'deleted', '批量删除模组');
+  }
+
+  Future<Map<String, dynamic>> applyPendingTranslation(String pendingId, String targetUniqueId) async {
+    final res = await NativeBridge.instance.call('applyPendingTranslation', {
+      'pendingId': pendingId,
+      'targetUniqueId': targetUniqueId,
+    });
+    if (res is Map && res['ok'] == true) {
+      return Map<String, dynamic>.from(res);
+    }
+    throw const FormatException('应用汉化失败：服务未确认操作成功');
+  }
+
+  Future<void> cancelPendingTranslation(String pendingId) async {
+    try {
+      await NativeBridge.instance.call('cancelPendingTranslation', {'pendingId': pendingId});
+    } catch (_) {}
   }
 
   Future<String> backupMod(String folderPath) async {
@@ -117,5 +167,16 @@ class ModsApi {
       'folderPath': folderPath,
       'content': content,
     });
+  }
+
+  Future<String> setModAlias(String uniqueId, String alias) async {
+    final res = await NativeBridge.instance.call('setModAlias', {
+      'uniqueId': uniqueId,
+      'alias': alias,
+    });
+    if (res is! Map || res['ok'] != true) {
+      throw const FormatException('保存模组别名失败');
+    }
+    return (res['alias'] ?? '').toString();
   }
 }

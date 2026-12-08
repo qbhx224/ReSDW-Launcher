@@ -37,17 +37,6 @@ public sealed class SystemRpcHandler
                 resultTask = GetLauncherSnapshotAsync();
                 return true;
 
-            case "getStatus":
-            {
-                StardewApkTool.Refresh();
-                var pluginScan = new Lazy<List<ModFixPluginDto>>(ModFixService.ListPlugins);
-                var mods = ModService.ScanMods(ensureDirectories: true, installedPlugins: pluginScan);
-                var modFixes = pluginScan.Value;
-                var saves = SaveService.ListSaves();
-                resultTask = Task.FromResult<object?>(BuildStatusObject(mods, saves, modFixes));
-                return true;
-            }
-
             case "getSettings":
                 resultTask = Task.FromResult<object?>(LauncherSettings.Load());
                 return true;
@@ -122,10 +111,6 @@ public sealed class SystemRpcHandler
                     _platform.ShareFile(zipPath, fileName, "application/zip", "分享测试诊断包");
                     return new { ok = true, fileName };
                 });
-                return true;
-
-            case "canInstallPackages":
-                resultTask = Task.FromResult<object?>(new { allowed = _platform.CanRequestPackageInstalls() });
                 return true;
 
             case "openInstallPermissionSettings":
@@ -355,6 +340,7 @@ public sealed class SystemRpcHandler
             gamePackage = StardewApkTool.CurrentPackageInfo?.PackageName ?? "",
             gameVersion = StardewApkTool.CurrentVersionString,
             gameSupported = StardewApkTool.IsGameVersionSupported,
+            gameUnsupportedReason = StardewApkTool.UnsupportedReason,
             minSupportedGameVersion = StardewApkTool.MinSupportedVersion.ToString(),
             gameStore = StardewApkTool.StoreKind,
             smapiInstalled = SmapiCoreManager.IsInstalled,
@@ -474,76 +460,211 @@ public sealed class SystemRpcHandler
         if (uris.Count == 0) return;
         _ = Task.Run(() =>
         {
-            if (uris.Count > 1)
-                _platform.EmitToast($"开始批量导入 {uris.Count} 个压缩包...", "IMPORT_BATCH_START");
+            int totalFiles = uris.Count;
+            _platform.EmitImportProgress(
+                stage: "prepare",
+                message: totalFiles > 1
+                    ? $"准备导入 {totalFiles} 个压缩包，请耐心等待…"
+                    : "正在读取压缩包，请耐心等待…",
+                percent: 0,
+                fileIndex: 1,
+                totalFiles: totalFiles);
 
             int modCount = 0;
             int modConfigPreservedCount = 0;
+            int modTranslationReappliedCount = 0;
             int saveCount = 0;
             int saveSkipped = 0;
             int fixCount = 0;
             string smapiVer = string.Empty;
             var profileDetails = new List<string>();
             var importedProfiles = new List<ModProfileImportResult>();
+            var appliedTranslations = new List<string>();
+            var pendingTranslations = new List<PendingTranslationPromptDto>();
             int reroutedCount = 0;
             var errors = new List<string>();
 
-            foreach (var uri in uris)
+            var stagedFiles = new List<(string TempPath, string ShortName, DetectedArchiveKind Kind)>(totalFiles);
+            try
             {
-                string tempFile = Path.Combine(PathsConfig.StagingDir, $"import-{Guid.NewGuid():N}.archive");
-                try
-                {
-                    Directory.CreateDirectory(PathsConfig.StagingDir);
-                    using (var input = _platform.HostActivity.ContentResolver?.OpenInputStream(uri)
-                        ?? throw new IOException("无法读取所选文件"))
-                    using (var output = File.Create(tempFile))
-                    {
-                        input.CopyTo(output);
-                    }
+                Directory.CreateDirectory(PathsConfig.StagingDir);
 
-                    var res = ArchiveImportService.ImportSmart(tempFile, importKind);
-                    if (res.AutoRerouted) reroutedCount++;
+                // Phase 1: Copy all selected URIs to staging & detect kind so translations always run AFTER mods
+                for (int i = 0; i < uris.Count; i++)
+                {
+                    var uri = uris[i];
+                    int fileIndex = i + 1;
+                    var (displayName, knownSizeBytes) = QueryContentUriMeta(uri);
+                    string shortName = string.IsNullOrWhiteSpace(displayName)
+                        ? $"压缩包 #{fileIndex}"
+                        : displayName;
 
-                    switch (res.DetectedKind)
+                    string ext = Path.GetExtension(shortName);
+                    string safeExt = ext.Equals(".json", StringComparison.OrdinalIgnoreCase) ? ".json" : ".archive";
+                    string tempFile = Path.Combine(PathsConfig.StagingDir, $"import-{Guid.NewGuid():N}{safeExt}");
+                    try
                     {
-                        case DetectedArchiveKind.Mod:
-                            modCount += res.ItemCount;
-                            modConfigPreservedCount += res.ConfigPreservedCount;
-                            break;
-                        case DetectedArchiveKind.Save:
-                            saveCount += res.ItemCount;
-                            saveSkipped += res.SkippedCount;
-                            break;
-                        case DetectedArchiveKind.ModFix:
-                            fixCount += res.ItemCount;
-                            break;
-                        case DetectedArchiveKind.SmapiCore:
-                            smapiVer = res.Detail;
-                            break;
-                        case DetectedArchiveKind.ModProfile:
-                            if (!string.IsNullOrWhiteSpace(res.Detail))
-                                profileDetails.Add(res.Detail);
-                            if (res.ProfileImportResult != null)
-                                importedProfiles.Add(res.ProfileImportResult);
-                            break;
+                        void EmitCopyStage(string msg, int localPct)
+                        {
+                            int overallPct = totalFiles > 1
+                                ? (int)Math.Round(((i * 100.0 + localPct) / totalFiles) * 0.30)
+                                : localPct;
+                            _platform.EmitImportProgress(
+                                stage: "copy",
+                                message: msg,
+                                percent: Math.Clamp(overallPct, 1, 99),
+                                fileIndex: fileIndex,
+                                totalFiles: totalFiles,
+                                fileName: shortName);
+                        }
+
+                        EmitCopyStage(
+                            knownSizeBytes > 0
+                                ? $"正在读取文件（0 / {FormatMb(knownSizeBytes)}）…"
+                                : "正在读取所选文件…",
+                            2);
+
+                        using (var input = _platform.HostActivity.ContentResolver?.OpenInputStream(uri)
+                            ?? throw new IOException("无法读取所选文件"))
+                        using (var output = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None, 131072))
+                        {
+                            byte[] buffer = new byte[131072];
+                            long copied = 0;
+                            long lastEmitMs = System.Environment.TickCount64;
+                            int read;
+                            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                            {
+                                output.Write(buffer, 0, read);
+                                copied += read;
+                                long now = System.Environment.TickCount64;
+                                if (now - lastEmitMs >= 80)
+                                {
+                                    lastEmitMs = now;
+                                    int copyPct = knownSizeBytes > 0
+                                        ? 2 + (int)Math.Round(Math.Min(1.0, (double)copied / knownSizeBytes) * 22.0)
+                                        : 12;
+                                    string copyMsg = knownSizeBytes > 0
+                                        ? $"正在读取文件（{FormatMb(copied)} / {FormatMb(knownSizeBytes)}）…"
+                                        : $"正在读取文件（已读取 {FormatMb(copied)}）…";
+                                    EmitCopyStage(copyMsg, copyPct);
+                                }
+                            }
+                        }
+
+                        var kind = totalFiles > 1
+                            ? ArchiveImportService.DetectArchiveKind(tempFile, shortName)
+                            : DetectedArchiveKind.Unknown;
+                        stagedFiles.Add((tempFile, shortName, kind));
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex.Message);
+                        AtomicFile.TryDeleteFile(tempFile);
                     }
                 }
-                catch (Exception ex)
+
+                // Order: non-translation items first (e.g. Mod base packages), ModTranslation items last
+                var ordered = stagedFiles
+                    .OrderBy(item => item.Kind == DetectedArchiveKind.ModTranslation ? 1 : 0)
+                    .ToList();
+
+                // Phase 2: Import in dependency-friendly order
+                for (int i = 0; i < ordered.Count; i++)
                 {
-                    errors.Add(ex.Message);
+                    var (tempFile, shortName, _) = ordered[i];
+                    int fileIndex = i + 1;
+                    try
+                    {
+                        void EmitExtractStage(string stageMsg, int localPct, int doneEntries, int totalEntries)
+                        {
+                            int clampedLocal = Math.Clamp(localPct, 25, 100);
+                            int overallPct = ordered.Count > 1
+                                ? 30 + (int)Math.Round(((i * 100.0 + clampedLocal) / ordered.Count) * 0.69)
+                                : clampedLocal;
+                            _platform.EmitImportProgress(
+                                stage: "extract",
+                                message: stageMsg,
+                                percent: Math.Clamp(overallPct, 1, 99),
+                                fileIndex: fileIndex,
+                                totalFiles: ordered.Count,
+                                fileName: shortName,
+                                extractedEntries: doneEntries,
+                                totalEntries: totalEntries);
+                        }
+
+                        var res = ArchiveImportService.ImportSmart(
+                            tempFile,
+                            importKind,
+                            EmitExtractStage,
+                            shortName);
+                        if (res.AutoRerouted) reroutedCount++;
+
+                        switch (res.DetectedKind)
+                        {
+                            case DetectedArchiveKind.Mod:
+                                modCount += res.ItemCount;
+                                modConfigPreservedCount += res.ConfigPreservedCount;
+                                modTranslationReappliedCount += res.TranslationReappliedCount;
+                                break;
+                            case DetectedArchiveKind.Save:
+                                saveCount += res.ItemCount;
+                                saveSkipped += res.SkippedCount;
+                                break;
+                            case DetectedArchiveKind.ModFix:
+                                fixCount += res.ItemCount;
+                                break;
+                            case DetectedArchiveKind.SmapiCore:
+                                smapiVer = res.Detail;
+                                break;
+                            case DetectedArchiveKind.ModProfile:
+                                if (!string.IsNullOrWhiteSpace(res.Detail))
+                                    profileDetails.Add(res.Detail);
+                                if (res.ProfileImportResult != null)
+                                    importedProfiles.Add(res.ProfileImportResult);
+                                break;
+                            case DetectedArchiveKind.ModTranslation:
+                                if (res.PendingTranslation != null)
+                                    pendingTranslations.Add(res.PendingTranslation);
+                                else if (!string.IsNullOrWhiteSpace(res.Detail))
+                                    appliedTranslations.Add(res.Detail);
+                                break;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add(ex.Message);
+                    }
                 }
-                finally
-                {
-                    AtomicFile.TryDeleteFile(tempFile);
-                }
+            }
+            finally
+            {
+                foreach (var item in stagedFiles)
+                    AtomicFile.TryDeleteFile(item.TempPath);
+
+                _platform.EmitImportProgress(
+                    stage: "done",
+                    message: string.Empty,
+                    percent: 100,
+                    fileIndex: totalFiles,
+                    totalFiles: totalFiles,
+                    done: true);
             }
 
             var parts = new List<string>();
             if (modCount > 0)
             {
-                parts.Add(modConfigPreservedCount > 0
-                    ? $"{modCount} 个模组（已保留配置升级 {modConfigPreservedCount} 个）"
+                var notes = new List<string>();
+                if (modConfigPreservedCount > 0) notes.Add($"保留配置升级 {modConfigPreservedCount} 个");
+                if (modTranslationReappliedCount > 0) notes.Add($"自动套用保留汉化 {modTranslationReappliedCount} 个");
+                parts.Add(notes.Count > 0
+                    ? $"{modCount} 个模组（{string.Join("，", notes)}）"
                     : $"{modCount} 个模组");
+            }
+            if (appliedTranslations.Count > 0)
+            {
+                parts.Add(appliedTranslations.Count == 1
+                    ? $"已为{appliedTranslations[0]}应用汉化"
+                    : $"已为 {appliedTranslations.Count} 个模组应用汉化");
             }
             if (saveCount > 0 || saveSkipped > 0)
             {
@@ -557,9 +678,11 @@ public sealed class SystemRpcHandler
 
             if (parts.Count > 0)
             {
-                string prefix = reroutedCount > 0 ? "已智能识别并导入：" : "已导入：";
+                string summaryText = appliedTranslations.Count > 0 && parts.Count == 1
+                    ? parts[0]
+                    : $"{(reroutedCount > 0 ? "已智能识别并导入：" : "已导入：")}{string.Join("、", parts)}";
                 string suffix = errors.Count > 0 ? $"（另有 {errors.Count} 个文件失败）" : "";
-                _platform.EmitToast($"{prefix}{string.Join("、", parts)}{suffix}", "IMPORT_SUCCESS");
+                _platform.EmitToast($"{summaryText}{suffix}", "IMPORT_SUCCESS");
                 _platform.EmitRefresh();
                 foreach (var imp in importedProfiles)
                 {
@@ -573,6 +696,55 @@ public sealed class SystemRpcHandler
             {
                 _platform.EmitToast($"导入失败：{errors[0]}", "IMPORT_FAILED");
             }
+
+            foreach (var pending in pendingTranslations)
+            {
+                _platform.EmitEvent("translationTargetRequired", pending);
+            }
         });
+    }
+
+    private (string? displayName, long sizeBytes) QueryContentUriMeta(Android.Net.Uri uri)
+    {
+        string? name = null;
+        long size = -1;
+        try
+        {
+            using var cursor = _platform.HostActivity.ContentResolver?.Query(
+                uri,
+                [Android.Provider.IOpenableColumns.DisplayName, Android.Provider.IOpenableColumns.Size],
+                null,
+                null,
+                null);
+            if (cursor != null && cursor.MoveToFirst())
+            {
+                int nameIdx = cursor.GetColumnIndex(Android.Provider.IOpenableColumns.DisplayName);
+                if (nameIdx >= 0 && !cursor.IsNull(nameIdx))
+                    name = cursor.GetString(nameIdx);
+                int sizeIdx = cursor.GetColumnIndex(Android.Provider.IOpenableColumns.Size);
+                if (sizeIdx >= 0 && !cursor.IsNull(sizeIdx))
+                    size = cursor.GetLong(sizeIdx);
+            }
+        }
+        catch { }
+
+        if (size <= 0)
+        {
+            try
+            {
+                using var afd = _platform.HostActivity.ContentResolver?.OpenAssetFileDescriptor(uri, "r");
+                if (afd != null && afd.Length > 0)
+                    size = afd.Length;
+            }
+            catch { }
+        }
+        return (name, size);
+    }
+
+    private static string FormatMb(long bytes)
+    {
+        if (bytes < 1024 * 1024)
+            return $"{Math.Max(1, bytes / 1024)} KB";
+        return $"{bytes / (1024.0 * 1024.0):F1} MB";
     }
 }

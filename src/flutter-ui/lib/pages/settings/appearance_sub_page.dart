@@ -87,8 +87,8 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
               ),
               const SizedBox(height: 10),
               _PaletteCard(
-                title: dynamicSupported ? '跟随壁纸配色' : '晨光鼠尾草',
-                subtitle: dynamicSupported ? '自动提取手机壁纸颜色，与系统融为一体' : '柔和清新的田园暖灰绿',
+                title: dynamicSupported ? '跟随壁纸配色' : '林间晨雾',
+                subtitle: dynamicSupported ? '自动提取手机壁纸颜色，与系统融为一体' : '柔和清新的林间暖灰绿',
                 selected: _s.theme == 'md3',
                 swatches: [md3Preview.primary, md3Preview.primaryContainer, md3Preview.tertiary],
                 onTap: () => _update(_s.copyWith(theme: 'md3')),

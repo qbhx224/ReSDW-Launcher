@@ -14,6 +14,7 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
 
         try
         {
+            PathsConfig.AppendLauncherLog($"LaunchGame requested (profile={profileId ?? "(active)"}, save={saveFolderName ?? "-"}, disableCritical={disableCriticalMods})");
             ModProfileService.ValidateLaunchTarget(profileId, saveFolderName);
             StardewApkTool.ValidateGameForLaunch();
             if (SmapiCoreManager.IsGameRunning())
@@ -42,6 +43,7 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
                 try
                 {
                     applied = ModProfileService.ApplyLaunchChanges(profileId, saveFolderName, moves, disableCriticalMods);
+                    PathsConfig.AppendLauncherLog($"Starting SMAPIActivity (profile={applied.ProfileName ?? "(current)"}, enabledMods={applied.EnabledCount})");
                     await platform.LaunchSmapiGameAsync(PathsConfig.ModsDir);
                 }
                 catch (Exception ex)

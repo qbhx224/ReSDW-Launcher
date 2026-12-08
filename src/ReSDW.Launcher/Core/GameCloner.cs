@@ -61,18 +61,21 @@ public static class GameCloner
         if (!StardewApkTool.IsInstalled)
             throw new InvalidOperationException("未检测到《星露谷物语》，请先安装游戏本体");
         if (!StardewApkTool.IsGameVersionSupported)
-            throw new InvalidOperationException($"当前星露谷版本 ({StardewApkTool.CurrentVersionString}) 不受支持或缺少 ARM64/Content 分包（需要 >= {StardewApkTool.MinSupportedVersion}）");
+            throw new InvalidOperationException(StardewApkTool.BuildUnsupportedMessage());
 
         bool needsClone = !IsCloneUpToDate();
         if (needsClone)
         {
+            PathsConfig.AppendLauncherLog($"GameCloner: begin clone (game={StardewApkTool.CurrentVersionString}, {StardewApkTool.BuildDiagnosticLine()})");
             onProgress?.Invoke("正在提取游戏 Content 资源...", 25);
             GameAssetManager.VerifyAndExtractAssets(m => onProgress?.Invoke(m, 35));
 
+            PathsConfig.AppendLauncherLog("GameCloner: extracting XABA assemblies...");
             onProgress?.Invoke("正在提取并合并 XABA 托管程序集...", 55);
             SmapiCoreManager.QuarantineStrayFileAtDirectory(PathsConfig.AssembliesDir);
             GameAssemblyManager.ExtractAllAssemblies(m => onProgress?.Invoke(m, 65));
 
+            PathsConfig.AppendLauncherLog("GameCloner: applying Mono.Cecil host rewrite...");
             onProgress?.Invoke("正在应用 Mono.Cecil 宿主契约 IL 重写...", 78);
             ActivityMemberRewriter.RewriteStardewAssembly(PathsConfig.StardewDllPath, typeof(SMAPIActivity));
 
@@ -85,6 +88,7 @@ public static class GameCloner
             };
             AtomicFile.WriteAllText(PathsConfig.ClonerStatePath, JsonConvert.SerializeObject(state, Formatting.Indented));
             StorageMaintenance.ClearSmapiRewriteCache();
+            PathsConfig.AppendLauncherLog("GameCloner: clone state saved");
         }
 
         onProgress?.Invoke("正在检查 SMAPI 模组核心...", 88);

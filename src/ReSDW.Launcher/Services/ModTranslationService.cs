@@ -1,0 +1,861 @@
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using ReSDW.Launcher.Core;
+
+namespace ReSDW.Launcher.Services;
+
+public sealed class TranslationMatchCandidate
+{
+    [JsonProperty("uniqueId")] public string UniqueId { get; set; } = string.Empty;
+    [JsonProperty("name")] public string Name { get; set; } = string.Empty;
+    [JsonProperty("displayName")] public string DisplayName { get; set; } = string.Empty;
+    [JsonProperty("folderPath")] public string FolderPath { get; set; } = string.Empty;
+    [JsonProperty("score")] public double Score { get; set; }
+    [JsonProperty("keyScore")] public double KeyScore { get; set; }
+    [JsonProperty("nameScore")] public double NameScore { get; set; }
+    [JsonProperty("reason")] public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class TranslationApplyResult
+{
+    [JsonProperty("ok")] public bool Ok { get; set; } = true;
+    [JsonProperty("targetUniqueId")] public string TargetUniqueId { get; set; } = string.Empty;
+    [JsonProperty("targetName")] public string TargetName { get; set; } = string.Empty;
+    [JsonProperty("fileCount")] public int FileCount { get; set; }
+}
+
+public sealed class PendingTranslationPromptDto
+{
+    [JsonProperty("pendingId")] public string PendingId { get; set; } = string.Empty;
+    [JsonProperty("sourceName")] public string SourceName { get; set; } = string.Empty;
+    [JsonProperty("fileCount")] public int FileCount { get; set; }
+    [JsonProperty("candidates")] public List<TranslationMatchCandidate> Candidates { get; set; } = new();
+}
+
+public sealed class StagedTranslationPackage : IDisposable
+{
+    public string StagingRoot { get; init; } = string.Empty;
+    public string OverlayRoot { get; init; } = string.Empty;
+    public string SourceName { get; init; } = string.Empty;
+    public string? DeclaredUniqueId { get; init; }
+    public List<string> NameHints { get; init; } = new();
+    public List<string> RelativeFiles { get; init; } = new();
+    public HashSet<string> I18nKeys { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void Dispose()
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(StagingRoot) && Directory.Exists(StagingRoot))
+                Directory.Delete(StagingRoot, recursive: true);
+        }
+        catch { }
+    }
+}
+
+/// <summary>
+/// Manages user-imported Mod translation overlays directly inside each Mod's directory:
+/// detects pure i18n / incomplete manifest translation archives and single .json files,
+/// matches installed mods via UniqueID, i18n JSON key overlap, and fuzzy naming,
+/// records applied relative file paths in <see cref="InlineMetaFileName"/> inside the Mod folder,
+/// and preserves those files automatically across in-place Mod upgrades.
+/// </summary>
+public static class ModTranslationService
+{
+    public const string InlineMetaFileName = ".resdw-i18n.json";
+
+    private static readonly ConcurrentDictionary<string, StagedTranslationPackage> PendingPackages = new(StringComparer.Ordinal);
+
+    private static readonly HashSet<string> BlockedExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".dll", ".exe", ".pdb", ".so", ".dylib", ".apk"
+    };
+
+    private static readonly HashSet<string> BlockedFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "manifest.json", "config.json", ".ds_store", "thumbs.db", "resdw-backup.json", InlineMetaFileName
+    };
+
+    private static readonly Regex LanguageFileRegex = new(
+        @"^(default|zh|zh-cn|zh_cn|zh-tw|zh_tw|zh-hk|en|ja|ko|fr|de|es|pt|pt-br|ru|tr|hu|it|pl|uk|th|vi)\.json$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex NexusSuffixRegex = new(
+        @"-\d{1,7}-\d+[-.\d]*-\d{9,}$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex VersionTokenRegex = new(
+        @"(^|[\s._\-])v?\d+(\.\d+)+([\s._\-]|$)",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex NoiseWordsRegex = new(
+        @"(?i)\b(chinese|simplified|traditional|chs|cht|zh-cn|zh_cn|zh|cn|translation|translate|locale|i18n|patch|pack|unofficial|updated|fix|mod)\b|汉化包|汉化版|简中|繁中|中文汉化|中文翻译|中文|汉化|翻译|补丁",
+        RegexOptions.Compiled);
+
+    private sealed class InlineTranslationMeta
+    {
+        [JsonProperty("sourceName")] public string SourceName { get; set; } = string.Empty;
+        [JsonProperty("appliedAtUtc")] public DateTime AppliedAtUtc { get; set; }
+        [JsonProperty("files")] public List<string> Files { get; set; } = new();
+    }
+
+    public static bool HasInlineTranslation(string? modFolderPath)
+    {
+        if (string.IsNullOrWhiteSpace(modFolderPath) || !Directory.Exists(modFolderPath))
+            return false;
+        try
+        {
+            var meta = TryReadInlineMeta(modFolderPath);
+            if (meta?.Files == null || meta.Files.Count == 0)
+                return false;
+            return meta.Files.Any(rel =>
+                !IsBlockedRelativePath(rel)
+                && File.Exists(PathsConfig.ResolveSafeChild(modFolderPath, rel)));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Preserves user-imported translation files recorded in <see cref="InlineMetaFileName"/>
+    /// when upgrading an installed Mod in-place (mirrors <c>config.json</c> preservation).
+    /// Returns the number of restored translation files.
+    /// </summary>
+    public static int PreserveTranslationAcrossUpgrade(string backupModDir, string targetModDir)
+    {
+        if (string.IsNullOrWhiteSpace(backupModDir) || string.IsNullOrWhiteSpace(targetModDir)
+            || !Directory.Exists(backupModDir) || !Directory.Exists(targetModDir))
+            return 0;
+
+        try
+        {
+            var meta = TryReadInlineMeta(backupModDir);
+            if (meta?.Files == null || meta.Files.Count == 0)
+                return 0;
+
+            var restored = new List<string>();
+            foreach (string rawRel in meta.Files.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                string rel = rawRel.Replace('\\', '/').TrimStart('/');
+                if (IsBlockedRelativePath(rel))
+                    continue;
+                string srcFile = PathsConfig.ResolveSafeChild(backupModDir, rel);
+                if (!File.Exists(srcFile))
+                    continue;
+                string destFile = PathsConfig.ResolveSafeChild(targetModDir, rel);
+                string? parent = Path.GetDirectoryName(destFile);
+                if (!string.IsNullOrEmpty(parent))
+                    Directory.CreateDirectory(parent);
+                File.Copy(srcFile, destFile, overwrite: true);
+                restored.Add(rel);
+            }
+
+            if (restored.Count == 0)
+                return 0;
+
+            WriteInlineMeta(targetModDir, new InlineTranslationMeta
+            {
+                SourceName = meta.SourceName,
+                AppliedAtUtc = meta.AppliedAtUtc,
+                Files = restored.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+            });
+            return restored.Count;
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"Preserve inline translation across upgrade failed: {ex.Message}");
+            return 0;
+        }
+    }
+
+    private static InlineTranslationMeta? TryReadInlineMeta(string modFolderPath)
+    {
+        try
+        {
+            string metaPath = Path.Combine(modFolderPath, InlineMetaFileName);
+            if (!File.Exists(metaPath))
+                return null;
+            return JsonConvert.DeserializeObject<InlineTranslationMeta>(File.ReadAllText(metaPath));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void WriteInlineMeta(string modFolderPath, InlineTranslationMeta meta)
+    {
+        string metaPath = Path.Combine(modFolderPath, InlineMetaFileName);
+        AtomicFile.WriteAllText(metaPath, JsonConvert.SerializeObject(meta, Formatting.Indented));
+    }
+
+    /// <summary>
+    /// Fast check for whether a single standalone file (non-archive) is a translation JSON file.
+    /// </summary>
+    public static bool IsStandaloneTranslationJsonFile(string filePath, string? displayFileName = null)
+    {
+        try
+        {
+            var fi = new FileInfo(filePath);
+            if (!fi.Exists || fi.Length == 0 || fi.Length > 4 * 1024 * 1024)
+                return false;
+
+            string checkName = string.IsNullOrWhiteSpace(displayFileName) ? fi.Name : Path.GetFileName(displayFileName);
+            if (checkName.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)
+                || checkName.Equals("config.json", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            // Quick sniff: must look like JSON object (skip binary archives)
+            Span<byte> head = stackalloc byte[32];
+            int n;
+            using (var fs = File.OpenRead(filePath))
+                n = fs.Read(head);
+            if (n == 0) return false;
+            int idx = 0;
+            if (n >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) idx = 3;
+            while (idx < n && (head[idx] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n')) idx++;
+            if (idx >= n || (head[idx] != (byte)'{' && head[idx] != (byte)'/'))
+                return false;
+
+            string raw = File.ReadAllText(filePath);
+            if (ModProfileService.IsProfileShareJsonContent(raw))
+                return false;
+
+            var obj = PluginConfigService.TryParseJsonFile(filePath);
+            if (obj == null || !obj.Properties().Any())
+                return false;
+
+            // Exclude SMAPI manifest.json accidentally renamed
+            if (obj.Property("UniqueID", StringComparison.OrdinalIgnoreCase) != null
+                && obj.Property("Version", StringComparison.OrdinalIgnoreCase) != null)
+                return false;
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Inspects an archive entry list (and optional manifest JSON) to detect whether it is a Mod translation overlay
+    /// (either a pure i18n overlay without manifest.json, or an incomplete manifest.json overlay missing its EntryDll).
+    /// </summary>
+    public static bool IsTranslationOverlayEntryList(
+        List<string> relativePaths,
+        Func<string, string?>? readEntryText = null)
+    {
+        if (relativePaths.Count == 0)
+            return false;
+
+        var normalized = relativePaths
+            .Select(p => p.Replace('\\', '/').TrimStart('/'))
+            .Where(p => !string.IsNullOrWhiteSpace(p) && !p.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (normalized.Count == 0)
+            return false;
+
+        bool hasSmapiDll = normalized.Any(p => Path.GetFileName(p).Equals("StardewModdingAPI.dll", StringComparison.OrdinalIgnoreCase));
+        bool hasSaveInfo = normalized.Any(p => Path.GetFileName(p).Equals("SaveGameInfo", StringComparison.OrdinalIgnoreCase));
+        if (hasSmapiDll || hasSaveInfo)
+            return false;
+
+        bool hasI18nJson = normalized.Any(IsLikelyTranslationJsonPath);
+        if (!hasI18nJson)
+            return false;
+
+        var manifestPaths = normalized
+            .Where(p => Path.GetFileName(p).Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        // Case A: pure i18n translation archive (no manifest.json and no DLLs)
+        if (manifestPaths.Count == 0)
+        {
+            bool hasDll = normalized.Any(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
+            return !hasDll;
+        }
+
+        // Case B: single manifest.json declaring EntryDll, but the DLL is missing from the archive
+        // (classic Nexus/tieba overwrite translation pack that would wipe out the original DLL if installed as a full mod!)
+        if (manifestPaths.Count == 1 && readEntryText != null)
+        {
+            string? manifestRaw = readEntryText(manifestPaths[0]);
+            if (!string.IsNullOrWhiteSpace(manifestRaw))
+            {
+                try
+                {
+                    var obj = ParseJsonObjectLenient(manifestRaw);
+                    string? entryDll = obj?.Property("EntryDll", StringComparison.OrdinalIgnoreCase)?.Value?.ToString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(entryDll))
+                    {
+                        bool hasEntryDll = normalized.Any(p =>
+                            Path.GetFileName(p).Equals(entryDll, StringComparison.OrdinalIgnoreCase));
+                        if (!hasEntryDll)
+                            return true;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Stages a translation package (archive or single .json file), validates all JSON files,
+    /// normalizes the overlay tree, and extracts matching clues (UniqueID, i18n keys, name hints).
+    /// </summary>
+    public static StagedTranslationPackage StageTranslationPackage(
+        string filePath,
+        string? displayFileName = null,
+        Action<int, int>? onExtractProgress = null)
+    {
+        PathsConfig.EnsureCoreDirectories(force: true);
+        string sourceName = string.IsNullOrWhiteSpace(displayFileName) ? Path.GetFileName(filePath) : displayFileName;
+        string stagingRoot = Path.Combine(PathsConfig.StagingDir, $"i18n-stage-{Guid.NewGuid():N}");
+        string rawDir = Path.Combine(stagingRoot, "raw");
+        string overlayDir = Path.Combine(stagingRoot, "overlay");
+        Directory.CreateDirectory(rawDir);
+        Directory.CreateDirectory(overlayDir);
+
+        try
+        {
+            var nameHints = new List<string>();
+            if (!string.IsNullOrWhiteSpace(sourceName))
+                nameHints.Add(Path.GetFileNameWithoutExtension(sourceName));
+
+            string? declaredUniqueId = null;
+
+            if (IsStandaloneTranslationJsonFile(filePath, displayFileName))
+            {
+                var parsed = ParseJsonObjectLenient(File.ReadAllText(filePath))
+                    ?? throw new InvalidOperationException($"汉化文件「{sourceName}」JSON 语法有误，请检查后重试。");
+
+                string targetName = LanguageFileRegex.IsMatch(Path.GetFileName(sourceName))
+                    ? Path.GetFileName(sourceName)
+                    : "zh.json";
+                string rel = $"i18n/{targetName}";
+                string dest = PathsConfig.ResolveSafeChild(overlayDir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(filePath, dest, overwrite: true);
+
+                var keys = ExtractKeysFromObject(parsed);
+                return new StagedTranslationPackage
+                {
+                    StagingRoot = stagingRoot,
+                    OverlayRoot = overlayDir,
+                    SourceName = sourceName,
+                    DeclaredUniqueId = null,
+                    NameHints = nameHints,
+                    RelativeFiles = [rel],
+                    I18nKeys = keys
+                };
+            }
+
+            // Archive path (.zip / .7z / .rar)
+            ArchiveExtractor.ExtractSafe(
+                filePath,
+                rawDir,
+                skipEntry: rel => rel.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase),
+                onProgress: onExtractProgress);
+
+            // Peel up to 3 meaningless single-directory wrappers (e.g. "CJBCheatMenu-Chinese-1.42.0/")
+            string contentRoot = rawDir;
+            for (int depth = 0; depth < 3; depth++)
+            {
+                var files = Directory.GetFiles(contentRoot);
+                var dirs = Directory.GetDirectories(contentRoot)
+                    .Where(d => !Path.GetFileName(d).Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                if (files.Length == 0 && dirs.Length == 1)
+                {
+                    string dirName = Path.GetFileName(dirs[0]);
+                    if (dirName.Equals("i18n", StringComparison.OrdinalIgnoreCase)
+                        || dirName.Equals("assets", StringComparison.OrdinalIgnoreCase))
+                        break;
+                    nameHints.Add(dirName);
+                    contentRoot = dirs[0];
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            // Read optional manifest.json UniqueID (without copying manifest.json into overlay)
+            string manifestPath = Path.Combine(contentRoot, "manifest.json");
+            if (File.Exists(manifestPath))
+            {
+                var mObj = PluginConfigService.TryParseJsonFile(manifestPath);
+                declaredUniqueId = mObj?.Property("UniqueID", StringComparison.OrdinalIgnoreCase)?.Value?.ToString()?.Trim();
+                string? mName = mObj?.Property("Name", StringComparison.OrdinalIgnoreCase)?.Value?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(mName))
+                    nameHints.Add(mName);
+            }
+
+            var relFiles = new List<string>();
+            var i18nKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string srcFile in Directory.EnumerateFiles(contentRoot, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(contentRoot, srcFile).Replace('\\', '/');
+                if (IsBlockedRelativePath(rel))
+                    continue;
+
+                // If a bare language file like "zh.json" sits directly at root, map it into "i18n/zh.json"
+                string targetRel = (!rel.Contains('/') && LanguageFileRegex.IsMatch(rel))
+                    ? $"i18n/{rel}"
+                    : rel;
+
+                if (targetRel.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                {
+                    string rawText = File.ReadAllText(srcFile);
+                    var token = ParseJsonTokenLenient(rawText)
+                        ?? throw new InvalidOperationException($"汉化包中的「{rel}」JSON 格式损坏，已中止导入。");
+                    if (IsLikelyTranslationJsonPath(targetRel) && token is JObject jObj)
+                    {
+                        foreach (string k in ExtractKeysFromObject(jObj))
+                            i18nKeys.Add(k);
+                    }
+                }
+
+                string dest = PathsConfig.ResolveSafeChild(overlayDir, targetRel);
+                string? parent = Path.GetDirectoryName(dest);
+                if (!string.IsNullOrEmpty(parent))
+                    Directory.CreateDirectory(parent);
+                File.Copy(srcFile, dest, overwrite: true);
+                relFiles.Add(targetRel);
+            }
+
+            if (relFiles.Count == 0)
+                throw new InvalidOperationException("汉化包中未找到可应用的翻译文件（如 i18n/zh.json）。");
+
+            return new StagedTranslationPackage
+            {
+                StagingRoot = stagingRoot,
+                OverlayRoot = overlayDir,
+                SourceName = sourceName,
+                DeclaredUniqueId = string.IsNullOrWhiteSpace(declaredUniqueId) ? null : declaredUniqueId,
+                NameHints = nameHints,
+                RelativeFiles = relFiles,
+                I18nKeys = i18nKeys
+            };
+        }
+        catch
+        {
+            try { if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, recursive: true); } catch { }
+            throw;
+        }
+    }
+
+    public static (List<TranslationMatchCandidate> Candidates, bool IsHighConfidence) MatchInstalledMods(
+        StagedTranslationPackage pkg,
+        List<ModItemDto> installedMods)
+    {
+        var validMods = installedMods
+            .Where(m => !m.Broken && !string.IsNullOrWhiteSpace(m.UniqueId) && Directory.Exists(m.FolderPath))
+            .GroupBy(m => m.UniqueId, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(x => x.Enabled).First())
+            .ToList();
+
+        if (validMods.Count == 0)
+            return (new List<TranslationMatchCandidate>(), false);
+
+        // 1. Exact UniqueID match from manifest.json (if declared)
+        if (!string.IsNullOrWhiteSpace(pkg.DeclaredUniqueId))
+        {
+            var exact = validMods.FirstOrDefault(m =>
+                m.UniqueId.Equals(pkg.DeclaredUniqueId, StringComparison.OrdinalIgnoreCase));
+            if (exact != null)
+            {
+                return (new List<TranslationMatchCandidate>
+                {
+                    new()
+                    {
+                        UniqueId = exact.UniqueId,
+                        Name = exact.Name,
+                        DisplayName = string.IsNullOrWhiteSpace(exact.Alias) ? exact.Name : exact.Alias,
+                        FolderPath = exact.FolderPath,
+                        Score = 1.0,
+                        KeyScore = 1.0,
+                        NameScore = 1.0,
+                        Reason = "模组编号精确匹配"
+                    }
+                }, true);
+            }
+
+            // Declared a specific UniqueID that is NOT installed -> do not silently guess another mod
+            return (new List<TranslationMatchCandidate>(), false);
+        }
+
+        var normalizedHints = pkg.NameHints
+            .Select(NormalizeNameToken)
+            .Where(s => s.Length >= 2)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var candidates = new List<TranslationMatchCandidate>(validMods.Count);
+        foreach (var mod in validMods)
+        {
+            double keyScore = 0.0;
+            if (pkg.I18nKeys.Count >= 3)
+            {
+                var modKeys = ReadModI18nKeys(mod.FolderPath);
+                if (modKeys.Count >= 3)
+                {
+                    int inter = 0;
+                    foreach (string k in pkg.I18nKeys)
+                    {
+                        if (modKeys.Contains(k)) inter++;
+                    }
+                    if (inter >= 3)
+                    {
+                        double minCount = Math.Min(pkg.I18nKeys.Count, modKeys.Count);
+                        double unionCount = pkg.I18nKeys.Count + modKeys.Count - inter;
+                        double overlap = inter / minCount;
+                        double jaccard = inter / unionCount;
+                        keyScore = 0.65 * overlap + 0.35 * jaccard;
+                    }
+                }
+            }
+
+            double nameScore = ComputeBestNameScore(normalizedHints, mod);
+            double combined = keyScore > 0
+                ? Math.Min(1.0, keyScore * 0.85 + nameScore * 0.15)
+                : nameScore * 0.80;
+
+            string reason = keyScore >= 0.65
+                ? $"翻译词条重合度 {(int)Math.Round(keyScore * 100)}%"
+                : (nameScore >= 0.60 ? $"名称相似度 {(int)Math.Round(nameScore * 100)}%" : "已安装模组");
+
+            candidates.Add(new TranslationMatchCandidate
+            {
+                UniqueId = mod.UniqueId,
+                Name = mod.Name,
+                DisplayName = string.IsNullOrWhiteSpace(mod.Alias) ? mod.Name : mod.Alias,
+                FolderPath = mod.FolderPath,
+                Score = Math.Round(combined, 4),
+                KeyScore = Math.Round(keyScore, 4),
+                NameScore = Math.Round(nameScore, 4),
+                Reason = reason
+            });
+        }
+
+        candidates.Sort((a, b) =>
+        {
+            int c = b.Score.CompareTo(a.Score);
+            return c != 0 ? c : string.Compare(a.DisplayName, b.DisplayName, StringComparison.OrdinalIgnoreCase);
+        });
+
+        var top1 = candidates[0];
+        double gap = candidates.Count > 1 ? top1.Score - candidates[1].Score : 1.0;
+
+        bool highConfidence =
+            (top1.KeyScore >= 0.65 && gap >= 0.20)
+            || (top1.KeyScore == 0 && top1.NameScore >= 0.85 && gap >= 0.20);
+
+        return (candidates, highConfidence);
+    }
+
+    public static TranslationApplyResult ApplyStagedTranslation(StagedTranslationPackage pkg, ModItemDto targetMod)
+    {
+        if (string.IsNullOrWhiteSpace(targetMod.UniqueId) || !Directory.Exists(targetMod.FolderPath))
+            throw new InvalidOperationException("目标模组不存在或尚未安装。");
+
+        try
+        {
+            var trackedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            // Retain previously tracked translation files that still exist in the live Mod folder
+            var existingMeta = TryReadInlineMeta(targetMod.FolderPath);
+            if (existingMeta?.Files != null)
+            {
+                foreach (string prevRel in existingMeta.Files)
+                {
+                    string norm = prevRel.Replace('\\', '/').TrimStart('/');
+                    if (!IsBlockedRelativePath(norm)
+                        && File.Exists(PathsConfig.ResolveSafeChild(targetMod.FolderPath, norm)))
+                    {
+                        trackedFiles.Add(norm);
+                    }
+                }
+            }
+
+            int applied = 0;
+            foreach (string srcFile in Directory.EnumerateFiles(pkg.OverlayRoot, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(pkg.OverlayRoot, srcFile).Replace('\\', '/');
+                if (IsBlockedRelativePath(rel))
+                    continue;
+                string destFile = PathsConfig.ResolveSafeChild(targetMod.FolderPath, rel);
+                string? parent = Path.GetDirectoryName(destFile);
+                if (!string.IsNullOrEmpty(parent))
+                    Directory.CreateDirectory(parent);
+                File.Copy(srcFile, destFile, overwrite: true);
+                trackedFiles.Add(rel);
+                applied++;
+            }
+
+            if (applied == 0)
+                throw new InvalidOperationException("该汉化包中不包含可写入的翻译文件。");
+
+            WriteInlineMeta(targetMod.FolderPath, new InlineTranslationMeta
+            {
+                SourceName = pkg.SourceName,
+                AppliedAtUtc = DateTime.UtcNow,
+                Files = trackedFiles.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+            });
+
+            string displayName = string.IsNullOrWhiteSpace(targetMod.Alias) ? targetMod.Name : targetMod.Alias;
+
+            return new TranslationApplyResult
+            {
+                Ok = true,
+                TargetUniqueId = targetMod.UniqueId,
+                TargetName = displayName,
+                FileCount = applied
+            };
+        }
+        finally
+        {
+            pkg.Dispose();
+        }
+    }
+
+    public static string RegisterPendingTranslation(StagedTranslationPackage pkg)
+    {
+        // Keep pending pool bounded to avoid leaking temp folders if user abandons prompts
+        if (PendingPackages.Count >= 8)
+        {
+            foreach (var oldKey in PendingPackages.Keys.Take(PendingPackages.Count - 4))
+            {
+                if (PendingPackages.TryRemove(oldKey, out var oldPkg))
+                    oldPkg.Dispose();
+            }
+        }
+
+        string id = $"tr_{Guid.NewGuid():N}";
+        PendingPackages[id] = pkg;
+        return id;
+    }
+
+    public static TranslationApplyResult ApplyPendingTranslation(string pendingId, string targetUniqueId)
+    {
+        if (string.IsNullOrWhiteSpace(pendingId) || !PendingPackages.TryRemove(pendingId, out var pkg))
+            throw new InvalidOperationException("该汉化导入会话已过期，请重新导入汉化包。");
+
+        try
+        {
+            var scan = ModService.ScanInstalledMods(ensureDirectories: true);
+            var target = scan.Mods
+                .Where(m => !m.Broken && m.UniqueId.Equals(targetUniqueId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(m => m.Enabled)
+                .FirstOrDefault()
+                ?? throw new InvalidOperationException("未找到选中的目标模组，可能已被删除。");
+
+            return ApplyStagedTranslation(pkg, target);
+        }
+        catch
+        {
+            pkg.Dispose();
+            throw;
+        }
+    }
+
+    public static bool CancelPendingTranslation(string pendingId)
+    {
+        if (string.IsNullOrWhiteSpace(pendingId))
+            return false;
+        if (PendingPackages.TryRemove(pendingId, out var pkg))
+        {
+            pkg.Dispose();
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsLikelyTranslationJsonPath(string relPath)
+    {
+        string norm = relPath.Replace('\\', '/').TrimStart('/');
+        if (!norm.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            return false;
+        string fileName = Path.GetFileName(norm);
+        if (BlockedFileNames.Contains(fileName))
+            return false;
+        if (norm.Contains("/i18n/", StringComparison.OrdinalIgnoreCase)
+            || norm.StartsWith("i18n/", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return !norm.Contains('/') && LanguageFileRegex.IsMatch(fileName);
+    }
+
+    private static bool IsBlockedRelativePath(string relPath)
+    {
+        string norm = relPath.Replace('\\', '/').TrimStart('/');
+        if (string.IsNullOrWhiteSpace(norm))
+            return true;
+        if (norm.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase))
+            return true;
+        string fileName = Path.GetFileName(norm);
+        if (BlockedFileNames.Contains(fileName))
+            return true;
+        string ext = Path.GetExtension(fileName);
+        return BlockedExtensions.Contains(ext);
+    }
+
+    private static HashSet<string> ReadModI18nKeys(string modFolderPath)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            string i18nDir = Path.Combine(modFolderPath, "i18n");
+            if (!Directory.Exists(i18nDir))
+                return keys;
+
+            foreach (string candidate in new[] { "default.json", "zh.json", "zh-CN.json", "en.json" })
+            {
+                string full = Path.Combine(i18nDir, candidate);
+                if (!File.Exists(full)) continue;
+                var obj = PluginConfigService.TryParseJsonFile(full);
+                if (obj != null)
+                {
+                    foreach (string k in ExtractKeysFromObject(obj))
+                        keys.Add(k);
+                    if (keys.Count >= 3)
+                        return keys;
+                }
+            }
+
+            // Fallback: first .json inside i18n/
+            string? anyJson = Directory.EnumerateFiles(i18nDir, "*.json").FirstOrDefault();
+            if (anyJson != null)
+            {
+                var obj = PluginConfigService.TryParseJsonFile(anyJson);
+                if (obj != null)
+                {
+                    foreach (string k in ExtractKeysFromObject(obj))
+                        keys.Add(k);
+                }
+            }
+        }
+        catch { }
+        return keys;
+    }
+
+    private static HashSet<string> ExtractKeysFromObject(JObject obj)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prop in obj.Properties())
+        {
+            if (!string.IsNullOrWhiteSpace(prop.Name))
+                keys.Add(prop.Name.Trim());
+        }
+        return keys;
+    }
+
+    private static JToken? ParseJsonTokenLenient(string raw)
+    {
+        try
+        {
+            var settings = new JsonLoadSettings
+            {
+                CommentHandling = CommentHandling.Ignore,
+                LineInfoHandling = LineInfoHandling.Ignore
+            };
+            return JToken.Parse(raw, settings);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static JObject? ParseJsonObjectLenient(string raw) =>
+        ParseJsonTokenLenient(raw) as JObject;
+
+    private static string NormalizeNameToken(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+            return string.Empty;
+        string s = NexusSuffixRegex.Replace(raw.Trim(), "");
+        s = VersionTokenRegex.Replace(s, " ");
+        s = NoiseWordsRegex.Replace(s, " ");
+        var chars = s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray();
+        return new string(chars);
+    }
+
+    private static double ComputeBestNameScore(List<string> hints, ModItemDto mod)
+    {
+        if (hints.Count == 0)
+            return 0.0;
+
+        var targets = new List<string>(4);
+        string folderNorm = NormalizeNameToken(Path.GetFileName(mod.FolderPath));
+        string nameNorm = NormalizeNameToken(mod.Name);
+        string uidNorm = NormalizeNameToken(mod.UniqueId);
+        string uidTail = mod.UniqueId.Contains('.')
+            ? NormalizeNameToken(mod.UniqueId[(mod.UniqueId.LastIndexOf('.') + 1)..])
+            : string.Empty;
+        string aliasNorm = NormalizeNameToken(mod.Alias);
+
+        if (folderNorm.Length >= 2) targets.Add(folderNorm);
+        if (nameNorm.Length >= 2) targets.Add(nameNorm);
+        if (uidNorm.Length >= 2) targets.Add(uidNorm);
+        if (uidTail.Length >= 2) targets.Add(uidTail);
+        if (aliasNorm.Length >= 2) targets.Add(aliasNorm);
+
+        double best = 0.0;
+        foreach (string hint in hints)
+        {
+            foreach (string target in targets)
+            {
+                if (hint == target)
+                    return 1.0;
+
+                double sim;
+                if (target.Contains(hint, StringComparison.Ordinal) || hint.Contains(target, StringComparison.Ordinal))
+                {
+                    int minLen = Math.Min(hint.Length, target.Length);
+                    int maxLen = Math.Max(hint.Length, target.Length);
+                    sim = 0.72 + 0.25 * ((double)minLen / maxLen);
+                }
+                else
+                {
+                    int dist = LevenshteinDistance(hint, target);
+                    int maxLen = Math.Max(hint.Length, target.Length);
+                    sim = maxLen > 0 ? Math.Max(0.0, 1.0 - (double)dist / maxLen) : 0.0;
+                }
+                if (sim > best) best = sim;
+            }
+        }
+        return best;
+    }
+
+    private static int LevenshteinDistance(string a, string b)
+    {
+        int n = a.Length;
+        int m = b.Length;
+        if (n == 0) return m;
+        if (m == 0) return n;
+
+        int[] prev = new int[m + 1];
+        int[] curr = new int[m + 1];
+        for (int j = 0; j <= m; j++) prev[j] = j;
+
+        for (int i = 1; i <= n; i++)
+        {
+            curr[0] = i;
+            for (int j = 1; j <= m; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                curr[j] = Math.Min(Math.Min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            (prev, curr) = (curr, prev);
+        }
+        return prev[m];
+    }
+}

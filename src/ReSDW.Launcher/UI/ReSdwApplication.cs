@@ -156,11 +156,11 @@ public sealed class ReSdwApplication : Application
                 intent.SetType("*/*");
                 if (requestCode == AndroidPlatformBridge.RequestPickModProfile)
                 {
-                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/json", "text/plain", "application/zip", "application/octet-stream" });
+                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/json", "text/plain", "application/zip", "application/vnd.rar", "application/x-rar-compressed", "application/octet-stream" });
                 }
                 else
                 {
-                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/zip", "application/x-7z-compressed", "application/octet-stream" });
+                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/zip", "application/x-7z-compressed", "application/vnd.rar", "application/x-rar-compressed", "application/rar", "application/json", "application/octet-stream" });
                 }
                 if (requestCode != AndroidPlatformBridge.RequestPickSmapiArchive &&
                     requestCode != AndroidPlatformBridge.RequestPickModProfile)

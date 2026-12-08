@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../theme/palettes.dart';
+import '../utils/formatters.dart';
 import '../widgets/launcher_update_dialog.dart';
 import '../widgets/md3_components.dart';
 
@@ -47,7 +48,7 @@ class SettingsPage extends StatelessWidget {
       case 'lava':
         return '熔岩晚霞';
       default:
-        return systemTheme?.supported == true ? '跟随壁纸配色' : '晨光鼠尾草';
+        return systemTheme?.supported == true ? '跟随壁纸配色' : '林间晨雾';
     }
   }
 
@@ -222,7 +223,6 @@ class SettingsPage extends StatelessWidget {
           left: 0,
           right: 0,
           child: const PinnedBlurHeader(
-            enableGpuBlur: false,
             child: ResponsiveCenter(
               maxWidth: 760,
               child: ScreenHeader(

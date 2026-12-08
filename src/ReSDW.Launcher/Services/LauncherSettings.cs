@@ -32,10 +32,6 @@ public sealed class LauncherSettings
     [JsonProperty("downloadMirror")]
     public string DownloadMirror { get; set; } = "auto"; // auto | cnb | r2 | github
 
-    // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
-    // [JsonProperty("activeProfile")]
-    // public string ActiveProfile { get; set; } = "默认配置";
-
     [JsonProperty("onboardingCompleted")]
     public bool OnboardingCompleted { get; set; } = false;
 

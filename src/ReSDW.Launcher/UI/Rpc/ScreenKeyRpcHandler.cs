@@ -58,13 +58,6 @@ public sealed class ScreenKeyRpcHandler
                 return true;
             }
 
-            case "decodeScreenKeyShareCode":
-            {
-                var decoded = ScreenKeyService.DecodePresetShareCode(payload["code"]?.ToString() ?? "");
-                resultTask = Task.FromResult<object?>(new { ok = true, preset = decoded });
-                return true;
-            }
-
             default:
                 resultTask = Task.FromResult<object?>(null);
                 return false;

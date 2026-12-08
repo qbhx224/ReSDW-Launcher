@@ -5,7 +5,6 @@ import '../api/launcher_api.dart';
 class Responsive {
   static double width(BuildContext context) => MediaQuery.sizeOf(context).width;
   static bool isTablet(BuildContext context) => width(context) >= 720;
-  static bool isWideTablet(BuildContext context) => width(context) >= 1040;
   static double hPad(BuildContext context) => isTablet(context) ? 28.0 : 20.0;
 }
 
@@ -129,7 +128,6 @@ class GlassSurfaceCard extends StatelessWidget {
   final double borderWidth;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
-  final bool lightweight;
 
   const GlassSurfaceCard({
     super.key,
@@ -141,7 +139,6 @@ class GlassSurfaceCard extends StatelessWidget {
     this.borderWidth = 1.0,
     this.onTap,
     this.onLongPress,
-    this.lightweight = false,
   });
 
   @override
@@ -243,13 +240,11 @@ class HeaderActionButton extends StatelessWidget {
 class PinnedBlurHeader extends StatelessWidget {
   final Widget child;
   final double bottomFade;
-  final bool enableGpuBlur;
 
   const PinnedBlurHeader({
     super.key,
     required this.child,
     this.bottomFade = 16,
-    this.enableGpuBlur = false,
   });
 
   @override

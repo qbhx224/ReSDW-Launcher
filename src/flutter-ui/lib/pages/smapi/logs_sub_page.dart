@@ -301,7 +301,6 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   children: [
                     for (final issue in _issues)
                       GlassSurfaceCard(
-                        lightweight: true,
                         padding: const EdgeInsets.all(14),
                         tintColor: issue.severity == 'error'
                             ? cs.errorContainer.withValues(alpha: 0.55)
@@ -372,7 +371,6 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 const SizedBox(height: 14),
               ] else if (!_loading && _errorCount == 0 && _totalLines > 5) ...[
                 GlassSurfaceCard(
-                  lightweight: true,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   tintColor: cs.primaryContainer,
                   child: Row(

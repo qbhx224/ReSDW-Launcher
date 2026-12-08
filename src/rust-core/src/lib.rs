@@ -47,7 +47,7 @@ fn ffi_guard<F: FnOnce() -> *mut c_char>(f: F) -> *mut c_char {
 
 #[no_mangle]
 pub extern "C" fn resdw_core_version() -> *mut c_char {
-    ffi_guard(|| CString::new("resdw_core/0.2.0").unwrap().into_raw())
+    ffi_guard(|| CString::new("resdw_core/0.3.0").unwrap().into_raw())
 }
 
 #[no_mangle]
@@ -111,6 +111,15 @@ pub extern "C" fn resdw_extract_archive_safe(
     archive_path: *const c_char,
     out_dir: *const c_char,
 ) -> *mut c_char {
+    resdw_extract_archive_safe_progress(archive_path, out_dir, None)
+}
+
+#[no_mangle]
+pub extern "C" fn resdw_extract_archive_safe_progress(
+    archive_path: *const c_char,
+    out_dir: *const c_char,
+    on_progress: Option<archive::ExtractProgressCallback>,
+) -> *mut c_char {
     ffi_guard(|| {
         let (Some(arc), Some(out)) = (cstr_to_str(archive_path), cstr_to_str(out_dir)) else {
             return to_c_json(&archive::ArchiveExtractResult {
@@ -119,7 +128,11 @@ pub extern "C" fn resdw_extract_archive_safe(
                 error: Some("Invalid path pointer".to_string()),
             });
         };
-        let res = archive::extract_archive_safe(Path::new(arc), Path::new(out));
+        let res = archive::extract_archive_safe_with_progress(
+            Path::new(arc),
+            Path::new(out),
+            on_progress,
+        );
         to_c_json(&res)
     })
 }

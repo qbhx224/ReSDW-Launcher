@@ -24,6 +24,8 @@ public sealed class ModCompatEvaluationDto
     [JsonProperty("suggestion")] public string Suggestion { get; init; } = "";
     [JsonProperty("minSmapiVersion")] public string? MinSmapiVersion { get; init; }
     [JsonProperty("smapiTooOld")] public bool SmapiTooOld { get; init; }
+    [JsonProperty("testedMaxVersion")] public string? TestedMaxVersion { get; init; }
+    [JsonProperty("untestedVersion")] public bool UntestedVersion { get; init; }
     [JsonProperty("plugins")] public List<ModCompatPluginActionDto> Plugins { get; init; } = [];
 }
 
@@ -66,6 +68,8 @@ public static class ModCompatService
         ["TitleExitButton"] = "主界面退出按钮"
     };
     private static readonly object CatalogLock = new();
+    private static readonly System.Text.RegularExpressions.Regex CalendarVersionPattern =
+        new(@"^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static Catalog? _catalog;
 
     public static bool TryUpdateCacheFromRemote(string rawJson, string expectedSha256)
@@ -79,6 +83,10 @@ public static class ModCompatService
 
         lock (CatalogLock)
         {
+            Catalog baseline = LoadBaselineCatalog();
+            if (IsOlderCalendarVersion(catalog.Version, baseline.Version))
+                return true;
+
             try
             {
                 AtomicFile.WriteAllText(PathsConfig.ModCompatPath, rawJson);
@@ -248,7 +256,21 @@ public static class ModCompatService
 
         bool hasIssue = mod.Enabled && needsAction;
         string reason = rule.Reason ?? "";
-        if (status == "ready")
+        string suggestion = status == "ready" ? "" : rule.Suggestion ?? "";
+        string? testedMaxVersion = GetTestedMaxVersion(rule);
+        bool untestedVersion = testedMaxVersion is not null && CompareVersions(mod.Version, testedMaxVersion) > 0;
+
+        if (untestedVersion && status is ("ready" or "verified"))
+        {
+            status = "untested_version";
+            hasIssue = false;
+            title = "新版本尚未实测适配";
+            reason = $"已实测版本上限为 v{testedMaxVersion}，当前安装的是 v{mod.Version}。";
+            if (plugins.Count > 0)
+                reason += $"配套兼容性补丁（{string.Join("、", plugins.Select(p => p.PluginName))}）已开启，但新版尚未完成手机端验证。";
+            suggestion = "如遇界面异常或闪退，建议先回退至已验证版本，或等待兼容性补丁更新。";
+        }
+        else if (status == "ready")
         {
             if (plugins.Count > 0)
                 reason = $"已开启配套兼容性补丁（{string.Join("、", plugins.Select(p => p.PluginName))}），可放心使用。";
@@ -262,24 +284,37 @@ public static class ModCompatService
             HasIssue = hasIssue,
             Title = title,
             Reason = reason,
-            Suggestion = status == "ready" ? "" : rule.Suggestion ?? "",
+            Suggestion = suggestion,
             MinSmapiVersion = minSmapi,
             SmapiTooOld = smapiTooOld,
+            TestedMaxVersion = testedMaxVersion,
+            UntestedVersion = untestedVersion,
             Plugins = plugins
         };
     }
 
-    private static Rule? FindRule(Catalog catalog, ModItemDto mod)
+    internal static string? GetTestedMaxVersion(string uniqueId, string installedVersion) =>
+        GetTestedMaxVersion(FindRule(GetCatalog(), uniqueId, installedVersion));
+
+    private static string? GetTestedMaxVersion(Rule? rule) =>
+        rule is { Status: not "incompatible", TestedMaxVersion: { } version } && !string.IsNullOrWhiteSpace(version)
+            ? version.Trim()
+            : null;
+
+    private static Rule? FindRule(Catalog catalog, ModItemDto mod) =>
+        mod.Broken ? null : FindRule(catalog, mod.UniqueId, mod.Version);
+
+    private static Rule? FindRule(Catalog catalog, string uniqueId, string installedVersion)
     {
-        if (mod.Broken || string.IsNullOrWhiteSpace(mod.UniqueId) || !catalog.Rules.TryGetValue(mod.UniqueId.Trim(), out var rules))
+        if (string.IsNullOrWhiteSpace(uniqueId) || !catalog.Rules.TryGetValue(uniqueId.Trim(), out var rules))
             return null;
 
         return rules.FirstOrDefault(rule =>
-            (string.IsNullOrWhiteSpace(rule.MinModVersion) || CompareVersions(mod.Version, rule.MinModVersion) >= 0) &&
-            (string.IsNullOrWhiteSpace(rule.MaxModVersion) || CompareVersions(mod.Version, rule.MaxModVersion) <= 0));
+            (string.IsNullOrWhiteSpace(rule.MinModVersion) || CompareVersions(installedVersion, rule.MinModVersion) >= 0) &&
+            (string.IsNullOrWhiteSpace(rule.MaxModVersion) || CompareVersions(installedVersion, rule.MaxModVersion) <= 0));
     }
 
-    private static int CompareVersions(string? leftVersion, string? rightVersion)
+    internal static int CompareVersions(string? leftVersion, string? rightVersion)
     {
         leftVersion = leftVersion?.Trim() ?? "";
         rightVersion = rightVersion?.Trim() ?? "";
@@ -326,10 +361,12 @@ public static class ModCompatService
             if (_catalog is not null)
                 return _catalog;
 
+            Catalog baseline = LoadBaselineCatalog();
             try
             {
                 if (File.Exists(PathsConfig.ModCompatPath)
-                    && ParseCatalog(File.ReadAllText(PathsConfig.ModCompatPath)) is { } cached)
+                    && ParseCatalog(File.ReadAllText(PathsConfig.ModCompatPath)) is { } cached
+                    && !IsOlderCalendarVersion(cached.Version, baseline.Version))
                     return _catalog = cached;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -337,12 +374,22 @@ public static class ModCompatService
                 PathsConfig.AppendLauncherLog($"Compatibility cache unavailable: {ex.Message}");
             }
 
-            using Stream? resource = typeof(ModCompatService).Assembly.GetManifestResourceStream(BaselineResource);
-            using StreamReader? reader = resource is null ? null : new StreamReader(resource);
-            return _catalog = (reader is null ? null : ParseCatalog(reader.ReadToEnd()))
-                ?? new Catalog("", new Dictionary<string, List<Rule>>(StringComparer.OrdinalIgnoreCase));
+            return _catalog = baseline;
         }
     }
+
+    private static Catalog LoadBaselineCatalog()
+    {
+        using Stream? resource = typeof(ModCompatService).Assembly.GetManifestResourceStream(BaselineResource);
+        using StreamReader? reader = resource is null ? null : new StreamReader(resource);
+        return (reader is null ? null : ParseCatalog(reader.ReadToEnd()))
+            ?? new Catalog("", new Dictionary<string, List<Rule>>(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static bool IsOlderCalendarVersion(string candidate, string baseline) =>
+        CalendarVersionPattern.IsMatch(candidate)
+        && CalendarVersionPattern.IsMatch(baseline)
+        && CompareVersions(candidate, baseline) < 0;
 
     private static Catalog? ParseCatalog(string rawJson)
     {
@@ -403,6 +450,7 @@ public static class ModCompatService
         public string? MinSmapiVersion { get; set; }
         public string? MinModVersion { get; set; }
         public string? MaxModVersion { get; set; }
+        public string? TestedMaxVersion { get; set; }
         public string[]? RecommendedPlugins { get; set; }
         public string? Title { get; set; }
         public string? Reason { get; set; }

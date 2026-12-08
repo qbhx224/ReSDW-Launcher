@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using Android.App;
 using Android.Content;
@@ -40,6 +41,7 @@ public class SMAPIActivity : AndroidGameActivity
     // --- StardewValley.MainActivity contract members (rewritten by ActivityMemberRewriter) ---
     public bool IsDoingStorageMigration;
 
+    private readonly Dictionary<BroadcastReceiver, SafeScreenReceiver> _safeReceivers = new();
     private Assembly? _gameAssembly;
     private StartupOverlay? _startupOverlay;
     private MemoryMonitorOverlay? _memoryOverlay;
@@ -68,6 +70,7 @@ public class SMAPIActivity : AndroidGameActivity
         // avoiding .NET 9.0.10+ Mono rejection of MonoMod's malformed IgnoresAccessChecksTo attribute.
         System.Environment.SetEnvironmentVariable("MONOMOD_DMDType", "dm");
         MonoMod.Switches.SetSwitchValue(MonoMod.Switches.DMDType, "dm");
+        DroitongCompatibility.EnsureMonoModPlatformDetection();
         InstallConsoleLogBridge();
         PathsConfig.AppendLauncherLog(
             $"SMAPIActivity.OnCreate: RenderOnUIThread={RenderOnUIThread}, MONO_GC_PARAMS={System.Environment.GetEnvironmentVariable("MONO_GC_PARAMS") ?? "(unset)"}");
@@ -133,6 +136,7 @@ public class SMAPIActivity : AndroidGameActivity
         }
 
         // 6. Hand off cleanly to SMAPI-Android via standard CLI arguments (zero SMAPI monkey-patching)
+        RotatePreviousSmapiLog();
         var smapiAssembly = Assembly.LoadFrom(PathsConfig.SmapiDllPath);
         var programType = smapiAssembly.GetType("StardewModdingAPI.Program")
             ?? throw new InvalidOperationException("StardewModdingAPI.Program not found");
@@ -164,11 +168,16 @@ public class SMAPIActivity : AndroidGameActivity
             try
             {
                 const BindingFlags StaticMembers = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-                var loaderType = smapiAssembly.GetType("StardewModdingAPI.Mobile.AndroidModLoaderManager");
-                var contentType = smapiAssembly.GetType("StardewModdingAPI.Mobile.AndroidContentLoaderManager");
-                var modStatusProperty = loaderType?.GetProperty("CurrentStatus", StaticMembers);
+                var loaderType = smapiAssembly.GetType("StardewModdingAPI.AndroidRuntime.Loading.AndroidModBootCoordinator")
+                    ?? smapiAssembly.GetType("StardewModdingAPI.Mobile.AndroidModLoaderManager");
+                var contentType = smapiAssembly.GetType("StardewModdingAPI.AndroidRuntime.Loading.AndroidContentBootGate")
+                    ?? smapiAssembly.GetType("StardewModdingAPI.Mobile.AndroidContentLoaderManager");
+                var modStatusProperty = loaderType?.GetProperty("Phase", StaticMembers)
+                    ?? loaderType?.GetProperty("CurrentStatus", StaticMembers);
                 var contentStateField = contentType?.GetField("LoadState", StaticMembers);
-                var contentStateProperty = contentStateField == null ? contentType?.GetProperty("LoadState", StaticMembers) : null;
+                var contentStateProperty = contentStateField == null
+                    ? (contentType?.GetProperty("State", StaticMembers) ?? contentType?.GetProperty("LoadState", StaticMembers))
+                    : null;
                 object? ReadContentState() => contentStateField?.GetValue(null) ?? contentStateProperty?.GetValue(null);
 
                 var modStatus = modStatusProperty?.GetValue(null);
@@ -190,7 +199,8 @@ public class SMAPIActivity : AndroidGameActivity
                 }
                 PathsConfig.AppendLauncherLog($"BootWatchdog(5s): ModLoader={modStatus}, ContentLoader={contentState}, View=({viewInfo})");
 
-                var activityTool = smapiAssembly.GetType("StardewModdingAPI.Mobile.SMAPIActivityTool");
+                var activityTool = smapiAssembly.GetType("StardewModdingAPI.AndroidRuntime.Host.AndroidHostActivity")
+                    ?? smapiAssembly.GetType("StardewModdingAPI.Mobile.SMAPIActivityTool");
                 if (_startupReadyReported || activityTool?.GetMethod("ReportStartupProgress", StaticMembers) != null)
                     return;
 
@@ -363,17 +373,49 @@ public class SMAPIActivity : AndroidGameActivity
         _startupOverlay?.Attach();
     }
 
+    public override Intent? RegisterReceiver(BroadcastReceiver? receiver, IntentFilter? filter)
+    {
+        if (receiver != null && ShouldWrapScreenReceiver(receiver))
+        {
+            var wrapped = WrapScreenReceiver(receiver);
+            return base.RegisterReceiver(wrapped, filter);
+        }
+        return base.RegisterReceiver(receiver, filter);
+    }
+
+    private static bool ShouldWrapScreenReceiver(BroadcastReceiver receiver) =>
+        receiver is not SafeScreenReceiver
+        && receiver.GetType().Name.Contains("ScreenReceiver", StringComparison.Ordinal);
+
+    private SafeScreenReceiver WrapScreenReceiver(BroadcastReceiver receiver)
+    {
+        lock (_safeReceivers)
+        {
+            if (_safeReceivers.TryGetValue(receiver, out var existing))
+                return existing;
+            var wrapped = new SafeScreenReceiver(receiver);
+            _safeReceivers[receiver] = wrapped;
+            return wrapped;
+        }
+    }
+
     public override void UnregisterReceiver(BroadcastReceiver? receiver)
     {
         if (receiver == null) return;
+        BroadcastReceiver target = receiver;
+        lock (_safeReceivers)
+        {
+            if (_safeReceivers.Remove(receiver, out var wrapped))
+                target = wrapped;
+        }
         try
         {
-            base.UnregisterReceiver(receiver);
+            base.UnregisterReceiver(target);
         }
         catch (Java.Lang.IllegalArgumentException ex)
         {
             // ColorOS / OplusScrollToTopManager$ unregister crash guard
-            string name = receiver.Class?.Name ?? string.Empty;
+            string name = target.Class?.Name ?? string.Empty;
             if (name.StartsWith("android.view.OplusScrollToTopManager$", StringComparison.Ordinal))
             {
                 PathsConfig.AppendLauncherLog($"Suppressed ColorOS UnregisterReceiver crash: {name}");
@@ -422,7 +464,10 @@ public class SMAPIActivity : AndroidGameActivity
     {
         base.OnTrimMemory(level);
         if (level >= TrimMemory.RunningLow)
-            MemoryMonitorOverlay.TrimMemory();
+        {
+            PathsConfig.AppendLauncherLog($"SMAPIActivity.OnTrimMemory: level={level} ({(int)level})");
+            MemoryMonitorOverlay.TrimMemoryAsync();
+        }
     }
 
     protected override void OnDestroy()
@@ -448,13 +493,43 @@ public class SMAPIActivity : AndroidGameActivity
             }
             else
             {
+                var sw = Stopwatch.StartNew();
                 game1Type?.GetMethod("OnAppPause", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(game1, null);
+                long pauseMs = sw.ElapsedMilliseconds;
                 game1Type?.GetMethod("emergencyBackup", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(null, null);
+                long totalMs = sw.ElapsedMilliseconds;
+                long backupMs = totalMs - pauseMs;
+                if (totalMs >= 300)
+                {
+                    PathsConfig.AppendLauncherLog(
+                        $"SMAPIActivity.OnPause slow: total={totalMs}ms (onAppPause={pauseMs}ms, emergencyBackup={backupMs}ms)");
+                }
             }
         }
         catch (Exception ex)
         {
             PathsConfig.AppendLauncherLog($"Game lifecycle dispatch error: {ex.Message}");
+        }
+    }
+
+    private static void RotatePreviousSmapiLog()
+    {
+        try
+        {
+            string latest = PathsConfig.LatestSmapiLogPath;
+            if (!File.Exists(latest))
+                return;
+
+            var info = new FileInfo(latest);
+            if (info.Length <= 0)
+                return;
+
+            Directory.CreateDirectory(PathsConfig.ErrorLogsDir);
+            File.Copy(latest, PathsConfig.PreviousSmapiLogPath, overwrite: true);
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"RotatePreviousSmapiLog skipped: {ex.Message}");
         }
     }
 

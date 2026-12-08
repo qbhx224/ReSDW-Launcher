@@ -15,8 +15,6 @@ public static class PluginConfigService
         ModFixService.FindPluginDirectory("SmartSaveBackup") ??
         ModFixService.FindPluginDirectory("DisableSaveBackup");
 
-    public static bool IsSaveBackupPluginInstalled() => FindSaveBackupPlugin() != null;
-
     public static (string QuickSavesDir, string RollingBackupsDir)? TryGetSaveBackupDirs() =>
         FindSaveBackupPlugin() is { } dir
             ? (Path.Combine(dir, "quicksaves"), Path.Combine(dir, "rolling"))
@@ -157,9 +155,6 @@ public static class PluginConfigService
         return schema;
     }
 
-    public static QuickSaveSnapshotDto? ReadQuickSaveSnapshot(string saveFolderName) =>
-        ReadQuickSaveSnapshot(null, saveFolderName);
-
     public static QuickSaveSnapshotDto? ReadQuickSaveSnapshot(string? quickSavesDir, string saveFolderName)
     {
         try
@@ -175,9 +170,6 @@ public static class PluginConfigService
             return null;
         }
     }
-
-    public static (bool Exists, string ModifiedText) CheckMorningRollingBackup(string saveFolderName) =>
-        CheckMorningRollingBackup(null, saveFolderName);
 
     public static (bool Exists, string ModifiedText) CheckMorningRollingBackup(string? rollingBackupsDir, string saveFolderName)
     {

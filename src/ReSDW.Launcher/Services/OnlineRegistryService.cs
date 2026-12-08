@@ -35,10 +35,12 @@ public static class OnlineRegistryService
 
     private static readonly object CacheLock = new();
     private static readonly SemaphoreSlim CompatUpdateGate = new(1, 1);
+    private static readonly TimeSpan RegistryFetchTimeout = TimeSpan.FromSeconds(10);
     private static JObject? _cachedRawRegistry;
     private static DateTime _cacheAtUtc = DateTime.MinValue;
     private static MirrorEndpoint? _lastWorkingMirror;
     private static List<MirrorEndpoint> _dynamicMirrors = new();
+    private static Task<(JObject registry, MirrorEndpoint usedMirror)>? _inFlightRegistryFetch;
 
     static OnlineRegistryService()
     {
@@ -97,8 +99,25 @@ public static class OnlineRegistryService
         }).ToList();
     }
 
+    private static string FormatNetworkError(Exception ex)
+    {
+        if (ex is OperationCanceledException)
+            return "连接超时";
+        if (ex is HttpRequestException httpEx)
+        {
+            if (httpEx.StatusCode is { } code)
+                return $"HTTP {(int)code}";
+            if (httpEx.InnerException is not null && !string.IsNullOrWhiteSpace(httpEx.InnerException.Message))
+                return httpEx.InnerException.Message;
+        }
+        return ex.Message;
+    }
+
     private static async Task<(JObject registry, MirrorEndpoint usedMirror)> FetchRawRegistryAsync(bool forceRefresh)
     {
+        Task<(JObject registry, MirrorEndpoint usedMirror)> inFlight;
+        bool isOwner = false;
+
         lock (CacheLock)
         {
             if (!forceRefresh && _cachedRawRegistry != null &&
@@ -107,8 +126,39 @@ public static class OnlineRegistryService
             {
                 return ((JObject)_cachedRawRegistry.DeepClone(), _lastWorkingMirror);
             }
+
+            if (_inFlightRegistryFetch != null)
+            {
+                inFlight = _inFlightRegistryFetch;
+            }
+            else
+            {
+                inFlight = FetchRawRegistryCoreAsync();
+                _inFlightRegistryFetch = inFlight;
+                isOwner = true;
+            }
         }
 
+        try
+        {
+            var result = await inFlight;
+            return ((JObject)result.registry.DeepClone(), result.usedMirror);
+        }
+        finally
+        {
+            if (isOwner)
+            {
+                lock (CacheLock)
+                {
+                    if (ReferenceEquals(_inFlightRegistryFetch, inFlight))
+                        _inFlightRegistryFetch = null;
+                }
+            }
+        }
+    }
+
+    private static async Task<(JObject registry, MirrorEndpoint usedMirror)> FetchRawRegistryCoreAsync()
+    {
         var mirrors = GetOrderedMirrors();
         var errors = new List<string>();
 
@@ -117,7 +167,7 @@ public static class OnlineRegistryService
             string url = $"{mirror.BaseUrl}/registry.json";
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                using var cts = new CancellationTokenSource(RegistryFetchTimeout);
                 using var resp = await Http.GetAsync(url, cts.Token);
                 resp.EnsureSuccessStatusCode();
                 string json = await resp.Content.ReadAsStringAsync(cts.Token);
@@ -148,8 +198,9 @@ public static class OnlineRegistryService
             }
             catch (Exception ex)
             {
-                errors.Add($"{mirror.Name}: {ex.Message}");
-                PathsConfig.AppendLauncherLog($"Registry fetch failed on {mirror.Id} ({url}): {ex.Message}");
+                string readable = FormatNetworkError(ex);
+                errors.Add($"{mirror.Name}: {readable}");
+                PathsConfig.AppendLauncherLog($"Registry fetch failed on {mirror.Id} ({url}): {readable}");
             }
         }
 
@@ -348,7 +399,7 @@ public static class OnlineRegistryService
         var plugins = raw["plugins"] as JArray;
         var target = plugins?.OfType<JObject>()
             .FirstOrDefault(p => string.Equals(p["id"]?.ToString(), pluginId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new FileNotFoundException($"在线仓库中未找到插件: {pluginId}");
+            ?? throw new FileNotFoundException($"在线仓库中未找到兼容性补丁：{pluginId}");
 
         string relPath = target["path"]?.ToString() ?? "";
         string expectedSha = target["sha256"]?.ToString() ?? "";
@@ -486,7 +537,7 @@ public static class OnlineRegistryService
             var sw = Stopwatch.StartNew();
             try
             {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                using var cts = new CancellationTokenSource(RegistryFetchTimeout);
                 using var req = new HttpRequestMessage(HttpMethod.Get, $"{m.BaseUrl}/registry.json");
                 using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
                 sw.Stop();
@@ -560,8 +611,9 @@ public static class OnlineRegistryService
             catch (Exception ex)
             {
                 AtomicFile.TryDeleteFile(destPath);
-                errors.Add($"{mirror.Name}: {ex.Message}");
-                PathsConfig.AppendLauncherLog($"Download failed via {mirror.Id} ({url}): {ex.Message}");
+                string readable = FormatNetworkError(ex);
+                errors.Add($"{mirror.Name}: {readable}");
+                PathsConfig.AppendLauncherLog($"Download failed via {mirror.Id} ({url}): {readable}");
             }
         }
 
@@ -576,8 +628,9 @@ public static class OnlineRegistryService
             catch (Exception ex)
             {
                 AtomicFile.TryDeleteFile(destPath);
-                errors.Add($"备用直链: {ex.Message}");
-                PathsConfig.AppendLauncherLog($"Download failed via fallback URL ({extraFallbackUrl}): {ex.Message}");
+                string readable = FormatNetworkError(ex);
+                errors.Add($"备用直链: {readable}");
+                PathsConfig.AppendLauncherLog($"Download failed via fallback URL ({extraFallbackUrl}): {readable}");
             }
         }
 
@@ -599,7 +652,7 @@ public static class OnlineRegistryService
         catch (Exception ex)
         {
             AtomicFile.TryDeleteFile(destPath);
-            throw new IOException($"下载失败：{ex.Message}", ex);
+            throw new IOException($"下载失败：{FormatNetworkError(ex)}", ex);
         }
     }
 

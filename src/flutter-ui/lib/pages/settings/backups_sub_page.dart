@@ -31,12 +31,6 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     if (_backups == null) _reload();
   }
 
-  static String _fmtSize(int bytes) {
-    if (bytes <= 0) return '0 KB';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
-  }
-
   Future<void> _reload() async {
     final request = ++_listRequest;
     final onBackupsChanged = widget.onBackupsChanged;
@@ -94,11 +88,12 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
 
   Future<void> _delete(BackupListItem bk) async {
     if (_busy) return;
+    final size = formatBytes(bk.sizeBytes, showBytes: false, kbDecimals: 0, mbDecimals: 2);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('删除备份'),
-        content: Text('将永久删除备份「${bk.name}」(${_fmtSize(bk.sizeBytes)})，删除后无法恢复。'),
+        content: Text('将永久删除备份「${bk.name}」($size)，删除后无法恢复。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(
@@ -230,7 +225,8 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${_fmtSize(bk.sizeBytes)}${bk.gameVersion.isNotEmpty ? ' · v${bk.gameVersion}' : ''} · ${bk.fileName}',
+                          '${formatBytes(bk.sizeBytes, showBytes: false, kbDecimals: 0, mbDecimals: 2)}'
+                          '${bk.gameVersion.isNotEmpty ? ' · v${bk.gameVersion}' : ''} · ${bk.fileName}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontFamily: 'monospace'),

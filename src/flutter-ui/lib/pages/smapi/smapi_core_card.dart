@@ -51,13 +51,6 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
     super.dispose();
   }
 
-  static String _fmtSize(int bytes) {
-    if (bytes <= 0) return '';
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
-  }
-
   Future<void> _checkAndUpdateSmapi() async {
     if (_checking || _downloading) return;
     LauncherApi.instance.haptic();
@@ -91,7 +84,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
       return;
     }
 
-    final sizeStr = _fmtSize(remoteSmapi.sizeBytes);
+    final sizeStr = formatBytes(remoteSmapi.sizeBytes, hideZero: true, mbDecimals: 2);
     final sizeLabel = sizeStr.isNotEmpty ? '（$sizeStr）' : '';
 
     // Not installed yet -> confirm cloud version and download

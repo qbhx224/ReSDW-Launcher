@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
@@ -37,6 +38,9 @@ class ModsPage extends StatefulWidget {
   final List<ModItem> mods;
   final ModProfilesState profiles;
   final String initialFilter;
+  final ModUpdateCheckResult? modUpdates;
+  final bool checkingModUpdates;
+  final ValueChanged<ModUpdateCheckResult>? onModUpdatesChanged;
   final Future<void> Function() onRefresh;
   final Future<void> Function() onModsChanged;
   final void Function(String msg) onToast;
@@ -46,6 +50,9 @@ class ModsPage extends StatefulWidget {
     required this.mods,
     this.profiles = const ModProfilesState(),
     required this.initialFilter,
+    this.modUpdates,
+    this.checkingModUpdates = false,
+    this.onModUpdatesChanged,
     required this.onRefresh,
     required this.onModsChanged,
     required this.onToast,
@@ -56,6 +63,12 @@ class ModsPage extends StatefulWidget {
 }
 
 class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin {
+  static const double _titleHeight = 70;
+  static const double _searchHeight = 48;
+  static const double _filterHeight = 32;
+  static const double _headerSpacing = 8;
+  static const double _headerFade = 14;
+
   final _searchCtrl = TextEditingController();
   final _listCtrl = ScrollController();
   late final AnimationController _highlight;
@@ -69,22 +82,27 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
   late int _enabledCount, _disabledCount, _issueCount, _configurableCount, _contentPackCount;
   final Map<String, int> _compatIssueCounts = {};
   final Set<String> _compatActions = {};
-  late ({int all, int enabled, int disabled, int issues}) _filterCounts;
-  (List<ModItem>, String, String, bool, bool, String)? _filterKey;
+  late ({int all, int updatable, int enabled, int disabled, int issues}) _filterCounts;
+  (List<ModItem>, Map<String, ModUpdateInfo>, String, String, bool, bool, String, int)? _filterKey;
   late List<ModItem> _filtered;
 
-  late String _filter; // all | enabled | disabled | issues | compat
-  String _sortBy = 'default'; // default | recent | name | issues
+  late String _filter; // all | updatable | enabled | disabled | issues | compat
+  String _sortBy = 'default'; // default | updates | recent | name | issues
   bool _onlyConfigurable = false;
   bool _onlyContentPack = false;
   bool _showFilters = false;
   final Set<String> _expanded = {};
+  Map<String, ModUpdateInfo> _updatesById = const {};
+  Set<String> _updatePaths = const {};
+  bool _changingIgnore = false;
 
   // Multi-select batch mode
   bool _selectionMode = false;
   final Set<String> _selectedPaths = {};
   bool _batchBusy = false;
   final Map<String, bool> _optimisticEnabled = {};
+  final Map<String, String> _optimisticAliases = {};
+  int _aliasRevision = 0;
 
   /// Called by the root PopScope on system back gesture.
   /// Returns true if multi-select mode was active and has now been dismissed.
@@ -108,19 +126,25 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     _filter = widget.initialFilter;
     _countMods();
     _showFilters = _filter != 'all';
+    _syncUpdates();
   }
 
   @override
   void didUpdateWidget(covariant ModsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.initialFilter != oldWidget.initialFilter) {
-      setState(() {
-        _filter = widget.initialFilter;
-        if (_filter != 'all') _showFilters = true;
-      });
+      _filter = widget.initialFilter;
+      if (_filter != 'all') _showFilters = true;
     }
-    if (identical(widget.mods, oldWidget.mods)) return;
+    final modsChanged = !identical(widget.mods, oldWidget.mods);
+    if (modsChanged ||
+        !identical(widget.modUpdates, oldWidget.modUpdates) ||
+        widget.checkingModUpdates != oldWidget.checkingModUpdates) {
+      _syncUpdates();
+    }
+    if (!modsChanged) return;
     _optimisticEnabled.clear();
+    _optimisticAliases.clear();
     _countMods();
     if (_selectedPaths.isEmpty) return;
     // Prune deleted paths from selection
@@ -140,7 +164,88 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     super.dispose();
   }
 
-  double get _headerHeight => _showFilters ? 192 : 146;
+  double get _headerHeight => 14 + _titleHeight + _headerSpacing + _searchHeight
+      + (_showFilters ? _headerSpacing + _filterHeight : 0) + _headerFade;
+
+  void showFilter(String filter) {
+    setState(() {
+      _filter = filter;
+      if (filter != 'all') _showFilters = true;
+    });
+    if (_listCtrl.hasClients) _listCtrl.jumpTo(0);
+  }
+
+  Future<void> _chooseIgnoreMode(ModItem mod, ModUpdateInfo update) async {
+    LauncherApi.instance.haptic();
+    final mode = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.skip_next_rounded),
+              title: const Text('这次不更新'),
+              subtitle: Text('跳过 v${update.latestVersion}，有更高版本再提醒'),
+              onTap: () => Navigator.pop(sheetContext, 'version'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.notifications_off_outlined),
+              title: const Text('忽略更新'),
+              subtitle: const Text('以后不再提醒此模组更新'),
+              onTap: () => Navigator.pop(sheetContext, 'all'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || mode == null) return;
+    await _changeIgnoreRule(() => LauncherApi.instance.mods.ignoreModUpdate(
+      mod.uniqueId,
+      mode: mode,
+      version: mode == 'version' ? update.latestVersion : null,
+    ));
+  }
+
+  Future<void> _changeIgnoreRule(Future<ModUpdateCheckResult> Function() change) async {
+    if (_changingIgnore) return;
+    setState(() => _changingIgnore = true);
+    try {
+      final result = await change();
+      if (mounted) widget.onModUpdatesChanged?.call(result);
+    } catch (e) {
+      if (mounted) widget.onToast('保存更新提醒失败：${formatRpcError(e)}');
+    } finally {
+      if (mounted) setState(() => _changingIgnore = false);
+    }
+  }
+
+  void _syncUpdates() {
+    final result = widget.modUpdates;
+    final mods = result?.applicableMods(widget.mods) ?? const <String, ModItem>{};
+    final updates = {for (final id in mods.keys) id: result!.updates[id]!};
+    if (_updatesById.isEmpty && updates.isNotEmpty) _showFilters = true;
+    _updatesById = updates;
+    _updatePaths = {for (final mod in mods.values) mod.folderPath};
+    if (updates.isEmpty && _filter == 'updatable' &&
+        (result != null || !widget.checkingModUpdates)) {
+      _filter = 'all';
+    }
+  }
+
+  ModUpdateInfo? _updateFor(ModItem mod) => _updatePaths.contains(mod.folderPath)
+      ? _updatesById[mod.uniqueId.toLowerCase()]
+      : null;
+
+  Future<void> _openDownloadPage(String url) async {
+    LauncherApi.instance.haptic();
+    try {
+      await LauncherApi.instance.system.openUrl(url);
+    } catch (e) {
+      if (mounted) widget.onToast('打开下载页失败：${formatRpcError(e)}');
+    }
+  }
 
   Future<void> revealMod(String folderPath) async {
     final request = ++_revealRequest;
@@ -399,6 +504,51 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     }
   }
 
+  String _resolvedAlias(ModItem mod) {
+    final key = mod.uniqueId.trim().toLowerCase();
+    if (key.isNotEmpty && _optimisticAliases.containsKey(key)) {
+      return _optimisticAliases[key]!;
+    }
+    return mod.alias;
+  }
+
+  String _displayName(ModItem mod) {
+    final alias = _resolvedAlias(mod);
+    if (alias.isNotEmpty) return alias;
+    return mod.name.isNotEmpty ? mod.name : mod.uniqueId;
+  }
+
+  Future<void> _editModAlias(ModItem mod) async {
+    final id = mod.uniqueId.trim();
+    if (id.isEmpty) return;
+    LauncherApi.instance.haptic();
+    final currentAlias = _resolvedAlias(mod);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (_) => _ModAliasDialog(
+        originalName: mod.name,
+        initialAlias: currentAlias,
+      ),
+    );
+    if (result == null || !mounted) return;
+    final trimmed = result.trim();
+    if (trimmed == currentAlias) return;
+
+    final key = id.toLowerCase();
+    try {
+      final saved = await LauncherApi.instance.mods.setModAlias(id, trimmed);
+      if (!mounted) return;
+      setState(() {
+        _optimisticAliases[key] = saved;
+        _aliasRevision++;
+      });
+      widget.onToast(saved.isEmpty ? '已恢复默认名称' : '已将别名设为「$saved」');
+      await widget.onRefresh();
+    } catch (e) {
+      if (mounted) widget.onToast('保存别名失败：${formatRpcError(e)}');
+    }
+  }
+
   Future<void> _backupMod(ModItem mod) async {
     LauncherApi.instance.haptic('confirm');
     try {
@@ -415,7 +565,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('确认删除模组'),
-        content: Text('将永久删除「${mod.name}」，删除后无法恢复。'),
+        content: Text('将永久删除「${mod.displayName}」，删除后无法恢复。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
           FilledButton(
@@ -433,7 +583,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.mods.deleteMods([mod.folderPath]);
-      widget.onToast('已删除 ${mod.name}');
+      widget.onToast('已删除 ${mod.displayName}');
       await widget.onRefresh();
     } catch (e) {
       widget.onToast('删除失败：${formatRpcError(e)}');
@@ -493,6 +643,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
         return '名称';
       case 'issues':
         return '异常';
+      case 'updates':
+        return '更新';
       default:
         return '排序';
     }
@@ -502,6 +654,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     LauncherApi.instance.haptic();
     const options = [
       ('default', '默认顺序', '损坏置顶，已开启的模组排在前面', Icons.sort_rounded),
+      ('updates', '有更新优先', '有新版本的模组排在前面', Icons.system_update_alt_rounded),
       ('recent', '最近安装', '最新导入或刚更新的模组排在最前', Icons.schedule_rounded),
       ('name', '按名称排序', '按模组名称 A–Z 字母顺序排列', Icons.sort_by_alpha_rounded),
       ('issues', '异常优先', '优先显示兼容问题、损坏、缺前置或重复的模组', Icons.warning_amber_rounded),
@@ -512,7 +665,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
       useSafeArea: true,
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 2, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -522,7 +675,6 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
               const SizedBox(height: 12),
               for (final opt in options) ...[
                 GlassSurfaceCard(
-                  lightweight: true,
                   borderRadius: 18,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                   borderColor: _sortBy == opt.$1 ? cs.primary : null,
@@ -597,7 +749,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     if (_compatIssueCounts.isEmpty && _filter == 'compat') _filter = 'all';
   }
 
-  static bool _matchesStatus(ModItem mod, String filter) => switch (filter) {
+  bool _matchesStatus(ModItem mod, String filter) => switch (filter) {
+    'updatable' => _updateFor(mod) != null,
     'enabled' => mod.enabled,
     'disabled' => !mod.enabled,
     'issues' => mod.hasIssue,
@@ -619,14 +772,16 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     if (_onlyConfigurable && !mod.hasConfig) return false;
     if (_onlyContentPack && !mod.isContentPack) return false;
     return query.isEmpty ||
+        _resolvedAlias(mod).toLowerCase().contains(query) ||
         mod.name.toLowerCase().contains(query) ||
         mod.uniqueId.toLowerCase().contains(query) ||
         mod.author.toLowerCase().contains(query) ||
-        mod.description.toLowerCase().contains(query);
+        mod.description.toLowerCase().contains(query) ||
+        (mod.nexusId ?? '').contains(query);
   }
 
   List<ModItem> get _filteredMods {
-    final key = (widget.mods, _filter, _sortBy, _onlyConfigurable, _onlyContentPack, _query);
+    final key = (widget.mods, _updatesById, _filter, _sortBy, _onlyConfigurable, _onlyContentPack, _query, _aliasRevision);
     if (_filterKey == key) return _filtered;
     final narrowed = _query.isNotEmpty || _onlyConfigurable || _onlyContentPack;
     final candidates = narrowed
@@ -634,6 +789,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
         : widget.mods;
     _filterCounts = (
       all: candidates.length,
+      updatable: narrowed ? candidates.where((mod) => _updateFor(mod) != null).length : _updatesById.length,
       enabled: narrowed ? candidates.where((mod) => _matchesStatus(mod, 'enabled')).length : _enabledCount,
       disabled: narrowed ? candidates.where((mod) => _matchesStatus(mod, 'disabled')).length : _disabledCount,
       issues: narrowed ? candidates.where((mod) => _matchesStatus(mod, 'issues')).length : _issueCount,
@@ -645,21 +801,25 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
         case 'recent':
           final tCmp = b.installedAtMs.compareTo(a.installedAtMs);
           if (tCmp != 0) return tCmp;
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return _displayName(a).toLowerCase().compareTo(_displayName(b).toLowerCase());
         case 'name':
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return _displayName(a).toLowerCase().compareTo(_displayName(b).toLowerCase());
         case 'issues':
           final iCmp = _issueRank(b).compareTo(_issueRank(a));
           if (iCmp != 0) return iCmp;
           final bCmp = (b.broken ? 1 : 0).compareTo(a.broken ? 1 : 0);
           if (bCmp != 0) return bCmp;
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return _displayName(a).toLowerCase().compareTo(_displayName(b).toLowerCase());
+        case 'updates':
+          final updateOrder = (_updateFor(b) != null ? 1 : 0).compareTo(_updateFor(a) != null ? 1 : 0);
+          if (updateOrder != 0) return updateOrder;
+          return _displayName(a).toLowerCase().compareTo(_displayName(b).toLowerCase());
         default:
           final bCmp = (b.broken ? 1 : 0).compareTo(a.broken ? 1 : 0);
           if (bCmp != 0) return bCmp;
           final eCmp = (b.enabled ? 1 : 0).compareTo(a.enabled ? 1 : 0);
           if (eCmp != 0) return eCmp;
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          return _displayName(a).toLowerCase().compareTo(_displayName(b).toLowerCase());
       }
     });
 
@@ -683,7 +843,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     final twoColumns = isTablet && filtered.length > 1;
     final rows = twoColumns ? (filtered.length + 1) ~/ 2 : filtered.length;
     final headerHeight = _headerHeight;
-    final bannerRows = _compatIssueCounts.isEmpty ? 0 : 1;
+    final hasUpdates = _updatesById.isNotEmpty;
+    final bannerRows = (hasUpdates ? 1 : 0) + (_compatIssueCounts.isEmpty ? 0 : 1);
 
     return Stack(
       children: [
@@ -695,6 +856,17 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             padding: EdgeInsets.fromLTRB(hPad, topPad + headerHeight + 4, hPad, bottomPad + (isTablet ? 76 : 98)),
             childrenDelegate: _ModRowDelegate((context, index) {
+              if (hasUpdates && index == 0) {
+                return _ModUpdatesBanner(
+                  count: _updatesById.length,
+                  checkedAtMs: widget.modUpdates?.checkedAtMs ?? 0,
+                  filtering: _filter == 'updatable',
+                  onToggleFilter: () {
+                    LauncherApi.instance.haptic();
+                    setState(() => _filter = _filter == 'updatable' ? 'all' : 'updatable');
+                  },
+                );
+              }
               if (index < bannerRows) return _buildCompatBanner(context);
               final row = index - bannerRows;
               if (filtered.isEmpty) {
@@ -703,7 +875,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                     icon: Icons.extension_outlined,
                     title: widget.mods.isEmpty ? '还没有安装模组' : '没有找到匹配的模组',
                     subtitle: widget.mods.isEmpty
-                        ? '点击右上角 + 号可单选或多选批量导入压缩包（支持 .zip / .7z），系统会自动识别类型并检查前置。'
+                        ? '点击右上角 + 号可单选或多选批量导入压缩包（支持 .zip / .7z / .rar），系统会自动识别类型并检查前置。'
                         : '请尝试清空搜索内容或切换筛选条件。',
                   ),
                 );
@@ -738,15 +910,14 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
           left: 0,
           right: 0,
           child: PinnedBlurHeader(
-            bottomFade: 14,
+            bottomFade: _headerFade,
             child: ResponsiveCenter(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                // Fixed height (56dp) keeps the search bar 100% stationary when toggling multi-select
                 SizedBox(
-                  height: 56,
+                  height: _titleHeight,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
                     layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -759,7 +930,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                     child: _selectionMode
                         ? SizedBox(
                             key: const ValueKey('batch_hdr'),
-                            height: 56,
+                            height: _titleHeight,
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
@@ -799,53 +970,31 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                               ],
                             ),
                           )
-                        : SizedBox(
+                        : _ModPageHeader(
                             key: const ValueKey('normal_hdr'),
-                            height: 56,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: ScreenHeader(
-                                title: 'Mod 管理',
-                                subtitle: widget.profiles.isCustomUnsaved
-                                    ? '临时调整 · 已开 $_enabledCount / ${widget.mods.length}'
-                                    : widget.profiles.activeProfile != null &&
-                                            widget.profiles.activeProfileId != 'default'
-                                        ? '${widget.profiles.activeProfile!.name} · 已开 $_enabledCount / ${widget.mods.length}'
-                                        : '共 ${widget.mods.length} 个模组 · 已开 $_enabledCount 个',
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    HeaderActionButton(
-                                      icon: Icons.layers_outlined,
-                                      tooltip: '切换模组方案',
-                                      onPressed: _openProfilesSheet,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    HeaderActionButton(
-                                      icon: Icons.add_rounded,
-                                      tooltip: '导入 Mod 压缩包',
-                                      onPressed: () async {
-                                        LauncherApi.instance.haptic('confirm');
-                                        try {
-                                          await LauncherApi.instance.mods.pickAndImportMod();
-                                        } catch (e) {
-                                          widget.onToast('打开选择器失败：${formatRpcError(e)}');
-                                        }
-                                      },
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                            profileName: widget.profiles.isCustomUnsaved
+                                ? '临时调整'
+                                : widget.profiles.activeProfileId == 'default'
+                                    ? '默认方案'
+                                    : widget.profiles.activeProfile?.name ?? '默认方案',
+                            enabledSummary: '$_enabledCount/${widget.mods.length}',
+                            onProfiles: _openProfilesSheet,
+                            onImport: () async {
+                              LauncherApi.instance.haptic('confirm');
+                              try {
+                                await LauncherApi.instance.mods.pickAndImportMod();
+                              } catch (e) {
+                                if (mounted) widget.onToast('打开选择器失败：${formatRpcError(e)}');
+                              }
+                            },
                           ),
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
+                const SizedBox(height: _headerSpacing),
+                SizedBox(height: _searchHeight, child: Row(
                   children: [
                     Expanded(
                       child: GlassSurfaceCard(
-                        lightweight: true,
                         borderRadius: 26,
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                         tintColor: cs.surfaceContainerHigh,
@@ -854,7 +1003,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                           onChanged: _searchChanged,
                           style: const TextStyle(fontSize: 13.8),
                           decoration: InputDecoration(
-                            hintText: '搜索模组名、作者或简介',
+                            hintText: '搜索模组名、别名、作者或尾号',
                             hintStyle: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                             prefixIcon: Icon(Icons.search_rounded, size: 20, color: cs.onSurfaceVariant),
                             prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
@@ -903,7 +1052,6 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                     ),
                     const SizedBox(width: 8),
                     GlassSurfaceCard(
-                      lightweight: true,
                       borderRadius: 24,
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                       borderColor: _sortBy != 'default'
@@ -935,13 +1083,11 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                       ),
                     ),
                   ],
-                ),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.easeOutCubic,
-                  child: _showFilters
-                      ? Padding(
-                          padding: const EdgeInsets.only(top: 10),
+                )),
+                if (_showFilters) ...[
+                  const SizedBox(height: _headerSpacing),
+                  SizedBox(
+                          height: _filterHeight,
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             physics: const BouncingScrollPhysics(),
@@ -949,6 +1095,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                               children: [
                                 for (final chip in [
                                   ('all', '全部 ${_filterCounts.all}'),
+                                  if (hasUpdates) ('updatable', '可更新 ${_filterCounts.updatable}'),
                                   ('enabled', '已开 ${_filterCounts.enabled}'),
                                   ('disabled', '已关 ${_filterCounts.disabled}'),
                                   ('issues', '异常 ${_filterCounts.issues}'),
@@ -956,6 +1103,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                                   _GlassFilterPill(
                                     label: chip.$2,
                                     selected: _filter == chip.$1,
+                                    highlight: chip.$1 == 'updatable',
                                     danger: chip.$1 == 'issues' && _filterCounts.issues > 0,
                                     onTap: () {
                                       LauncherApi.instance.haptic();
@@ -1008,9 +1156,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                               ],
                             ),
                           ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
+                        ),
+                ],
               ],
             ),
             ),
@@ -1048,7 +1195,6 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
       padding: const EdgeInsets.only(bottom: 10),
       child: ResponsiveCenter(
         child: GlassSurfaceCard(
-          lightweight: true,
           borderRadius: 16,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           tintColor: hasIncompatible ? cs.errorContainer : cs.tertiaryContainer,
@@ -1084,8 +1230,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
         cs.errorContainer,
         cs.onErrorContainer,
       ),
-      'caution' => (
-        '注意',
+      'caution' || 'untested_version' => (
+        compat.status == 'untested_version' ? '新版未实测' : '注意',
         dark ? const Color(0xff514714) : const Color(0xffffefae),
         dark ? const Color(0xffffefae) : const Color(0xff514714),
       ),
@@ -1107,17 +1253,27 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final ready = compat.status == 'ready' || compat.status == 'verified';
+    final untested = compat.status == 'untested_version';
     final dark = theme.brightness == Brightness.dark;
-    final warningAccent = dark ? const Color(0xffffd18a) : const Color(0xff9c5700);
+    final warningAccent = _compatWarningAccent(theme.brightness);
     final accent = ready
         ? (dark ? const Color(0xff99d9ae) : const Color(0xff216740))
         : (compat.status == 'incompatible' && compat.hasIssue
             ? cs.error
-            : (compat.hasIssue ? warningAccent : cs.onSurface));
+            : (compat.hasIssue || untested ? warningAccent : cs.onSurface));
+    final icon = switch (compat.status) {
+      'ready' || 'verified' => Icons.check_circle_outline_rounded,
+      'untested_version' => Icons.info_outline_rounded,
+      _ => Icons.phone_android_rounded,
+    };
+    final title = switch (compat.status) {
+      'verified' => '已实测兼容',
+      'untested_version' => '新版本尚未实测适配',
+      _ => compat.title,
+    };
     final busy = _compatActions.contains(mod.folderPath);
     final api = LauncherApi.instance.mods;
     return GlassSurfaceCard(
-      lightweight: true,
       padding: const EdgeInsets.all(12),
       tintColor: cs.surfaceContainerHigh,
       child: Column(
@@ -1125,15 +1281,15 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
         children: [
           Row(
             children: [
-              Icon(ready ? Icons.check_circle_outline_rounded : Icons.phone_android_rounded, color: accent, size: 17),
+              Icon(icon, color: accent, size: 17),
               const SizedBox(width: 6),
               const Expanded(child: Text('手机端兼容状态', style: TextStyle(fontWeight: FontWeight.w600))),
             ],
           ),
-          if (compat.title.isNotEmpty || compat.status == 'verified')
+          if (title.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(compat.status == 'verified' ? '已实测兼容' : compat.title,
+              child: Text(title,
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: accent)),
             ),
           for (final text in [
@@ -1147,6 +1303,15 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(text, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
               ),
+          if (compat.testedMaxVersion case final maxVersion? when compat.untestedVersion &&
+              (compat.status == 'needs_patch' || compat.status == 'needs_smapi'))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '当前版本高于已实测版本（v$maxVersion），升级后如遇异常建议先回退。',
+                style: TextStyle(fontSize: 12.5, color: warningAccent),
+              ),
+            ),
           if (compat.status == 'incompatible' && mod.enabled)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -1234,9 +1399,12 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     final cs = Theme.of(context).colorScheme;
     final isExpanded = !_selectionMode && _expanded.contains(mod.folderPath);
     final isSelected = _selectedPaths.contains(mod.folderPath);
+    final update = _updateFor(mod);
+    final ignored = widget.modUpdates?.ignored[mod.uniqueId.toLowerCase()];
+    final canChangeIgnore = !_changingIgnore && widget.onModUpdatesChanged != null;
+    final metadataStyle = TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant);
 
     final card = GlassSurfaceCard(
-        lightweight: true,
         borderRadius: 20,
         padding: EdgeInsets.zero,
         borderColor: isSelected ? cs.primary : null,
@@ -1265,7 +1433,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                 child: Row(
                   children: [
                     LetterAvatar(
-                      letter: mod.name.isNotEmpty ? mod.name : mod.uniqueId,
+                      letter: _displayName(mod),
                       size: 38,
                       active: _optimisticEnabled[mod.folderPath] ?? mod.enabled,
                       danger: mod.hasIssue,
@@ -1277,7 +1445,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            mod.name.isNotEmpty ? mod.name : mod.uniqueId,
+                            _displayName(mod),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1287,18 +1455,21 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Row(
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  'v${mod.version} · ${mod.author}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                              Text('v${mod.version}', maxLines: 1, overflow: TextOverflow.ellipsis, style: metadataStyle),
+                              if (update != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(6)),
+                                  child: Text('↗ v${update.latestVersion}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 10, color: cs.onPrimaryContainer, fontWeight: FontWeight.w700)),
                                 ),
-                              ),
-                              if (mod.isContentPack) ...[
-                                const SizedBox(width: 6),
+                              Text('· ${mod.author}', maxLines: 1, overflow: TextOverflow.ellipsis, style: metadataStyle),
+                              if (mod.isContentPack)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                                   decoration: BoxDecoration(
@@ -1314,9 +1485,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                                     ),
                                   ),
                                 ),
-                              ],
-                              if (mod.broken || mod.isDuplicate || mod.missingDependencies.isNotEmpty) ...[
-                                const SizedBox(width: 6),
+                              if (mod.broken || mod.isDuplicate || mod.missingDependencies.isNotEmpty)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                                   decoration: BoxDecoration(
@@ -1336,10 +1505,9 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                                     ),
                                   ),
                                 ),
-                              ],
                             ],
                           ),
-                          if (mod.compat case final compat? when compat.hasIssue) ...[
+                          if (mod.compat case final compat? when compat.hasIssue || compat.status == 'untested_version') ...[
                             const SizedBox(height: 4),
                             _buildCompatBadge(context, compat),
                           ],
@@ -1381,6 +1549,13 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                 ),
               ),
             ),
+            if (update != null && !isExpanded && !_selectionMode)
+              _ModUpdateStrip(
+                update: update,
+                expanded: false,
+                onIgnore: canChangeIgnore ? () => _chooseIgnoreMode(mod, update) : null,
+                onOpen: () => _openDownloadPage(update.url),
+              ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
@@ -1391,6 +1566,33 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Divider(),
+                          if (update != null && !_selectionMode)
+                            _ModUpdateStrip(
+                              update: update,
+                              expanded: true,
+                              onIgnore: canChangeIgnore ? () => _chooseIgnoreMode(mod, update) : null,
+                              onOpen: () => _openDownloadPage(update.url),
+                            ),
+                          if (!_selectionMode && ignored != null)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    ignored.mode == 'version'
+                                        ? '已跳过 v${ignored.version} 更新'
+                                        : '已忽略此模组更新',
+                                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: canChangeIgnore
+                                      ? () => _changeIgnoreRule(() => LauncherApi.instance.mods.unignoreModUpdate(mod.uniqueId))
+                                      : null,
+                                  style: TextButton.styleFrom(textStyle: const TextStyle(fontSize: 12)),
+                                  child: const Text('恢复提醒'),
+                                ),
+                              ],
+                            ),
                           const SizedBox(height: 8),
                           if (mod.description.isNotEmpty) ...[
                             Text(
@@ -1403,7 +1605,48 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                             ),
                             const SizedBox(height: 8),
                           ],
+                          if (_resolvedAlias(mod).isNotEmpty && mod.name.isNotEmpty && _resolvedAlias(mod) != mod.name)
+                            InfoLine(label: '原名称', value: mod.name),
                           InfoLine(label: '模组编号', value: mod.uniqueId, mono: true),
+                          if (mod.nexusId case final nexusId?)
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                LauncherApi.instance.haptic();
+                                Clipboard.setData(ClipboardData(text: nexusId));
+                                widget.onToast('已复制 Nexus 尾号：$nexusId');
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 5),
+                                child: Row(
+                                  children: [
+                                    Text('Nexus 尾号', style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.end,
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              nexusId,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                fontFamily: 'monospace',
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(Icons.copy_rounded, size: 13, color: cs.onSurfaceVariant),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           if (mod.compat case final compat?) ...[
                             const SizedBox(height: 10),
                             _buildCompatDetails(context, mod, compat),
@@ -1443,31 +1686,44 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                             ),
                           ],
                           const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (mod.hasConfig)
-                                FilledButton.tonalIcon(
-                                  onPressed: () => _openConfigEditor(mod),
-                                  icon: const Icon(Icons.tune_rounded, size: 16),
-                                  label: const Text('编辑配置', style: TextStyle(fontSize: 12.5)),
+                          SizedBox(
+                            height: 36,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (!mod.broken && mod.uniqueId.trim().isNotEmpty)
+                                  Expanded(
+                                    child: _ModCardAction(
+                                      icon: Icons.edit_outlined,
+                                      label: '别名',
+                                      onPressed: () => _editModAlias(mod),
+                                    ),
+                                  ),
+                                if (mod.hasConfig)
+                                  Expanded(
+                                    child: _ModCardAction(
+                                      icon: Icons.tune_rounded,
+                                      label: '编辑配置',
+                                      onPressed: () => _openConfigEditor(mod),
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: _ModCardAction(
+                                    icon: Icons.backup_outlined,
+                                    label: '备份',
+                                    onPressed: () => _backupMod(mod),
+                                  ),
                                 ),
-                              OutlinedButton.icon(
-                                onPressed: () => _backupMod(mod),
-                                icon: const Icon(Icons.backup_outlined, size: 16),
-                                label: const Text('备份', style: TextStyle(fontSize: 12.5)),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: () => _deleteMod(mod),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: cs.error,
-                                  side: BorderSide(color: cs.error.withValues(alpha: 0.45)),
+                                Expanded(
+                                  child: _ModCardAction(
+                                    icon: Icons.delete_outline_rounded,
+                                    label: '删除',
+                                    color: cs.error,
+                                    onPressed: () => _deleteMod(mod),
+                                  ),
                                 ),
-                                icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                                label: const Text('删除', style: TextStyle(fontSize: 12.5)),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ],
                       ),

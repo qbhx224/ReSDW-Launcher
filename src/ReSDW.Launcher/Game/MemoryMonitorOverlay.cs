@@ -22,6 +22,7 @@ public sealed class MemoryMonitorOverlay
     private static int _frameCounter;
     private static double _currentFps;
     private static long _lastFpsTickMs = System.Environment.TickCount64;
+    private static int _trimInProgress;
     private static readonly long PageSizeBytes = ResolvePageSize();
 
     private readonly Activity _activity;
@@ -83,6 +84,28 @@ public sealed class MemoryMonitorOverlay
         catch { }
     }
 
+    public static void TrimMemoryAsync()
+    {
+        if (Interlocked.CompareExchange(ref _trimInProgress, 1, 0) != 0)
+            return;
+
+        _ = Task.Run(() =>
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                TrimMemory();
+                long elapsed = sw.ElapsedMilliseconds;
+                if (elapsed >= 200)
+                    PathsConfig.AppendLauncherLog($"TrimMemoryAsync completed in {elapsed}ms");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _trimInProgress, 0);
+            }
+        });
+    }
+
     public void Attach()
     {
         _activity.RunOnUiThread(() =>
@@ -103,8 +126,8 @@ public sealed class MemoryMonitorOverlay
                 _label.SetPadding(18, 8, 18, 8);
                 _label.Click += (_, _) =>
                 {
-                    TrimMemory();
-                    Toast.MakeText(_activity, "已触发 GC + malloc_trim(0) 内存修剪", ToastLength.Short)?.Show();
+                    TrimMemoryAsync();
+                    Toast.MakeText(_activity, "已在后台触发 GC + malloc_trim(0) 内存修剪", ToastLength.Short)?.Show();
                 };
 
                 var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)

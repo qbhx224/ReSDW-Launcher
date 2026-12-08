@@ -8,6 +8,8 @@ class StartPage extends StatelessWidget {
   final GameStatus? status;
   final List<ModItem> mods;
   final ModProfilesState profiles;
+  final ModUpdateCheckResult? modUpdates;
+  final bool checkingModUpdates;
   final bool launching;
   final LaunchProgress? progress;
   final VoidCallback onLaunch;
@@ -20,6 +22,8 @@ class StartPage extends StatelessWidget {
     required this.status,
     required this.mods,
     this.profiles = const ModProfilesState(),
+    this.modUpdates,
+    this.checkingModUpdates = false,
     required this.launching,
     required this.progress,
     required this.onLaunch,
@@ -37,6 +41,12 @@ class StartPage extends StatelessWidget {
     final totalModCount = status?.totalModCount ?? 0;
     final issueMods = mods.where((m) => m.hasIssue).toList();
     final issueCount = status?.issueModCount ?? issueMods.length;
+    final updateCount = modUpdates?.updateCount ?? 0;
+    final updateLabel = updateCount > 0
+        ? '有 $updateCount 个可更新'
+        : !checkingModUpdates || (modUpdates?.checkedAtMs ?? 0) > 0
+            ? 'Mod 无更新'
+            : '检查中...';
     final minGameVer = (status?.minSupportedGameVersion ?? '').isNotEmpty
         ? status!.minSupportedGameVersion
         : '最新';
@@ -310,8 +320,8 @@ class StartPage extends StatelessWidget {
     final (gameLabel, gameValueColor) = switch (status) {
       null => ('检测中', cs.onSurfaceVariant),
       GameStatus(gameInstalled: false) => ('未安装', cs.error),
-      GameStatus(gameSupported: false, :final gameVersion) =>
-        ('v$gameVersion · 需更新', cs.error),
+      GameStatus(gameSupported: false) =>
+        (status!.unsupportedBadgeLabel, cs.error),
       GameStatus(:final gameVersion, :final cloneReady) =>
         ('v$gameVersion', cloneReady ? cs.primary : cs.onSurfaceVariant),
     };
@@ -368,6 +378,14 @@ class StartPage extends StatelessWidget {
             value: '${status?.modFixEnabledCount ?? 0} / ${status?.modFixTotalCount ?? 0} 已开启',
             onTap: () => onNavigate(3),
           ),
+          const Divider(height: 1),
+          _EnvironmentStatusRow(
+            icon: Icons.system_update_alt_rounded,
+            label: 'Mod 更新',
+            value: updateLabel,
+            valueColor: updateCount > 0 ? cs.primary : null,
+            onTap: () => onNavigate(0, modFilter: updateCount > 0 ? 'updatable' : 'all'),
+          ),
         ],
       ),
     );
@@ -385,6 +403,44 @@ class StartPage extends StatelessWidget {
           )
         : null;
 
+    final updatesBanner = updateCount > 0
+        ? GlassSurfaceCard(
+            tintColor: cs.primaryContainer,
+            borderRadius: 16,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: [
+                Icon(Icons.system_update_alt_rounded, size: 18, color: cs.onPrimaryContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '发现 $updateCount 个模组有新版本',
+                    style: TextStyle(color: cs.onPrimaryContainer, fontSize: 13, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => onNavigate(0, modFilter: 'updatable'),
+                  child: const Text('查看'),
+                ),
+              ],
+            ),
+          )
+        : null;
+    final statsSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        statGrid,
+        if (issueBanner != null) ...[
+          const SizedBox(height: 14),
+          issueBanner,
+        ],
+        if (updatesBanner != null) ...[
+          const SizedBox(height: 10),
+          updatesBanner,
+        ],
+      ],
+    );
+
     return Stack(
       children: [
         ListView(
@@ -397,9 +453,9 @@ class StartPage extends StatelessWidget {
                 children: [
                   if (status != null && (!status!.gameInstalled || !status!.gameSupported)) ...[
                     ErrorBanner(
-                      title: status!.gameInstalled ? '当前游戏版本不支持启动' : '未检测到《星露谷物语》',
+                      title: status!.gameInstalled ? status!.unsupportedTitle : '未检测到《星露谷物语》',
                       subtitle: status!.gameInstalled
-                          ? '检测到版本 ${status!.gameVersion}，请更新至 $minGameVer 及以上'
+                          ? status!.unsupportedDetail(minGameVer)
                           : '请先安装 $minGameVer 及以上版本《星露谷物语》，再点击右侧刷新',
                       actionLabel: '刷新',
                       onAction: onRefresh,
@@ -424,27 +480,14 @@ class StartPage extends StatelessWidget {
                         const SizedBox(width: 16),
                         Expanded(
                           flex: 9,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              statGrid,
-                              if (issueBanner != null) ...[
-                                const SizedBox(height: 14),
-                                issueBanner,
-                              ],
-                            ],
-                          ),
+                          child: statsSection,
                         ),
                       ],
                     )
                   else ...[
                     heroCard,
                     const SizedBox(height: 14),
-                    statGrid,
-                    if (issueBanner != null) ...[
-                      const SizedBox(height: 14),
-                      issueBanner,
-                    ],
+                    statsSection,
                     const SizedBox(height: 14),
                     environmentCard,
                   ],
@@ -458,7 +501,6 @@ class StartPage extends StatelessWidget {
           left: 0,
           right: 0,
           child: PinnedBlurHeader(
-            enableGpuBlur: false,
             child: ResponsiveCenter(
               child: ScreenHeader(
                 title: 'ReSDW Launcher',

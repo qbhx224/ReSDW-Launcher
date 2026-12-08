@@ -10,7 +10,13 @@
   <ItemGroup>
     <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="SharpCompress" Version="0.38.0" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/ArchiveExtractor.cs" Link="ArchiveExtractor.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModService.cs" Link="ModService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModTranslationService.cs" Link="ModTranslationService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModUpdateService.cs" Link="ModUpdateService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModCompatService.cs" Link="ModCompatService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModFixService.cs" Link="ModFixService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModProfileService.cs" Link="ModProfileService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ScreenKeyService.cs" Link="ScreenKeyService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/PluginConfigService.cs" Link="PluginConfigService.cs" />
@@ -19,5 +25,6 @@
     <Compile Include="../../src/ReSDW.Launcher/Core/SmapiCoreManager.cs" Link="SmapiCoreManager.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Core/StorageMaintenance.cs" Link="StorageMaintenance.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Core/NativeCoreInterop.cs" Link="NativeCoreInterop.cs" />
+    <EmbeddedResource Include="../../src/ReSDW.Launcher/Assets/mod-compat-baseline.json" LogicalName="ReSDW.Launcher.mod-compat-baseline.json" />
   </ItemGroup>
 </Project>

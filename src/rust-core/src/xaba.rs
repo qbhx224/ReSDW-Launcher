@@ -1,7 +1,7 @@
 use rayon::prelude::*;
 use serde::Serialize;
 use std::fs::{self, File};
-use std::io::{Cursor, Read};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use zip::ZipArchive;
 
@@ -297,17 +297,4 @@ pub fn extract_xaba_from_apk(apk_path: &Path, out_dir: &Path) -> XabaExtractResu
             error: Some(e),
         },
     }
-}
-
-/// Helper used in tests to extract from an in-memory APK buffer.
-#[allow(dead_code)]
-pub fn extract_xaba_from_apk_bytes(apk_bytes: &[u8], out_dir: &Path) -> Result<usize, String> {
-    let mut archive = ZipArchive::new(Cursor::new(apk_bytes)).map_err(|e| e.to_string())?;
-    let mut entry = archive
-        .by_name("lib/arm64-v8a/libassemblies.arm64-v8a.blob.so")
-        .map_err(|e| e.to_string())?;
-    let mut buf = Vec::new();
-    entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-    let (count, _) = extract_xaba_bytes(&buf, out_dir)?;
-    Ok(count)
 }

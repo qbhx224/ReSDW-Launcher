@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
+import '../utils/formatters.dart';
 import 'md3_components.dart';
 
 Future<void> showModProfilesSheet({
@@ -136,12 +137,6 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     }
   }
 
-  static String _fmtSize(int bytes) {
-    if (bytes <= 0) return '0 KB';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-
   Future<void> _shareProfile(ModProfile p) async {
     if (_busy) return;
     LauncherApi.instance.haptic();
@@ -155,6 +150,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     } catch (_) {}
 
     if (!mounted) return;
+    final packSize = formatBytes(packBytes, showBytes: false, kbDecimals: 0);
     final mode = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -176,7 +172,6 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
               const SizedBox(height: 14),
               if (packModCount > 0) ...[
                 GlassSurfaceCard(
-                  lightweight: true,
                   borderRadius: 18,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                   borderColor: cs.primary.withValues(alpha: 0.45),
@@ -203,7 +198,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '包含 $packModCount 个模组 · 约 ${_fmtSize(packBytes)}，好友导入一键装齐',
+                              '包含 $packModCount 个模组 · 约 $packSize，好友导入一键装齐',
                               style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                             ),
                           ],
@@ -216,7 +211,6 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                 const SizedBox(height: 10),
               ],
               GlassSurfaceCard(
-                lightweight: true,
                 borderRadius: 18,
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                 onTap: () => Navigator.pop(ctx, 'manifest'),
@@ -310,7 +304,6 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                     final name = (hint != null && hint.name.isNotEmpty) ? hint.name : uid;
                     final ver = hint?.version ?? '';
                     return GlassSurfaceCard(
-                      lightweight: true,
                       borderRadius: 15,
                       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
                       child: Row(
@@ -509,7 +502,6 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
           const SizedBox(height: 12),
           if (_state.isCustomUnsaved) ...[
             GlassSurfaceCard(
-              lightweight: true,
               borderRadius: 14,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               tintColor: cs.primaryContainer.withValues(alpha: 0.65),
@@ -548,7 +540,6 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                     ? const <String>[]
                     : p.enabledModIds.where((id) => !installedLower.contains(id.toLowerCase())).toList();
                 return GlassSurfaceCard(
-                  lightweight: true,
                   padding: const EdgeInsets.fromLTRB(14, 11, 6, 11),
                   borderColor: active ? cs.primary : null,
                   borderWidth: active ? 1.8 : 1.0,

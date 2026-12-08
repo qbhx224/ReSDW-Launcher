@@ -3,6 +3,7 @@ class GameStatus {
   final String gamePackage;
   final String gameVersion;
   final bool gameSupported;
+  final String gameUnsupportedReason;
   final String minSupportedGameVersion;
   final String gameStore;
   final bool smapiInstalled;
@@ -27,6 +28,7 @@ class GameStatus {
     required this.gamePackage,
     required this.gameVersion,
     required this.gameSupported,
+    this.gameUnsupportedReason = '',
     required this.minSupportedGameVersion,
     required this.gameStore,
     required this.smapiInstalled,
@@ -52,6 +54,7 @@ class GameStatus {
         gamePackage: (j['gamePackage'] ?? '').toString(),
         gameVersion: (j['gameVersion'] ?? '').toString(),
         gameSupported: j['gameSupported'] == true,
+        gameUnsupportedReason: (j['gameUnsupportedReason'] ?? '').toString(),
         minSupportedGameVersion: (j['minSupportedGameVersion'] ?? '').toString(),
         gameStore: (j['gameStore'] ?? 'play').toString(),
         smapiInstalled: j['smapiInstalled'] == true,
@@ -71,6 +74,37 @@ class GameStatus {
         launcherVersion: (j['launcherVersion'] ?? '').toString(),
         launcherVersionCode: (j['launcherVersionCode'] as num?)?.toInt() ?? 0,
       );
+
+  String get unsupportedTitle => switch (gameUnsupportedReason) {
+        'missing_arm64_32bit' => '游戏安装包为 32 位版本',
+        'missing_arm64' => '游戏安装包缺少 64 位分包',
+        'missing_content' => '游戏安装包缺少资源分包',
+        'not_64bit_device' => '当前设备不支持 64 位运行',
+        'apk_unreadable' => '无法读取游戏安装包',
+        _ => '当前游戏版本不支持启动',
+      };
+
+  String unsupportedDetail(String fallbackMinVer) {
+    final minVer = minSupportedGameVersion.isNotEmpty ? minSupportedGameVersion : fallbackMinVer;
+    final verText = gameVersion.isNotEmpty ? ' $gameVersion' : '';
+    return switch (gameUnsupportedReason) {
+      'missing_arm64_32bit' => '检测到版本$verText 为 32 位（armeabi-v7a）包，请重新安装 64 位（arm64-v8a）完整安装包',
+      'missing_arm64' => '检测到版本$verText，但缺少 64 位（arm64-v8a）分包，请使用分包安装器完整安装 APKS / XAPK',
+      'missing_content' => '检测到版本$verText，但缺少游戏资源分包（Content），请重新完整安装游戏本体',
+      'not_64bit_device' => '需要 64 位（arm64-v8a）安卓设备才能启动 SMAPI',
+      'apk_unreadable' => '检测到版本$verText，但未能读取游戏分包内容，请重新安装游戏本体后刷新',
+      _ => '检测到版本 $gameVersion，请更新至 $minVer 及以上',
+    };
+  }
+
+  String get unsupportedBadgeLabel => switch (gameUnsupportedReason) {
+        'missing_arm64_32bit' => 'v$gameVersion · 仅 32 位',
+        'missing_arm64' => 'v$gameVersion · 缺 64 位分包',
+        'missing_content' => 'v$gameVersion · 缺资源分包',
+        'not_64bit_device' => '设备非 64 位',
+        'apk_unreadable' => 'v$gameVersion · 无法读取',
+        _ => 'v$gameVersion · 需更新',
+      };
 }
 
 class ModCompatPluginAction {
@@ -106,6 +140,8 @@ class ModCompatInfo {
   final String suggestion;
   final String? minSmapiVersion;
   final bool smapiTooOld;
+  final String? testedMaxVersion;
+  final bool untestedVersion;
   final List<ModCompatPluginAction> plugins;
 
   const ModCompatInfo({
@@ -117,6 +153,8 @@ class ModCompatInfo {
     this.suggestion = '',
     this.minSmapiVersion,
     this.smapiTooOld = false,
+    this.testedMaxVersion,
+    this.untestedVersion = false,
     this.plugins = const [],
   });
 
@@ -129,6 +167,8 @@ class ModCompatInfo {
     suggestion: (json['suggestion'] ?? '').toString(),
     minSmapiVersion: json['minSmapiVersion']?.toString(),
     smapiTooOld: json['smapiTooOld'] == true,
+    testedMaxVersion: json['testedMaxVersion']?.toString(),
+    untestedVersion: json['untestedVersion'] == true,
     plugins: (json['plugins'] is List ? json['plugins'] as List : const [])
         .whereType<Map<String, dynamic>>()
         .map(ModCompatPluginAction.fromJson)
@@ -190,12 +230,172 @@ class ModScanResult {
   );
 }
 
+final _nexusModPath = RegExp(r'^/stardewvalley/mods/([0-9]+)(?:/|$)', caseSensitive: false);
+final _nexusUpdateKey = RegExp(r'^\s*nexus\s*:\s*([0-9]+)(?:@.*)?\s*$', caseSensitive: false);
+final _modVersion = RegExp(r'^[vV]?([0-9]+(?:\.[0-9]+){0,3})(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$');
+
+String? _extractNexusId(List<String> updateKeys, String url) {
+  for (final key in updateKeys) {
+    final raw = _nexusUpdateKey.firstMatch(key)?.group(1);
+    final id = raw != null ? int.tryParse(raw) : null;
+    if (id != null && id > 0) return '$id';
+  }
+  final uri = Uri.tryParse(url.trim());
+  if (uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      (uri.host == 'nexusmods.com' || uri.host.endsWith('.nexusmods.com'))) {
+    final raw = _nexusModPath.firstMatch(uri.path)?.group(1);
+    final id = raw != null ? int.tryParse(raw) : null;
+    if (id != null && id > 0) return '$id';
+  }
+  return null;
+}
+
+String _modDownloadPage(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https') &&
+      (uri.host == 'nexusmods.com' || uri.host.endsWith('.nexusmods.com'))) {
+    final id = _nexusModPath.firstMatch(uri.path)?.group(1);
+    if (id != null) return 'https://www.nexusmods.com/stardewvalley/mods/$id?tab=files';
+  }
+  return url;
+}
+
+class ModUpdateInfo {
+  final String uniqueId;
+  final String installedVersion;
+  final String latestVersion;
+  final String url;
+  final String source;
+  final String? testedMaxVersion;
+  final bool untestedUpdate;
+
+  ModUpdateInfo.fromJson(Map<String, dynamic> json)
+    : uniqueId = (json['uniqueId'] ?? '').toString(),
+      installedVersion = (json['installedVersion'] ?? '').toString(),
+      latestVersion = (json['latestVersion'] ?? '').toString().trim(),
+      url = _modDownloadPage((json['url'] ?? '').toString()),
+      source = (json['source'] ?? 'web').toString(),
+      testedMaxVersion = json['testedMaxVersion']?.toString(),
+      untestedUpdate = json['untestedUpdate'] == true;
+
+  bool isNewerThan(String installed) {
+    final local = installed.trim();
+    final a = _modVersion.firstMatch(latestVersion);
+    final b = _modVersion.firstMatch(local);
+    if (a == null || b == null) {
+      return latestVersion.toLowerCase() != local.toLowerCase();
+    }
+
+    final left = a.group(1)!.split('.');
+    final right = b.group(1)!.split('.');
+    for (var i = 0; i < 4; i++) {
+      final order = _compareNumeric(i < left.length ? left[i] : '0', i < right.length ? right[i] : '0');
+      if (order != 0) return order > 0;
+    }
+
+    final leftPre = a.group(2)?.split('.');
+    final rightPre = b.group(2)?.split('.');
+    if (leftPre == null || rightPre == null) return leftPre == null && rightPre != null;
+    final numeric = RegExp(r'^[0-9]+$');
+    for (var i = 0; i < leftPre.length && i < rightPre.length; i++) {
+      final leftId = leftPre[i];
+      final rightId = rightPre[i];
+      final leftIsNumber = numeric.hasMatch(leftId);
+      final rightIsNumber = numeric.hasMatch(rightId);
+      if (leftIsNumber != rightIsNumber) return rightIsNumber;
+      final order = leftIsNumber ? _compareNumeric(leftId, rightId) : leftId.compareTo(rightId);
+      if (order != 0) return order > 0;
+    }
+    return leftPre.length > rightPre.length;
+  }
+
+  static int _compareNumeric(String a, String b) => BigInt.parse(a).compareTo(BigInt.parse(b));
+}
+
+class ModUpdateIgnoreRule {
+  final String mode;
+  final String version;
+
+  ModUpdateIgnoreRule.fromJson(Map<String, dynamic> json)
+    : mode = (json['mode'] ?? '').toString(),
+      version = (json['version'] ?? '').toString();
+}
+
+class ModUpdateCheckResult {
+  final int checkedAtMs;
+  final int checkedCount;
+  final Map<String, ModUpdateInfo> updates;
+  final Map<String, ModUpdateIgnoreRule> ignored;
+
+  int get updateCount => updates.length;
+
+  const ModUpdateCheckResult._({
+    required this.checkedAtMs,
+    required this.checkedCount,
+    required this.updates,
+    required this.ignored,
+  });
+
+  ModUpdateCheckResult.fromJson(Map<String, dynamic> json)
+    : checkedAtMs = (json['checkedAtMs'] as num?)?.toInt() ?? 0,
+      checkedCount = (json['checkedCount'] as num?)?.toInt() ?? 0,
+      updates = _parseById(json['updates'], ModUpdateInfo.fromJson),
+      ignored = _parseById(json['ignored'], ModUpdateIgnoreRule.fromJson);
+
+  Map<String, ModItem> applicableMods(Iterable<ModItem> mods) {
+    final preferred = <String, ModItem>{};
+    for (final mod in mods) {
+      final id = mod.uniqueId.toLowerCase();
+      if (mod.broken || !updates.containsKey(id)) continue;
+      final previous = preferred[id];
+      if (previous == null || (mod.enabled && !previous.enabled)) {
+        preferred[id] = mod;
+      }
+    }
+    preferred.removeWhere((id, mod) {
+      final update = updates[id]!;
+      return update.latestVersion.isEmpty ||
+          update.url.isEmpty ||
+          !update.isNewerThan(mod.version);
+    });
+    return preferred;
+  }
+
+  ModUpdateCheckResult forInstalledMods(Iterable<ModItem> mods) {
+    if (updates.isEmpty) return this;
+    final applicable = applicableMods(mods);
+    if (applicable.length == updates.length) return this;
+    return ModUpdateCheckResult._(
+      checkedAtMs: checkedAtMs,
+      checkedCount: checkedCount,
+      updates: {for (final id in applicable.keys) id: updates[id]!},
+      ignored: ignored,
+    );
+  }
+
+  static Map<String, T> _parseById<T>(
+    Object? json,
+    T Function(Map<String, dynamic>) parse,
+  ) {
+    if (json is! Map) return const {};
+    return {
+      for (final entry in json.entries)
+        if (entry.key is String && entry.value is Map<String, dynamic>)
+          (entry.key as String).toLowerCase(): parse(entry.value as Map<String, dynamic>),
+    };
+  }
+}
+
 class ModItem {
   final String uniqueId;
   final String name;
+  final String alias;
   final String author;
   final String version;
   final String description;
+  final List<String> updateKeys;
+  final String url;
   final String folderPath;
   final bool enabled;
   final bool hasConfig;
@@ -212,9 +412,11 @@ class ModItem {
   const ModItem({
     required this.uniqueId,
     required this.name,
+    this.alias = '',
     required this.author,
     required this.version,
     required this.description,
+    this.updateKeys = const [],
     required this.folderPath,
     required this.enabled,
     required this.hasConfig,
@@ -227,7 +429,16 @@ class ModItem {
     this.brokenReason,
     this.installedAtMs = 0,
     this.compat,
+    this.url = '',
   });
+
+  bool get hasAlias => alias.isNotEmpty;
+
+  String get displayName => alias.isNotEmpty ? alias : (name.isNotEmpty ? name : uniqueId);
+
+  String? get nexusId => _extractNexusId(updateKeys, url);
+
+  String get downloadPageUrl => _modDownloadPage(url);
 
   bool get hasCompatIssue => compat?.hasIssue == true;
 
@@ -236,9 +447,13 @@ class ModItem {
   factory ModItem.fromJson(Map<String, dynamic> j) => ModItem(
         uniqueId: (j['uniqueId'] ?? '').toString(),
         name: (j['name'] ?? '').toString(),
+        alias: (j['alias'] ?? '').toString().trim(),
         author: (j['author'] ?? 'Unknown').toString(),
         version: (j['version'] ?? '0.0.0').toString(),
         description: (j['description'] ?? '').toString(),
+        updateKeys:
+            (j['updateKeys'] as List?)?.map((e) => e.toString()).toList() ?? const [],
+        url: (j['url'] ?? '').toString(),
         folderPath: (j['folderPath'] ?? '').toString(),
         enabled: j['enabled'] == true,
         hasConfig: j['hasConfig'] == true,
@@ -431,8 +646,6 @@ class LauncherSettings {
   final bool enableGameThreadOrientation;
   final bool enableLaunchPreflight;
   final String downloadMirror; // auto | cnb | r2 | github
-  // TODO(modpack): 预留给后续整合包/多套 Mod 配置功能
-  // final String activeProfile;
   final bool onboardingCompleted;
   final int ignoredLauncherVersionCode;
 
@@ -446,7 +659,6 @@ class LauncherSettings {
     this.enableGameThreadOrientation = true,
     this.enableLaunchPreflight = true,
     this.downloadMirror = 'auto',
-    // this.activeProfile = '默认配置',
     this.onboardingCompleted = false,
     this.ignoredLauncherVersionCode = 0,
   });
@@ -464,7 +676,6 @@ class LauncherSettings {
       enableGameThreadOrientation: j['enableGameThreadOrientation'] != false,
       enableLaunchPreflight: j['enableLaunchPreflight'] != false,
       downloadMirror: (j['downloadMirror'] ?? 'auto').toString(),
-      // activeProfile: (j['activeProfile'] ?? '默认配置').toString(),
       onboardingCompleted: j['onboardingCompleted'] == true,
       ignoredLauncherVersionCode: (j['ignoredLauncherVersionCode'] as num?)?.toInt() ?? 0,
     );
@@ -480,7 +691,6 @@ class LauncherSettings {
         'enableGameThreadOrientation': enableGameThreadOrientation,
         'enableLaunchPreflight': enableLaunchPreflight,
         'downloadMirror': downloadMirror,
-        // 'activeProfile': activeProfile,
         'onboardingCompleted': onboardingCompleted,
         'ignoredLauncherVersionCode': ignoredLauncherVersionCode,
       };
@@ -508,7 +718,6 @@ class LauncherSettings {
         enableGameThreadOrientation: enableGameThreadOrientation ?? this.enableGameThreadOrientation,
         enableLaunchPreflight: enableLaunchPreflight ?? this.enableLaunchPreflight,
         downloadMirror: downloadMirror ?? this.downloadMirror,
-        // activeProfile: activeProfile,
         onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
         ignoredLauncherVersionCode: ignoredLauncherVersionCode ?? this.ignoredLauncherVersionCode,
       );
@@ -882,5 +1091,41 @@ class LaunchProgress {
         percent: (j['percent'] as num?)?.toInt() ?? 0,
         done: j['done'] == true,
         error: j['error']?.toString(),
+      );
+}
+
+class ImportProgress {
+  final String stage;
+  final String message;
+  final int percent;
+  final int fileIndex;
+  final int totalFiles;
+  final String fileName;
+  final int extractedEntries;
+  final int totalEntries;
+  final bool done;
+
+  const ImportProgress({
+    required this.stage,
+    required this.message,
+    required this.percent,
+    this.fileIndex = 1,
+    this.totalFiles = 1,
+    this.fileName = '',
+    this.extractedEntries = 0,
+    this.totalEntries = 0,
+    this.done = false,
+  });
+
+  factory ImportProgress.fromJson(Map<String, dynamic> j) => ImportProgress(
+        stage: (j['stage'] ?? '').toString(),
+        message: (j['message'] ?? '').toString(),
+        percent: (j['percent'] as num?)?.toInt() ?? 0,
+        fileIndex: (j['fileIndex'] as num?)?.toInt() ?? 1,
+        totalFiles: (j['totalFiles'] as num?)?.toInt() ?? 1,
+        fileName: (j['fileName'] ?? '').toString(),
+        extractedEntries: (j['extractedEntries'] as num?)?.toInt() ?? 0,
+        totalEntries: (j['totalEntries'] as num?)?.toInt() ?? 0,
+        done: j['done'] == true,
       );
 }

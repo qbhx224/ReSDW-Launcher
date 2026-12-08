@@ -922,6 +922,20 @@ public static class ModProfileService
             catch { }
         }
 
+        // Case 3: RAR archive containing a profile JSON (and optionally bundled Mods/)
+        if (jsonText == null && ArchiveExtractor.TryInspectRarEntries(
+            filePath,
+            out var rarPaths,
+            out _,
+            out string? rarProfileJson,
+            IsProfileShareJsonContent))
+        {
+            if (!string.IsNullOrWhiteSpace(rarProfileJson))
+                jsonText = rarProfileJson;
+            if (rarPaths.Any(p => Path.GetFileName(p).Equals("manifest.json", StringComparison.OrdinalIgnoreCase)))
+                hasBundledMods = true;
+        }
+
         if (string.IsNullOrWhiteSpace(jsonText))
             throw new InvalidOperationException("这个文件不是有效的模组方案");
 
@@ -1152,6 +1166,10 @@ public static class ModProfileService
                     var (allIds, enabledIds) = ScanInstalledModIdSets(modScan);
                     ReconcileActiveProfileLocked(store, allIds, enabledIds);
                 }
+            }
+            else
+            {
+                enabledCount = modScan.Value.Mods.Count(m => !m.Broken && m.Enabled);
             }
 
             var (saveMoves, saveNames) = PlanLaunchSaveVisibility(store, targetSaveFolder);

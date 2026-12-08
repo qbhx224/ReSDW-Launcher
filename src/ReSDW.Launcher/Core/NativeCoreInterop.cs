@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Newtonsoft.Json.Linq;
 
@@ -12,6 +13,7 @@ public static partial class NativeCoreInterop
     private const string LibName = "resdw_core";
     private static bool? _available;
     private static string _version = "Managed C# Fallback";
+    private static readonly ThreadLocal<Action<int, int>?> CurrentExtractProgress = new();
 
     [LibraryImport(LibName)]
     private static partial IntPtr resdw_core_version();
@@ -29,7 +31,28 @@ public static partial class NativeCoreInterop
     private static partial IntPtr resdw_extract_archive_safe(string archivePath, string outDir);
 
     [LibraryImport(LibName, StringMarshalling = StringMarshalling.Utf8)]
+    private static unsafe partial IntPtr resdw_extract_archive_safe_progress(
+        string archivePath,
+        string outDir,
+        delegate* unmanaged[Cdecl]<nuint, nuint, void> onProgress);
+
+    [LibraryImport(LibName, StringMarshalling = StringMarshalling.Utf8)]
     private static partial IntPtr resdw_scan_mods_json(string modsDir, string disabledDir);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void NativeExtractProgressTrampoline(nuint done, nuint total)
+    {
+        try
+        {
+            CurrentExtractProgress.Value?.Invoke(
+                done > int.MaxValue ? int.MaxValue : (int)done,
+                total > int.MaxValue ? int.MaxValue : (int)total);
+        }
+        catch
+        {
+            // Never let managed exceptions cross the FFI boundary
+        }
+    }
 
     private static string TakeString(IntPtr ptr)
     {
@@ -118,14 +141,47 @@ public static partial class NativeCoreInterop
         }
     }
 
-    public static bool TryExtractArchive(string archivePath, string outDir, out int extractedFiles, out string? error)
+    public static bool TryExtractArchive(
+        string archivePath,
+        string outDir,
+        out int extractedFiles,
+        out string? error,
+        Action<int, int>? onProgress = null)
     {
         extractedFiles = 0;
         error = null;
         if (!IsAvailable) return false;
         try
         {
-            string json = TakeString(resdw_extract_archive_safe(archivePath, outDir));
+            string json;
+            if (onProgress == null)
+            {
+                json = TakeString(resdw_extract_archive_safe(archivePath, outDir));
+            }
+            else
+            {
+                var prev = CurrentExtractProgress.Value;
+                CurrentExtractProgress.Value = onProgress;
+                try
+                {
+                    unsafe
+                    {
+                        json = TakeString(resdw_extract_archive_safe_progress(
+                            archivePath,
+                            outDir,
+                            &NativeExtractProgressTrampoline));
+                    }
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    json = TakeString(resdw_extract_archive_safe(archivePath, outDir));
+                }
+                finally
+                {
+                    CurrentExtractProgress.Value = prev;
+                }
+            }
+
             var obj = JObject.Parse(json);
             if (obj["ok"]?.Value<bool>() == true)
             {

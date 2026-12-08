@@ -204,13 +204,6 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     }
   }
 
-  static String _fmtSize(int bytes) {
-    if (bytes <= 0) return '';
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-
   Future<void> _toggle(ModFixPlugin item, bool val) async {
     LauncherApi.instance.haptic();
     setState(() {
@@ -464,7 +457,6 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     return Opacity(
       opacity: dimmed ? 0.72 : 1.0,
       child: GlassSurfaceCard(
-        lightweight: true,
         borderRadius: 20,
         padding: EdgeInsets.zero,
         child: InkWell(
@@ -793,7 +785,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     final pct = _downloadingPct[item.id];
     final isDownloading = pct != null;
     final expanded = _expandedOnline.contains(item.id);
-    final sizeText = _fmtSize(item.sizeBytes);
+    final sizeText = formatBytes(item.sizeBytes, hideZero: true);
     final hasUpdate = item.status == 'update_available';
     final metaLine = hasUpdate && item.installedVersion.isNotEmpty
         ? 'v${item.installedVersion} → v${item.version}${sizeText.isNotEmpty ? ' · $sizeText' : ''}'

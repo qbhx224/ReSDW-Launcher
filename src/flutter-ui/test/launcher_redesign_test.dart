@@ -153,10 +153,41 @@ void main() {
         GameStatus.fromJson({
           'gameInstalled': true,
           'gameVersion': '1.6.14.0',
+          'gameUnsupportedReason': 'version_too_old',
           'minSupportedGameVersion': '1.6.15.3',
           'smapiInstalled': true,
         }),
         'v1.6.14.0 · 需更新',
+      ),
+      (
+        GameStatus.fromJson({
+          'gameInstalled': true,
+          'gameVersion': '1.6.15.3',
+          'gameUnsupportedReason': 'missing_arm64_32bit',
+          'minSupportedGameVersion': '1.6.15.3',
+          'smapiInstalled': true,
+        }),
+        'v1.6.15.3 · 仅 32 位',
+      ),
+      (
+        GameStatus.fromJson({
+          'gameInstalled': true,
+          'gameVersion': '1.6.15.3',
+          'gameUnsupportedReason': 'missing_arm64',
+          'minSupportedGameVersion': '1.6.15.3',
+          'smapiInstalled': true,
+        }),
+        'v1.6.15.3 · 缺 64 位分包',
+      ),
+      (
+        GameStatus.fromJson({
+          'gameInstalled': true,
+          'gameVersion': '1.6.15.3',
+          'gameUnsupportedReason': 'missing_content',
+          'minSupportedGameVersion': '1.6.15.3',
+          'smapiInstalled': true,
+        }),
+        'v1.6.15.3 · 缺资源分包',
       ),
     ]) {
       await tester.pumpWidget(_startApp(status));
@@ -168,6 +199,13 @@ void main() {
         find.descendant(of: gameRow, matching: find.text(label)),
         findsOneWidget,
       );
+      if (status != null && status.gameInstalled && !status.gameSupported) {
+        expect(find.text(status.unsupportedTitle), findsOneWidget);
+        expect(
+          find.text(status.unsupportedDetail('1.6.15.3')),
+          findsOneWidget,
+        );
+      }
       expect(find.text('待配置'), findsOneWidget);
       _expectCleanCopy();
     }
@@ -217,10 +255,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.3')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.5')),
       findsOneWidget,
     );
-    expect(find.textContaining('在线 Mod 兼容性检查'), findsOneWidget);
+    expect(find.textContaining('支持 RAR 压缩包直接导入'), findsOneWidget);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
@@ -592,6 +630,55 @@ void main() {
     expect(find.text('JSON 语法错误').hitTestable(), findsOneWidget);
     toastController.dismiss();
     await tester.pump();
+  });
+
+  testWidgets('LauncherShell shows global import progress banner and hides when done', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LauncherShell(
+          tabIndex: 0,
+          issueCount: 0,
+          hasSmapiUpdates: false,
+          importProgress: const ImportProgress(
+            stage: 'extract',
+            message: '正在解压模组文件（120 / 300）…',
+            percent: 54,
+            fileIndex: 1,
+            totalFiles: 2,
+            fileName: 'SVE_zh.rar',
+          ),
+          onTabSelected: (_) {},
+          pages: const [SizedBox(), SizedBox(), SizedBox(), SizedBox(), SizedBox()],
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('import-progress-banner')), findsOneWidget);
+    expect(find.textContaining('SVE_zh.rar'), findsOneWidget);
+    expect(find.text('正在解压模组文件（120 / 300）…'), findsOneWidget);
+    expect(find.text('54%'), findsOneWidget);
+    expect(find.textContaining('耐心等待'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LauncherShell(
+          tabIndex: 0,
+          issueCount: 0,
+          hasSmapiUpdates: false,
+          importProgress: const ImportProgress(
+            stage: 'done',
+            message: '',
+            percent: 100,
+            done: true,
+          ),
+          onTabSelected: (_) {},
+          pages: const [SizedBox(), SizedBox(), SizedBox(), SizedBox(), SizedBox()],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('import-progress-banner')), findsNothing);
   });
 }
 

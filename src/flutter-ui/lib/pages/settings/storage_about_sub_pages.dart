@@ -35,13 +35,6 @@ class _StorageSubPageState extends State<_StorageSubPage> {
     } catch (_) {}
   }
 
-  String _fmtBytes(int bytes) {
-    if (bytes <= 0) return '0 B';
-    if (bytes < 1024) return '$bytes B';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-
   Future<void> _clearCache() async {
     setState(() => _busy = true);
     LauncherApi.instance.haptic('confirm');
@@ -93,13 +86,13 @@ class _StorageSubPageState extends State<_StorageSubPage> {
                 children: [
                   const Text('应用空间占用', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
-                  InfoLine(label: '游戏运行文件', value: _fmtBytes(s?.assembliesBytes ?? 0)),
-                  InfoLine(label: '游戏画面与音效', value: _fmtBytes(s?.assetsBytes ?? 0)),
-                  InfoLine(label: '已装模组', value: _fmtBytes(s?.modsBytes ?? 0)),
-                  InfoLine(label: '兼容性补丁', value: _fmtBytes(s?.modFixesBytes ?? 0)),
-                  InfoLine(label: '游戏存档', value: _fmtBytes(s?.savesBytes ?? 0)),
-                  InfoLine(label: '备份文件', value: _fmtBytes(s?.backupsBytes ?? 0)),
-                  InfoLine(label: '临时缓存', value: _fmtBytes(s?.cacheBytes ?? 0)),
+                  InfoLine(label: '游戏运行文件', value: formatBytes(s?.assembliesBytes ?? 0)),
+                  InfoLine(label: '游戏画面与音效', value: formatBytes(s?.assetsBytes ?? 0)),
+                  InfoLine(label: '已装模组', value: formatBytes(s?.modsBytes ?? 0)),
+                  InfoLine(label: '兼容性补丁', value: formatBytes(s?.modFixesBytes ?? 0)),
+                  InfoLine(label: '游戏存档', value: formatBytes(s?.savesBytes ?? 0)),
+                  InfoLine(label: '备份文件', value: formatBytes(s?.backupsBytes ?? 0)),
+                  InfoLine(label: '临时缓存', value: formatBytes(s?.cacheBytes ?? 0)),
                   const Divider(height: 18),
                   InfoLine(label: '存放位置', value: s?.activeDataRoot ?? '-', mono: true),
                 ],

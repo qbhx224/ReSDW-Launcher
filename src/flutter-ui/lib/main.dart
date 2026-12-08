@@ -78,6 +78,9 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
 
   GameStatus? _status;
   List<ModItem> _mods = const [];
+  ModUpdateCheckResult? _modUpdates;
+  bool _checkingModUpdates = true;
+  int _modUpdateRevision = 0;
   List<ModFixPlugin> _modFixes = const [];
   List<SaveItem> _saves = const [];
   List<BackupListItem>? _backups;
@@ -96,6 +99,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   int _primaryRequest = 0;
   int _backupsRequest = 0;
   LaunchProgress? _progress;
+  ImportProgress? _importProgress;
   String? _lastSyncedBarKey;
   DateTime? _lastBackAt;
 
@@ -132,6 +136,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       final generation = ++_refreshGeneration;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        unawaited(_checkModUpdatesOnStartup());
         if (boot.isLive && _status != null) {
           unawaited(_refreshSecondary(generation));
           unawaited(_silentCheckUpdates());
@@ -171,6 +176,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     setState(() => _bootstrapped = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      unawaited(_checkModUpdatesOnStartup());
       unawaited(_refreshSecondary(_refreshGeneration));
       unawaited(_silentCheckUpdates());
     });
@@ -267,6 +273,44 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  Future<void> _checkModUpdatesOnStartup() async {
+    await _readModUpdateCache(_modUpdateRevision);
+    if (!mounted) return;
+    final revision = _modUpdateRevision;
+    try {
+      final result = await LauncherApi.instance.mods.checkModUpdates();
+      if (!mounted) return;
+      if (revision == _modUpdateRevision) {
+        setState(() => _modUpdates = result);
+      } else {
+        await _readModUpdateCache(_modUpdateRevision);
+      }
+    } catch (_) {
+      // Keep the cached results when the update service is unavailable.
+    } finally {
+      if (mounted) setState(() => _checkingModUpdates = false);
+    }
+  }
+
+  Future<void> _readModUpdateCache(int revision) async {
+    try {
+      final result = await LauncherApi.instance.mods.getCachedModUpdates();
+      if (!mounted || revision != _modUpdateRevision || result == null) return;
+      setState(() => _modUpdates = result);
+    } catch (_) {
+      // Older hosts may not support the update cache RPC.
+    }
+  }
+
+  void _onModUpdatesChanged(ModUpdateCheckResult result) {
+    final revision = ++_modUpdateRevision;
+    final previousCheck = _modUpdates?.checkedAtMs ?? 0;
+    setState(() => _modUpdates = result);
+    if (result.checkedAtMs < previousCheck) {
+      unawaited(_readModUpdateCache(revision));
+    }
+  }
+
   Future<void> _silentCheckUpdates() async {
     if (_silentChecking) return;
     _silentChecking = true;
@@ -340,6 +384,12 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
           _showToast('启动失败：${p.error}');
         }
         break;
+      case 'importProgress':
+        final imp = ImportProgress.fromJson(ev.payload);
+        setState(() {
+          _importProgress = imp.done ? null : imp;
+        });
+        break;
       case 'toast':
         final msg = ev.payload['message']?.toString();
         if (msg != null && msg.isNotEmpty) _showToast(msg);
@@ -355,6 +405,48 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       case 'modProfileImported':
         _showMissingProfileModsSheet(ev.payload);
         break;
+      case 'translationTargetRequired':
+        _showTranslationTargetSheet(ev.payload);
+        break;
+    }
+  }
+
+  Future<void> _showTranslationTargetSheet(Map<String, dynamic> payload) async {
+    final navCtx = _navKey.currentContext;
+    if (navCtx == null || !mounted) return;
+    final pendingId = (payload['pendingId'] ?? '').toString();
+    final sourceName = (payload['sourceName'] ?? '汉化包').toString();
+    final fileCount = (payload['fileCount'] as num?)?.toInt() ?? 1;
+    final rawCandidates = (payload['candidates'] as List? ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (pendingId.isEmpty || rawCandidates.isEmpty) return;
+
+    final chosenUniqueId = await showModalBottomSheet<String>(
+      context: navCtx,
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) => _TranslationTargetPickerSheet(
+        sourceName: sourceName,
+        fileCount: fileCount,
+        candidates: rawCandidates,
+      ),
+    );
+
+    if (chosenUniqueId == null || chosenUniqueId.isEmpty) {
+      unawaited(LauncherApi.instance.mods.cancelPendingTranslation(pendingId));
+      return;
+    }
+
+    try {
+      final res = await LauncherApi.instance.mods.applyPendingTranslation(pendingId, chosenUniqueId);
+      final targetName = (res['targetName'] ?? chosenUniqueId).toString();
+      _showToast('已为「$targetName」应用汉化');
+      await _refreshAll();
+    } catch (e) {
+      _showToast('应用汉化失败：${formatRpcError(e)}');
     }
   }
 
@@ -431,7 +523,6 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                     final ver = (m['version'] ?? '').toString();
                     final uid = (m['uniqueId'] ?? '').toString();
                     return GlassSurfaceCard(
-                      lightweight: true,
                       borderRadius: 16,
                       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
                       child: Row(
@@ -690,6 +781,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     _syncSystemBars(scheme);
 
     final issueCount = _status?.issueModCount ?? 0;
+    final modUpdates = _modUpdates?.forInstalledMods(_mods);
 
     return MaterialApp(
       title: 'ReSDW Launcher',
@@ -722,6 +814,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                     issueCount: issueCount,
                     hasSmapiUpdates: _smapiUpdateAvailable || _pluginUpdateCount > 0,
                     hasSettingsUpdates: _launcherUpdateInfo?.hasUpdate == true,
+                    importProgress: _importProgress,
                     onTabSelected: (idx) {
                       LauncherApi.instance.haptic();
                       setState(() => _tabIndex = idx);
@@ -732,6 +825,9 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                         mods: _mods,
                         profiles: _profiles,
                         initialFilter: _modFilter,
+                        modUpdates: modUpdates,
+                        checkingModUpdates: _checkingModUpdates,
+                        onModUpdatesChanged: _onModUpdatesChanged,
                         onRefresh: _refreshAll,
                         onModsChanged: () => _refreshPrimary(_refreshGeneration),
                         onToast: _showToast,
@@ -760,12 +856,17 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                           status: _status,
                           mods: _mods,
                           profiles: _profiles,
+                          modUpdates: modUpdates,
+                          checkingModUpdates: _checkingModUpdates,
                           launching: _launching,
                           progress: _progress,
                           onLaunch: () => _launchGame(),
                           onRefresh: _refreshAll,
                           onToast: _showToast,
                           onNavigate: (tab, {modFilter}) {
+                            if (tab == 0 && modFilter != null) {
+                              _modsKey.currentState?.showFilter(modFilter);
+                            }
                             setState(() {
                               if (modFilter != null) _modFilter = modFilter;
                               _tabIndex = tab;
@@ -815,6 +916,188 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   }
 }
 
+class _TranslationTargetPickerSheet extends StatefulWidget {
+  final String sourceName;
+  final int fileCount;
+  final List<Map<String, dynamic>> candidates;
+
+  const _TranslationTargetPickerSheet({
+    required this.sourceName,
+    required this.fileCount,
+    required this.candidates,
+  });
+
+  @override
+  State<_TranslationTargetPickerSheet> createState() => _TranslationTargetPickerSheetState();
+}
+
+class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final q = _query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? widget.candidates
+        : widget.candidates.where((c) {
+            final name = (c['displayName'] ?? c['name'] ?? '').toString().toLowerCase();
+            final rawName = (c['name'] ?? '').toString().toLowerCase();
+            final uid = (c['uniqueId'] ?? '').toString().toLowerCase();
+            return name.contains(q) || rawName.contains(q) || uid.contains(q);
+          }).toList();
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        2,
+        20,
+        MediaQuery.viewInsetsOf(context).bottom + 20,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.translate_rounded, color: cs.onPrimaryContainer, size: 20),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      '选择要汉化的模组',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '「${widget.sourceName}」（${widget.fileCount} 个文件），请点选目标模组',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              hintText: '搜索已安装的模组名称或 ID…',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              isDense: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.42),
+            child: filtered.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: Text(
+                        '未找到匹配的已安装模组',
+                        style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, idx) {
+                      final c = filtered[idx];
+                      final uid = (c['uniqueId'] ?? '').toString();
+                      final displayName = (c['displayName'] ?? c['name'] ?? uid).toString();
+                      final reason = (c['reason'] ?? '').toString();
+                      final score = (c['score'] as num?)?.toDouble() ?? 0.0;
+                      return GlassSurfaceCard(
+                        borderRadius: 14,
+                        padding: EdgeInsets.zero,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => Navigator.pop(context, uid),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        displayName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        uid,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontFamily: 'monospace',
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (score >= 0.45 && reason.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: cs.secondaryContainer,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      reason,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: cs.onSecondaryContainer,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Builds the launcher floating toast SnackBar.
 ///
 /// Flutter's [Scaffold] already positions floating snack bars above
@@ -847,6 +1130,7 @@ class LauncherShell extends StatelessWidget {
   final int issueCount;
   final bool hasSmapiUpdates;
   final bool hasSettingsUpdates;
+  final ImportProgress? importProgress;
   final ValueChanged<int> onTabSelected;
   final List<Widget> pages;
 
@@ -856,6 +1140,7 @@ class LauncherShell extends StatelessWidget {
     required this.issueCount,
     required this.hasSmapiUpdates,
     this.hasSettingsUpdates = false,
+    this.importProgress,
     required this.onTabSelected,
     required this.pages,
   });
@@ -867,6 +1152,8 @@ class LauncherShell extends StatelessWidget {
     final isTablet = Responsive.isTablet(context);
     final sysBottom = MediaQuery.of(context).padding.bottom;
     final navBottom = adaptiveNavBottomMargin(sysBottom);
+    final activeImport =
+        importProgress != null && !importProgress!.done ? importProgress : null;
 
     if (isTablet) {
       return Scaffold(
@@ -884,7 +1171,25 @@ class LauncherShell extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: IndexedStack(index: tabIndex, children: pages),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    IndexedStack(index: tabIndex, children: pages),
+                    if (activeImport != null)
+                      Positioned(
+                        left: 24,
+                        right: 24,
+                        bottom: sysBottom + 18,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 460),
+                            child: _ImportProgressBanner(progress: activeImport),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -920,6 +1225,13 @@ class LauncherShell extends StatelessWidget {
                 ),
               ),
             ),
+            if (activeImport != null)
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: navBottom + kLauncherCapsuleBarHeight + 12,
+                child: _ImportProgressBanner(progress: activeImport),
+              ),
           ],
         ),
       ),
@@ -931,6 +1243,124 @@ class LauncherShell extends StatelessWidget {
           hasSettingsUpdates: hasSettingsUpdates,
           bottomMargin: navBottom,
           onSelected: onTabSelected,
+        ),
+      ),
+    );
+  }
+}
+
+class _ImportProgressBanner extends StatelessWidget {
+  final ImportProgress progress;
+
+  const _ImportProgressBanner({required this.progress});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final pct = progress.percent.clamp(0, 100);
+    final determinate = pct > 0 && pct <= 100;
+    final batchPrefix = progress.totalFiles > 1
+        ? '（${progress.fileIndex}/${progress.totalFiles}）'
+        : '';
+    final title = progress.fileName.isNotEmpty
+        ? '正在导入$batchPrefix：${progress.fileName}'
+        : '正在导入压缩包$batchPrefix';
+    final detail = progress.message.isNotEmpty
+        ? progress.message
+        : '正在处理压缩包内容…';
+
+    return Material(
+      key: const ValueKey('import-progress-banner'),
+      color: cs.surfaceContainerHigh,
+      elevation: 8,
+      shadowColor: Colors.black.withValues(alpha: 0.22),
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: cs.primary.withValues(alpha: 0.35),
+            width: 1.2,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.3,
+                    color: cs.primary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ),
+                if (determinate) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$pct%',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'monospace',
+                        color: cs.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              detail,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                minHeight: 6,
+                value: determinate ? pct / 100.0 : null,
+                backgroundColor: cs.surfaceContainerHighest,
+                color: cs.primary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '大型压缩包解压耗时较长，请耐心等待，期间请勿关闭启动器',
+              style: TextStyle(
+                fontSize: 11,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+              ),
+            ),
+          ],
         ),
       ),
     );

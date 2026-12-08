@@ -22,7 +22,15 @@ try
     TestGameLockProbe();
     TestPendingLaunchChanges();
     TestScreenKeyProfileLifecycle();
-    Console.WriteLine("Passed 11 manifest, config, core update, launch, and screen key regression tests.");
+    TestModTestedVersions();
+    TestModCompatibility();
+    TestModUpdateDownloadPages();
+    TestModUpdateKeys();
+    TestCachedModUpdates();
+    TestModAliases();
+    TestArchiveExtractorRarDetection(root);
+    TestModTranslationLifecycle(root);
+    Console.WriteLine("Passed 19 manifest, config, core update, launch, screen key, compatibility, mod update, alias, archive, and translation regression tests.");
 }
 finally
 {
@@ -359,6 +367,269 @@ static void TestScreenKeyProfileLifecycle()
     static string? ActivePresetId() => ReadConfig().Value<string>("ActivePresetId");
 }
 
+static void TestModTestedVersions()
+{
+    const string cjbId = "CJBok.CheatsMenu";
+    var raw = new ModUpdateCheckResultDto();
+    foreach (var (latestVersion, untested) in new[] { ("1.43.0", true), ("1.42.0", false), ("1.41.0", false) })
+    {
+        raw.Updates[cjbId] = new ModUpdateItemDto { UniqueId = cjbId, InstalledVersion = "1.42.0", LatestVersion = latestVersion };
+        var projected = ModUpdateService.WithIgnoreRules(raw, new(StringComparer.OrdinalIgnoreCase)).Updates[cjbId];
+        Assert(projected.TestedMaxVersion == "1.42.0" && projected.UntestedUpdate == untested,
+            $"Report whether CJB Cheats Menu {latestVersion} exceeds the tested maximum.");
+    }
+
+    var cjb = new ModItemDto { UniqueId = cjbId, Version = "1.43.0", Enabled = true };
+    ModCompatService.EvaluateScan(new ModScanResponseDto { Mods = [cjb] }, null);
+    Assert(cjb.Compat is { Status: "untested_version", UntestedVersion: true, HasIssue: false },
+        "Replace a verified status for a newer version with a non-blocking notice.");
+
+    var spaceCore = new ModItemDto { UniqueId = "spacechase0.SpaceCore", Version = "1.29.0", Enabled = true };
+    var plugin = new ModFixPluginDto { Id = "SpaceCoreFix", Name = "SpaceCore", Enabled = true };
+    var installedPlugins = new Lazy<List<ModFixPluginDto>>(() => [plugin]);
+    ModCompatService.EvaluateScan(new ModScanResponseDto { Mods = [spaceCore] }, installedPlugins);
+    Assert(spaceCore.Compat is { Status: "needs_smapi", UntestedVersion: true, TestedMaxVersion: "1.28.4" },
+        "Preserve the core upgrade requirement for a version above the tested maximum.");
+
+    WriteCoreFixture(PathsConfig.AssembliesDir, "4.5.2.5");
+    var scan = ModCompatService.EvaluateScan(new ModScanResponseDto { Mods = [spaceCore] }, installedPlugins);
+    Assert(spaceCore.Compat is { Status: "untested_version", Severity: "info", HasIssue: false, UntestedVersion: true,
+            TestedMaxVersion: "1.28.4", Plugins: [{ Enabled: true }] } &&
+        spaceCore.Compat.Reason.Contains("v1.28.4") && spaceCore.Compat.Reason.Contains("v1.29.0") &&
+        scan.CompatNeedsAttentionCount == 0 && ModCompatService.GetCriticalModPaths([spaceCore]).Count == 0,
+        "Report a newer SpaceCore with the enabled patch without counting an issue or blocking launch.");
+
+    plugin.Enabled = false;
+    scan = ModCompatService.EvaluateScan(new ModScanResponseDto { Mods = [spaceCore] }, installedPlugins);
+    Assert(spaceCore.Compat is { Status: "needs_patch", HasIssue: true, UntestedVersion: true, TestedMaxVersion: "1.28.4" } &&
+        scan.CompatNeedsAttentionCount == 1, "Preserve the patch requirement above the tested maximum.");
+}
+
+static void TestModCompatibility()
+{
+    const string criticalId = "SPACECHASE0.BiggerBackpack";
+    const string compatibleId = "annosz.uiinfosuite2";
+    const string patchedId = "Esca.FarmTypeManager";
+    string criticalPath = Install(criticalId, PathsConfig.ModsDir);
+    string compatiblePath = Install(compatibleId, PathsConfig.DisabledModsDir);
+    Install(patchedId, PathsConfig.ModsDir);
+
+    var scan = ModService.ScanMods();
+    Assert(scan.CompatVersion == "2026.12.07.1", "Load embedded compatibility catalog without a local cache.");
+    Assert(scan.CompatIncompatibleCount == 1 && scan.CompatNeedsAttentionCount == 2, "Count enabled mods needing action.");
+    Assert(Find(scan, compatibleId).Compat is { Status: "verified", HasIssue: false }, "Match verified aliases case-insensitively.");
+    Assert(Find(scan, patchedId).Compat is { Status: "needs_patch", Plugins: [{ Installed: false }] }, "Report a missing patch.");
+    Assert(ModCompatService.CheckCriticalModsForLaunch(null, null).Mods.Single().FolderPath == criticalPath,
+        "Check currently enabled mods for a launch without a profile.");
+
+    string plugin = Path.Combine(PathsConfig.ModFixesDir, "FarmTypeManagerFix.dll.disabled");
+    File.WriteAllText(plugin, "");
+    Assert(Find(ModService.ScanMods(), patchedId).Compat is { Status: "needs_patch", Plugins: [{ Installed: true, Enabled: false }] },
+        "Distinguish installed but disabled patches from missing patches.");
+    ModFixService.TogglePlugin("FarmTypeManagerFix", enable: true);
+    Assert(Find(ModService.ScanMods(), patchedId).Compat is { Status: "ready", HasIssue: false }, "Clear issue when requirements are met.");
+
+    var profile = ModProfileService.CreateProfileFromCurrent("兼容性测试");
+    ModProfileService.UpdateProfile(profile.Id, profile.Name, [criticalId, compatibleId], applyNow: false);
+    string disabledCriticalPath = ModService.ToggleModWithPath(criticalPath, enable: false)!;
+    string save = "CompatFarm_12345";
+    string saveDir = Directory.CreateDirectory(Path.Combine(PathsConfig.SavesDir, save)).FullName;
+    File.WriteAllText(Path.Combine(saveDir, "SaveGameInfo"), "");
+    ModProfileService.BindSaveToProfile(save, profile.Id);
+    Assert(!ModCompatService.CheckCriticalModsForLaunch(null, null).HasCritical &&
+        Find(ModService.ScanMods(), criticalId).Compat is { Status: "incompatible", Severity: "info", HasIssue: false },
+        "Keep explanation for disabled critical mods and suppress warnings.");
+    Assert(ModCompatService.CheckCriticalModsForLaunch(null, save).Mods.Single().FolderPath == disabledCriticalPath,
+        "Resolve the target save's profile and detect a currently disabled critical mod it would enable.");
+    Assert(!ModCompatService.CheckCriticalModsForLaunch(ModProfileService.VanillaId, save).HasCritical,
+        "An explicit vanilla launch overrides a save's binding.");
+
+    var moves = new List<(string OriginalPath, string MovedPath)>();
+    try
+    {
+        var pending = ModProfileService.ApplyLaunchChanges(null, save, moves, disableCriticalMods: true);
+        Assert(pending.Store.ActiveProfileId == profile.Id && pending.EnabledCount == 1 &&
+            Directory.Exists(disabledCriticalPath) && Directory.Exists(Path.Combine(PathsConfig.ModsDir, Path.GetFileName(compatiblePath))) &&
+            pending.Store.Profiles.Single(p => p.Id == profile.Id).EnabledModIds.Contains(criticalId, StringComparer.OrdinalIgnoreCase),
+            "Disable critical mods within the launch plan, enable safe mods, and preserve the saved profile.");
+    }
+    finally
+    {
+        for (int i = moves.Count - 1; i >= 0; --i)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(moves[i].OriginalPath)!);
+            Directory.Move(moves[i].MovedPath, moves[i].OriginalPath);
+        }
+        ModProfileService.EndLaunchChanges();
+    }
+
+    const string update = """
+        {"schemaVersion":1,"version":"test-catalog","rules":[{"modId":"annosz.uiinfosuite2","status":"caution","severity":"warn"}]}
+        """;
+    string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(update)));
+    Assert(!ModCompatService.TryUpdateCacheFromRemote(update + " ", hash), "Reject bytes with the wrong SHA-256.");
+    Assert(ModCompatService.TryUpdateCacheFromRemote(update, hash) && File.ReadAllText(PathsConfig.ModCompatPath) == update &&
+        ModService.ScanMods().CompatVersion == "test-catalog", "Atomically replace the cache and refresh in-memory rules.");
+
+    static ModItemDto Find(ModScanResponseDto scan, string id) => scan.Mods.Single(mod => mod.UniqueId == id);
+
+    static string Install(string id, string root)
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(root, id)).FullName;
+        File.WriteAllText(Path.Combine(dir, "manifest.json"), $$"""{"UniqueID":"{{id}}","Name":"{{id}}","Version":"1.0.0"}""");
+        return dir;
+    }
+}
+
+static void TestModUpdateDownloadPages()
+{
+    const string nexus = "https://www.nexusmods.com/stardewvalley/mods/44436";
+    const string files = nexus + "?tab=files";
+    foreach (string url in new[] { nexus, nexus + "/", nexus + "?tab=description", nexus + "/?tab=files" })
+        Assert(ModUpdateService.NormalizeDownloadPageUrl(url, null) == (files, "nexus"), $"Normalize {url} to Nexus Files.");
+    Assert(ModUpdateService.NormalizeDownloadPageUrl(null, ["Nexus:44436@main"]) == (files, "nexus"),
+        "Derive the Files page from a Nexus update key with a subkey.");
+
+    const string github = "https://github.com/example/mod/releases/tag/v2.0.0";
+    const string moddrop = "https://www.moddrop.com/stardew-valley/mods/123/example";
+    Assert(ModUpdateService.NormalizeDownloadPageUrl(github, ["Nexus:44436"]) == (github, "github"), "Preserve a suggested GitHub release.");
+    Assert(ModUpdateService.NormalizeDownloadPageUrl(moddrop, null) == (moddrop, "moddrop"), "Preserve a ModDrop URL.");
+    Assert(ModUpdateService.NormalizeDownloadPageUrl(null, ["GitHub:example/mod"]) ==
+        ("https://github.com/example/mod", "github"), "Fall back to the GitHub project page.");
+}
+
+static void TestModUpdateKeys()
+{
+    string[] valid = ["Nexus:44436@main", "GitHub:a/b", "moddrop:12", "CurseForge:30", "Chucklefish:7"];
+    var keys = ModUpdateService.GetValidUpdateKeys(
+        [null!, "", " ", "Nexus:-1", "Nexus:???", "Nexus:0", "Nexus:000", "Nexus:1@", "GitHub:a", "GitHub:/b",
+         "GitHub:a/b/c", "GitHub:a b/c", "Other:12", "  Nexus:44436@main ", ..valid, "MODDROP:12"]);
+    Assert(keys.SequenceEqual(valid), "Send only trimmed, valid update keys, including supported subkeys.");
+    Assert(ModUpdateService.GetValidUpdateKeys(null).Length == 0 &&
+        ModUpdateService.GetValidUpdateKeys([]).Length == 0, "Skip content packs with no update keys.");
+}
+
+static void TestCachedModUpdates()
+{
+    const string latest = "2.0.0";
+    string[] ids = ["Example.Equal", "Example.Newer", "Example.Removed", "Example.Prerelease"];
+    var result = new ModUpdateCheckResultDto { CheckedAtMs = 1000, CheckedCount = ids.Length };
+    foreach (string id in ids)
+    {
+        string version = id == ids[3] ? "2.0.0-rc.2" : "1.0.0";
+        WriteManifest(id, version);
+        result.Updates[id.ToLowerInvariant()] = new ModUpdateItemDto
+        {
+            UniqueId = id, InstalledVersion = version, LatestVersion = latest,
+            Url = "https://www.nexusmods.com/stardewvalley/mods/44436?tab=files", Source = "nexus"
+        };
+    }
+    const string contentPack = "Example.ContentPack";
+    WriteManifest(contentPack, "1.0.0", withUpdateKeys: false);
+    result.Updates.Add(contentPack, new ModUpdateItemDto { UniqueId = contentPack, LatestVersion = latest });
+
+    string cacheFile = Path.Combine(PathsConfig.CacheDir, "mod-updates-cache.json");
+    AtomicFile.WriteAllText(cacheFile, JsonConvert.SerializeObject(result));
+    Assert(ModUpdateService.GetCachedUpdates().UpdateCount == 4, "Load checked updates from disk and discard packs with no update key.");
+
+    string ignoredId = ids[3];
+    var skipped = ModUpdateService.IgnoreModUpdate(ignoredId.ToUpperInvariant(), "version", latest);
+    Assert(skipped.UpdateCount == 3 && skipped.Ignored[ignoredId].Version == latest, "Skip this release, using case-insensitive IDs.");
+    Assert(!ModUpdateService.GetCachedUpdates().Updates.ContainsKey(ignoredId), "Apply the saved skip rule when reading the cache.");
+    Assert(!ModUpdateService.WithIgnoreRules(result, skipped.Ignored).Updates.ContainsKey(ignoredId), "Hide the skipped version.");
+    var newer = new ModUpdateCheckResultDto();
+    newer.Updates[ignoredId] = new ModUpdateItemDto { UniqueId = ignoredId, LatestVersion = "2.0.1" };
+    Assert(ModUpdateService.WithIgnoreRules(newer, skipped.Ignored).Updates.ContainsKey(ignoredId), "A newer release appears after a version skip.");
+    newer.Updates[ignoredId] = new ModUpdateItemDto { UniqueId = ignoredId, LatestVersion = "2.0.0-rc.9" };
+    Assert(!ModUpdateService.WithIgnoreRules(newer, skipped.Ignored).Updates.ContainsKey(ignoredId), "Hide releases older than the skipped version too.");
+
+    var permanent = ModUpdateService.IgnoreModUpdate(ignoredId, "all", null);
+    newer.Updates[ignoredId] = new ModUpdateItemDto { UniqueId = ignoredId, LatestVersion = "99.0.0" };
+    Assert(permanent.UpdateCount == 3 && ModUpdateService.WithIgnoreRules(newer, permanent.Ignored).UpdateCount == 0,
+        "A permanent rule hides all releases.");
+    string ignoreFile = Path.Combine(PathsConfig.InternalConfigDir, "mod-updates-ignored.json");
+    Assert(JObject.Parse(File.ReadAllText(ignoreFile))[ignoredId.ToLowerInvariant()]?.Value<string>("mode") == "all",
+        "Persist ignore rules under InternalConfigDir.");
+    var restored = ModUpdateService.UnignoreModUpdate(ignoredId);
+    Assert(restored.UpdateCount == 4 && !restored.Ignored.ContainsKey(ignoredId), "Restore the cached update immediately.");
+
+    WriteManifest(ids[0], "2.0.0+local");
+    WriteManifest(ids[1], "2.0.1");
+    Assert(ModService.DeleteModsSafely([Path.Combine(PathsConfig.ModsDir, ids[2])]) == 1, "Remove one installed mod.");
+    var filtered = ModUpdateService.GetCachedUpdates();
+    Assert(filtered is { UpdateCount: 1, CheckedAtMs: 1000, CheckedCount: 4 } &&
+        filtered.Updates.ContainsKey(ids[3].ToLowerInvariant()),
+        "Prune matching, newer and uninstalled mods, but keep a prerelease with an available stable update.");
+    Assert(JObject.Parse(File.ReadAllText(cacheFile)).Value<int>("updateCount") == 1, "Persist the corrected update count.");
+
+    string originalCache = File.ReadAllText(cacheFile);
+    foreach (var (cap, untested) in new[] { (" 2.0.0-rc.2 ", true), ("2.0.0", false) })
+    {
+        string catalog = $$"""
+            {"schemaVersion":1,"version":"{{cap.Trim()}}","rules":[
+              {"modId":"Example.Prerelease","status":"verified","severity":"info","testedMaxVersion":"{{cap}}"}
+            ]}
+            """;
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(catalog)));
+        Assert(ModCompatService.TryUpdateCacheFromRemote(catalog, hash), "Load an updated schema v1 catalog.");
+        var projected = ModUpdateService.GetCachedUpdates().Updates[ignoredId];
+        Assert(projected.TestedMaxVersion == cap.Trim() && projected.UntestedUpdate == untested &&
+            File.ReadAllText(cacheFile) == originalCache, "Re-evaluate cached updates with the latest catalog without rewriting the cache.");
+    }
+
+    static void WriteManifest(string id, string version, bool withUpdateKeys = true)
+    {
+        string dir = Directory.CreateDirectory(Path.Combine(PathsConfig.ModsDir, id)).FullName;
+        File.WriteAllText(Path.Combine(dir, "manifest.json"), JsonConvert.SerializeObject(new
+        {
+            UniqueID = id, Name = id, Version = version,
+            UpdateKeys = withUpdateKeys ? new[] { "Nexus:44436" } : null,
+            ContentPackFor = withUpdateKeys ? null : new { UniqueID = "Example.Core" }
+        }));
+    }
+}
+
+static void TestModAliases()
+{
+    const string id = "Example.AliasTarget";
+    string dir = Directory.CreateDirectory(Path.Combine(PathsConfig.ModsDir, "AliasTarget")).FullName;
+    File.WriteAllText(Path.Combine(dir, "manifest.json"), """{"UniqueID":"Example.AliasTarget","Name":"Original English Name","Version":"1.0.0"}""");
+
+    Assert(ModService.SetModAlias(id.ToLowerInvariant(), "  自动化助手  ") == "自动化助手", "Trim and persist mod alias.");
+    Assert(File.Exists(PathsConfig.ModAliasesPath), "Store aliases in InternalConfigDir.");
+    var scanned = ModService.ScanMods().Mods.Single(m => m.UniqueId == id);
+    Assert(scanned.Alias == "自动化助手" && scanned.Name == "Original English Name",
+        "Attach alias case-insensitively without mutating manifest name.");
+
+    Assert(ModService.SetModAlias(id, "   ") == string.Empty, "Clear alias when saved blank.");
+    scanned = ModService.ScanMods().Mods.Single(m => m.UniqueId == id);
+    Assert(string.IsNullOrEmpty(scanned.Alias), "Restore empty alias after clearing.");
+}
+
+static void TestArchiveExtractorRarDetection(DirectoryInfo root)
+{
+    string rar4Path = Path.Combine(root.FullName, "sample-rar4.rar");
+    File.WriteAllBytes(rar4Path, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00, 0x00]);
+    Assert(ArchiveExtractor.IsRarFile(rar4Path), "Detect RAR4 magic signature.");
+
+    string rar5Path = Path.Combine(root.FullName, "sample-rar5.rar");
+    File.WriteAllBytes(rar5Path, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00]);
+    Assert(ArchiveExtractor.IsRarFile(rar5Path), "Detect RAR5 magic signature.");
+
+    string zipDir = root.CreateSubdirectory("extract-src").FullName;
+    Directory.CreateDirectory(Path.Combine(zipDir, "MyMod"));
+    File.WriteAllText(Path.Combine(zipDir, "MyMod", "manifest.json"), """{"UniqueID":"Example.ZipExtract","Name":"ZipExtract","Version":"1.0.0"}""");
+    File.WriteAllText(Path.Combine(zipDir, "resdw-backup.json"), """{"type":"mod"}""");
+    string zipPath = Path.Combine(root.FullName, "sample-mod.zip");
+    ZipFile.CreateFromDirectory(zipDir, zipPath);
+    Assert(!ArchiveExtractor.IsRarFile(zipPath), "Do not misclassify ZIP as RAR.");
+
+    string outDir = Path.Combine(root.FullName, "extract-out");
+    int count = ArchiveExtractor.ExtractSafe(zipPath, outDir, rel => rel.Equals("resdw-backup.json", StringComparison.OrdinalIgnoreCase));
+    Assert(count == 1 && File.Exists(Path.Combine(outDir, "MyMod", "manifest.json")) && !File.Exists(Path.Combine(outDir, "resdw-backup.json")),
+        "Extract ZIP entries safely while honoring skipEntry filter.");
+}
+
 static void AssertQuarantined(string contents)
 {
     Assert(Directory.EnumerateFiles(PathsConfig.StagingDir, "stray-assemblies-*")
@@ -389,6 +660,69 @@ static void WriteEntry(ZipArchive zip, string path, string json)
 {
     using var writer = new StreamWriter(zip.CreateEntry(path).Open());
     writer.Write(json);
+}
+
+static void TestModTranslationLifecycle(DirectoryInfo root)
+{
+    string repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+    string origZip = Path.Combine(repoRoot, "test-mods", "CJB Cheats Menu 1.42.0-4-1-42-0-1776647245.zip");
+    string cnZip = Path.Combine(repoRoot, "test-mods", "CJBCheatMenu Chinese 1.42.0-45731-1-42-0-1777721499.zip");
+    Assert(File.Exists(origZip) && File.Exists(cnZip), "Expected real CJB test archives under test-mods/.");
+
+    // 1. Install original CJB Cheats Menu
+    var install1 = ModService.InstallModArchiveDetailed(origZip);
+    Assert(install1.InstalledCount == 1 && install1.TranslationReappliedCount == 0, "Install original CJB Cheats Menu.");
+
+    var scan1 = ModService.ScanInstalledMods(ensureDirectories: true);
+    var cjb = scan1.Mods.Single(m => m.UniqueId.Equals("CJBok.CheatsMenu", StringComparison.OrdinalIgnoreCase));
+    string liveZhPath = Path.Combine(cjb.FolderPath, "i18n", "zh.json");
+    long origZhLen = new FileInfo(liveZhPath).Length;
+    Assert(origZhLen == 8828, $"Original CJB zh.json should be 8828 bytes, got {origZhLen}.");
+
+    // 2. Detect & stage CJB Chinese translation zip (no manifest.json, mismatched wrapper folder name)
+    using (var zip = ZipFile.OpenRead(cnZip))
+    {
+        var entries = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).Select(e => e.FullName).ToList();
+        Assert(ModTranslationService.IsTranslationOverlayEntryList(entries), "Detect pure i18n CJB Chinese zip as translation overlay.");
+    }
+
+    var staged = ModTranslationService.StageTranslationPackage(cnZip, Path.GetFileName(cnZip));
+    var (candidates, highConfidence) = ModTranslationService.MatchInstalledMods(staged, scan1.Mods);
+    Assert(highConfidence && candidates.Count >= 1 && candidates[0].UniqueId.Equals("CJBok.CheatsMenu", StringComparison.OrdinalIgnoreCase),
+        "Match CJB Chinese zip to CJBok.CheatsMenu with high confidence.");
+    Assert(candidates[0].KeyScore >= 0.90, $"Expected CJB i18n key overlap >= 0.90, got {candidates[0].KeyScore}.");
+
+    // 3. Apply translation: verify merged directly into mod folder without deleting DLL and tracked inline
+    var applied = ModTranslationService.ApplyStagedTranslation(staged, cjb);
+    Assert(applied.Ok && applied.FileCount == 1, "Apply staged CJB translation.");
+    Assert(File.Exists(Path.Combine(cjb.FolderPath, "CJBCheatsMenu.dll")), "Preserve original mod DLL after applying translation.");
+    Assert(new FileInfo(liveZhPath).Length == 8834, "Live zh.json should now be replaced by 8834-byte Chinese translation.");
+    Assert(ModTranslationService.HasInlineTranslation(cjb.FolderPath), "Inline translation marker should exist inside mod folder.");
+    Assert(!Directory.Exists(Path.Combine(PathsConfig.ActiveDataRoot, "ModTranslations")), "Should not create external ModTranslations directory.");
+
+    // 4. Upgrade/reinstall CJB mod in-place -> inline translation preserved automatically!
+    var install2 = ModService.InstallModArchiveDetailed(origZip);
+    Assert(install2.InstalledCount == 1 && install2.UpgradedCount == 1 && install2.TranslationReappliedCount == 1,
+        "Upgrading mod in-place should preserve inline translation.");
+    var cjbUpgraded = ModService.ScanInstalledMods(ensureDirectories: true).Mods.Single(m => m.UniqueId == "CJBok.CheatsMenu");
+    Assert(new FileInfo(Path.Combine(cjbUpgraded.FolderPath, "i18n", "zh.json")).Length == 8834,
+        "Upgraded CJB mod should automatically retain 8834-byte zh.json.");
+    Assert(ModTranslationService.HasInlineTranslation(cjbUpgraded.FolderPath),
+        "Upgraded CJB mod should retain inline translation marker.");
+
+    // 5. Delete mod -> mod folder and inline translation removed together with zero leftovers
+    Assert(ModService.DeleteModsSafely([cjbUpgraded.FolderPath]) == 1, "Delete CJB mod and its inline translation together.");
+    Assert(!Directory.Exists(cjbUpgraded.FolderPath), "Deleted mod directory should be removed.");
+
+    // 7. Standalone .json detection & incomplete manifest (missing EntryDll) protection
+    string singleJson = Path.Combine(root.FullName, "zh.json");
+    File.WriteAllText(singleJson, "{ \"time.title\": \"时间\", \"warp.title\": \"传送\", \"skills.title\": \"技能\" }");
+    Assert(ModTranslationService.IsStandaloneTranslationJsonFile(singleJson, "zh.json"), "Detect standalone zh.json as translation file.");
+
+    Assert(ModTranslationService.IsTranslationOverlayEntryList(
+        ["MyMod/manifest.json", "MyMod/i18n/zh.json"],
+        rel => rel.EndsWith("manifest.json") ? "{ \"UniqueID\": \"Test.DllMod\", \"EntryDll\": \"Test.dll\" }" : null),
+        "Detect incomplete manifest+i18n pack missing EntryDll as translation overlay instead of full mod.");
 }
 
 static void Assert(bool condition, string message)

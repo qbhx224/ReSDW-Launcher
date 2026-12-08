@@ -329,12 +329,18 @@ public static class SaveService
     /// <summary>
     /// Safe non-overwriting save import: never clobbers existing player save files.
     /// </summary>
-    public static (int imported, int skipped) ImportSaveZip(string zipPath, bool overwriteExisting = false)
+    public static (int imported, int skipped) ImportSaveZip(
+        string zipPath,
+        bool overwriteExisting = false,
+        Action<string, int, int, int>? onProgress = null)
     {
-        return ImportSaveZipInternal(zipPath, overwriteExisting);
+        return ImportSaveZipInternal(zipPath, overwriteExisting, onProgress);
     }
 
-    private static (int imported, int skipped) ImportSaveZipInternal(string zipPath, bool overwriteExisting)
+    private static (int imported, int skipped) ImportSaveZipInternal(
+        string zipPath,
+        bool overwriteExisting,
+        Action<string, int, int, int>? onProgress = null)
     {
         PathsConfig.EnsureCoreDirectories(force: true);
         string stageDir = Path.Combine(PathsConfig.StagingDir, $"save-stage-{Guid.NewGuid():N}");
@@ -342,23 +348,21 @@ public static class SaveService
 
         try
         {
-            // Support both .zip and .7z archives cleanly via staging extraction
-            if (!NativeCoreInterop.TryExtractArchive(zipPath, stageDir, out _, out _))
-            {
-                using var zip = ZipFile.OpenRead(zipPath);
-                foreach (var entry in zip.Entries)
+            // Support .zip, .7z, and .rar archives cleanly via staging extraction
+            onProgress?.Invoke("正在解压存档压缩包…", 30, 0, 0);
+            ArchiveExtractor.ExtractSafe(
+                zipPath,
+                stageDir,
+                rel => rel.Equals("resdw-backup.json", StringComparison.OrdinalIgnoreCase),
+                onProgress: (done, total) =>
                 {
-                    if (string.IsNullOrEmpty(entry.Name)) continue;
-                    string rel = entry.FullName.Replace('\\', '/').TrimStart('/');
-                    if (rel.Equals("resdw-backup.json", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (string.IsNullOrWhiteSpace(rel)) continue;
-
-                    string dest = PathsConfig.ResolveSafeChild(stageDir, rel);
-                    string? parent = Path.GetDirectoryName(dest);
-                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                    entry.ExtractToFile(dest, overwrite: true);
-                }
-            }
+                    int pct = total > 0 ? 30 + (int)Math.Round(done * 58.0 / total) : 55;
+                    string msg = total > 0
+                        ? $"正在解压存档文件（{done} / {total}）…"
+                        : $"正在解压存档文件（已解压 {done} 个）…";
+                    onProgress?.Invoke(msg, Math.Clamp(pct, 30, 88), done, total);
+                });
+            onProgress?.Invoke("正在写入存档目录…", 92, 0, 0);
 
             // Recursively locate every actual save folder (containing SaveGameInfo),
             // stripping any number of outer wrapper directories (e.g. "好友存档/FarmA_123/SaveGameInfo")

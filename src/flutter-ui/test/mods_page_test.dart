@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:resdw_flutter_ui/models/models.dart';
 import 'package:resdw_flutter_ui/pages/mods_page.dart';
+import 'package:resdw_flutter_ui/widgets/launcher_update_dialog.dart';
 import 'package:resdw_flutter_ui/widgets/md3_components.dart';
 
 void main() {
@@ -117,6 +118,7 @@ void main() {
       const channel = MethodChannel('org.qbhx.resdwlauncher/rpc');
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
+        if ((call.arguments as Map)['method'] == 'getCachedModUpdates') return 'null';
         calls.add(call);
         return '{"ok":true,"count":2}';
       });
@@ -259,5 +261,127 @@ void main() {
     await check('已开 1', [0]);
     await check('已关 1', [2]);
     await check('异常 2', [0, 2]);
+  });
+
+  testWidgets('Mod card shows Nexus ID, searches by alias/Nexus ID, and edits alias', (tester) async {
+    const channel = MethodChannel('org.qbhx.resdwlauncher/rpc');
+    String? savedUniqueId;
+    String? savedAlias;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      channel,
+      (call) async {
+        if (call.method == 'invoke') {
+          final args = Map<String, dynamic>.from(call.arguments as Map);
+          if (args['method'] == 'setModAlias') {
+            final payload = jsonDecode(args['payload'] as String) as Map<String, dynamic>;
+            savedUniqueId = payload['uniqueId'] as String?;
+            savedAlias = (payload['alias'] as String? ?? '').trim();
+            return jsonEncode({'ok': true, 'alias': savedAlias});
+          }
+        }
+        return jsonEncode({'ok': true});
+      },
+    );
+    addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+
+    final mod = ModItem.fromJson({
+      'uniqueId': 'Pathoschild.Automate',
+      'name': 'Automate',
+      'author': 'Pathoschild',
+      'version': '2.3.0',
+      'description': 'Automates machines.',
+      'updateKeys': ['Nexus:1063@main'],
+      'folderPath': '/mods/Automate',
+      'enabled': true,
+    });
+    expect(mod.nexusId, '1063');
+
+    final toasts = <String>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ModsPage(
+      mods: [mod],
+      initialFilter: 'all',
+      onRefresh: () async {},
+      onModsChanged: () async {},
+      onToast: toasts.add,
+    ))));
+
+    await tester.tap(find.text('Automate'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nexus 尾号'), findsOneWidget);
+    expect(find.text('1063'), findsOneWidget);
+    expect(find.text('别名'), findsOneWidget);
+
+    await tester.tap(find.text('别名'));
+    await tester.pumpAndSettle();
+    expect(find.text('修改 Mod 别名'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, '自动化机器');
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+
+    expect(savedUniqueId, 'Pathoschild.Automate');
+    expect(savedAlias, '自动化机器');
+    expect(find.text('自动化机器'), findsOneWidget);
+    expect(find.text('原名称'), findsOneWidget);
+    expect(find.text('Automate'), findsOneWidget);
+    expect(toasts, contains('已将别名设为「自动化机器」'));
+
+    // Search by Nexus ID and alias
+    await tester.enterText(find.byType(TextField).first, '1063');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('自动化机器'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, '自动化');
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('自动化机器'), findsOneWidget);
+  });
+
+  testWidgets('Launcher update dialog keeps primary actions side by side and secondary links below', (tester) async {
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final info = OnlineLauncherInfo.fromJson({
+      'installedVersion': '0.9.0-beta.3',
+      'version': '0.9.0-beta.4',
+      'versionCode': 103,
+      'sizeBytes': 40709831,
+      'publishedAt': '2026-12-05',
+      'changelog': '• 自动检测 Mod 更新\n• Mod 新版适配提醒',
+      'downloadUrl': 'https://example.com/app.apk',
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => showLauncherUpdateDialog(
+              context,
+              info: info,
+              allowIgnore: true,
+              onIgnoreVersion: (_) async {},
+              onToast: (_) {},
+            ),
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    final laterRect = tester.getRect(find.text('稍后'));
+    final updateRect = tester.getRect(find.text('立即更新'));
+    final browserRect = tester.getRect(find.text('浏览器下载'));
+    final ignoreRect = tester.getRect(find.text('忽略此版本'));
+
+    expect((laterRect.top - updateRect.top).abs(), lessThan(4));
+    expect(laterRect.right, lessThan(updateRect.left));
+    expect(browserRect.top, greaterThan(updateRect.bottom));
+    expect((browserRect.top - ignoreRect.top).abs(), lessThan(4));
   });
 }

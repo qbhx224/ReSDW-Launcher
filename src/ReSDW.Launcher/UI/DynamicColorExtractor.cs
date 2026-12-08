@@ -100,11 +100,8 @@ public static class DynamicColorExtractor
             ["errorContainer"] = "#FFDAD6",
             ["onErrorContainer"] = "#410002",
 
-            ["background"] = Hex(c, Android.Resource.Color.SystemNeutral110),
-            ["onBackground"] = Hex(c, Android.Resource.Color.SystemNeutral1900),
             ["surface"] = Hex(c, Android.Resource.Color.SystemNeutral110),
             ["onSurface"] = Hex(c, Android.Resource.Color.SystemNeutral1900),
-            ["surfaceVariant"] = Hex(c, Android.Resource.Color.SystemNeutral2100),
             ["onSurfaceVariant"] = Hex(c, Android.Resource.Color.SystemNeutral2700),
             ["outline"] = Hex(c, Android.Resource.Color.SystemNeutral2500),
             ["outlineVariant"] = Hex(c, Android.Resource.Color.SystemNeutral2200),
@@ -142,11 +139,8 @@ public static class DynamicColorExtractor
             ["errorContainer"] = "#93000A",
             ["onErrorContainer"] = "#FFDAD6",
 
-            ["background"] = MixHex(c, Android.Resource.Color.SystemNeutral1900, Android.Resource.Color.SystemNeutral11000, 0.55f),
-            ["onBackground"] = Hex(c, Android.Resource.Color.SystemNeutral1100),
             ["surface"] = MixHex(c, Android.Resource.Color.SystemNeutral1900, Android.Resource.Color.SystemNeutral11000, 0.55f),
             ["onSurface"] = Hex(c, Android.Resource.Color.SystemNeutral1100),
-            ["surfaceVariant"] = Hex(c, Android.Resource.Color.SystemNeutral2700),
             ["onSurfaceVariant"] = Hex(c, Android.Resource.Color.SystemNeutral2200),
             ["outline"] = Hex(c, Android.Resource.Color.SystemNeutral2400),
             ["outlineVariant"] = Hex(c, Android.Resource.Color.SystemNeutral2700),

@@ -32,9 +32,6 @@ struct RawManifest {
     description: Option<String>,
     #[serde(rename = "UniqueID", alias = "uniqueID", alias = "UniqueId")]
     unique_id: Option<String>,
-    #[allow(dead_code)]
-    #[serde(rename = "EntryDll", alias = "EntryDLL")]
-    entry_dll: Option<String>,
     content_pack_for: Option<RawContentPackFor>,
     dependencies: Option<Vec<RawDependency>>,
     #[serde(alias = "updateKeys")]

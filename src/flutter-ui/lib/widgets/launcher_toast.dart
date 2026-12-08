@@ -32,8 +32,6 @@ class LauncherToastController {
   Timer? _timer;
   int _generation = 0;
 
-  bool get isShowing => _entry != null;
-
   bool show({
     required NavigatorState? navigatorState,
     required String message,

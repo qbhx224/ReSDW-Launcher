@@ -15,7 +15,6 @@ public static class StardewApkTool
     public const string PlayStorePackage = "com.chucklefish.stardewvalley";
     public const string GalaxyStorePackage = "com.chucklefish.stardewvalleysamsung";
     public static readonly Version MinSupportedVersion = new(1, 6, 15, 3);
-    public static readonly Version RecommendedVersion = new(1, 6, 15, 3);
 
     private static readonly object RefreshLock = new();
     private static volatile ApkProbe? _lastProbe;
@@ -23,7 +22,8 @@ public static class StardewApkTool
     private readonly record struct ApkFingerprint(string PackageName, long LastUpdateTime, string BaseApkPath, string SplitPaths);
 
     private sealed record ApkProbe(PackageInfo? PackageInfo, string StoreKind, ApkFingerprint? Fingerprint,
-        string? Arm64ApkPath, string? ContentApkPath)
+        string? Arm64ApkPath, string? ContentApkPath,
+        bool HasArm32Assemblies = false, int SplitCount = 0, int ProbeReadErrorCount = 0)
     {
         public string? BaseApkPath => Fingerprint?.BaseApkPath;
         public string VersionString => PackageInfo?.VersionName ?? string.Empty;
@@ -50,8 +50,6 @@ public static class StardewApkTool
     public static string CurrentVersionString => CurrentProbe.VersionString;
     public static long GameLastUpdateTime => CurrentPackageInfo?.LastUpdateTime ?? 0;
 
-    public static Version? CurrentGameVersion => ParseGameVersion(CurrentVersionString);
-
     private static Version? ParseGameVersion(string version)
     {
         if (string.IsNullOrWhiteSpace(version)) return null;
@@ -60,13 +58,46 @@ public static class StardewApkTool
     }
 
     public static bool IsGameVersionSupported => IsSupported(CurrentProbe);
+    public static string UnsupportedReason => GetUnsupportedReason(CurrentProbe);
 
     private static bool IsSupported(ApkProbe probe) =>
-        Is64BitProcess
-        && probe.Arm64ApkPath != null
-        && probe.ContentApkPath != null
-        && ParseGameVersion(probe.VersionString) is { } version
-        && version >= MinSupportedVersion;
+        GetUnsupportedReason(probe).Length == 0;
+
+    private static string GetUnsupportedReason(ApkProbe probe)
+    {
+        if (probe.BaseApkPath == null) return "not_installed";
+        if (!Is64BitProcess) return "not_64bit_device";
+        if (ParseGameVersion(probe.VersionString) is not { } version || version < MinSupportedVersion)
+            return "version_too_old";
+        if (probe.Arm64ApkPath == null && probe.ContentApkPath == null && probe.ProbeReadErrorCount > 0)
+            return "apk_unreadable";
+        if (probe.Arm64ApkPath == null)
+            return probe.HasArm32Assemblies ? "missing_arm64_32bit" : "missing_arm64";
+        if (probe.ContentApkPath == null)
+            return "missing_content";
+        return string.Empty;
+    }
+
+    public static string BuildUnsupportedMessage() => BuildUnsupportedMessage(CurrentProbe);
+
+    private static string BuildUnsupportedMessage(ApkProbe probe) => GetUnsupportedReason(probe) switch
+    {
+        "not_installed" => "未检测到《星露谷物语》，请先安装游戏本体",
+        "not_64bit_device" => "当前设备/进程非 64 位（arm64-v8a），暂不支持启动 SMAPI",
+        "version_too_old" => $"当前星露谷版本 ({probe.VersionString}) 过旧，请更新至 {MinSupportedVersion} 及以上",
+        "apk_unreadable" => $"检测到星露谷 {probe.VersionString}，但无法读取游戏安装包内容，请重新安装游戏本体后重试",
+        "missing_arm64_32bit" => $"检测到星露谷 {probe.VersionString} 为 32 位（armeabi-v7a）安装包，请重新安装 64 位（arm64-v8a）完整安装包",
+        "missing_arm64" => $"检测到星露谷 {probe.VersionString} 缺少 64 位（arm64-v8a）分包，请使用分包安装器完整安装 APKS / XAPK",
+        "missing_content" => $"检测到星露谷 {probe.VersionString} 缺少游戏资源分包（Content），请重新完整安装游戏本体",
+        _ => string.Empty
+    };
+
+    public static string BuildDiagnosticLine()
+    {
+        var probe = CurrentProbe;
+        string reason = GetUnsupportedReason(probe);
+        return $"arm64={probe.Arm64ApkPath != null}, arm32={probe.HasArm32Assemblies}, content={probe.ContentApkPath != null}, splits={probe.SplitCount}, readErrors={probe.ProbeReadErrorCount}, reason={(string.IsNullOrEmpty(reason) ? "ok" : reason)}";
+    }
 
     internal static void ValidateGameForLaunch()
     {
@@ -77,7 +108,7 @@ public static class StardewApkTool
         if (probe.BaseApkPath == null)
             throw new InvalidOperationException("未检测到《星露谷物语》，请先安装游戏本体");
         if (!IsSupported(probe))
-            throw new InvalidOperationException($"当前星露谷版本 ({probe.VersionString}) 不受支持或缺少 ARM64/Content 分包（需要 >= {MinSupportedVersion}）");
+            throw new InvalidOperationException(BuildUnsupportedMessage(probe));
     }
 
     public static PackageInfo? GetPackageInfo(string packageName)
@@ -150,7 +181,10 @@ public static class StardewApkTool
             {
                 return null;
             }
-            return new ApkProbe(package, store, fingerprint, saved.Arm64ApkPath, saved.ContentApkPath);
+            int splitCount = string.IsNullOrEmpty(saved.SplitPaths)
+                ? 0
+                : saved.SplitPaths.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+            return new ApkProbe(package, store, fingerprint, saved.Arm64ApkPath, saved.ContentApkPath, SplitCount: splitCount);
         }
         catch
         {
@@ -210,6 +244,8 @@ public static class StardewApkTool
 
         string? arm64ApkPath = null;
         string? contentApkPath = null;
+        bool hasArm32Assemblies = false;
+        int readErrorCount = 0;
         // Probe actual ZIP contents instead of relying on fragile split filenames
         foreach (string apk in candidates)
         {
@@ -225,6 +261,12 @@ public static class StardewApkTool
                     {
                         arm64ApkPath = apk;
                     }
+                    else if (!hasArm32Assemblies &&
+                             (entry.FullName.Equals("lib/armeabi-v7a/libassemblies.armeabi-v7a.blob.so", StringComparison.Ordinal) ||
+                              entry.FullName.Equals("assemblies/assemblies.armeabi_v7a.blob", StringComparison.Ordinal)))
+                    {
+                        hasArm32Assemblies = true;
+                    }
                     if (contentApkPath == null && entry.FullName.StartsWith("assets/Content/", StringComparison.Ordinal))
                     {
                         contentApkPath = apk;
@@ -233,15 +275,17 @@ public static class StardewApkTool
                         break;
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore unreadable split
+                readErrorCount++;
+                PathsConfig.AppendLauncherLog($"StardewApkTool probe failed for '{Path.GetFileName(apk)}': {ex.Message}");
             }
             if (arm64ApkPath != null && contentApkPath != null)
                 break;
         }
         if (saveDiskCache)
             SaveDiskCacheAsync(fingerprint, arm64ApkPath, contentApkPath);
-        return new ApkProbe(package, store, fingerprint, arm64ApkPath, contentApkPath);
+        return new ApkProbe(package, store, fingerprint, arm64ApkPath, contentApkPath,
+            hasArm32Assemblies, splits.Count, readErrorCount);
     }
 }

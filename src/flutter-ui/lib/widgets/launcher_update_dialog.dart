@@ -2,13 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
+import '../utils/formatters.dart';
 
 const String kAuthorName = '千杯寒雪';
 const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224';
 
-const String kCurrentReleaseVersion = '0.9.0-beta.3';
-const String kCurrentReleaseDate = '2026-12-04';
+const String kCurrentReleaseVersion = '0.9.0-beta.5';
+const String kCurrentReleaseDate = '2026-12-07';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -34,6 +35,56 @@ class ReleaseChangelogEntry {
 }
 
 const List<ReleaseChangelogEntry> kReleaseChangelogs = [
+  ReleaseChangelogEntry(
+    version: '0.9.0-beta.5',
+    date: '2026-12-07',
+    sectionTitle: '本版本更新内容',
+    items: [
+      ReleaseChangelogItem(
+        title: '支持 RAR 压缩包直接导入',
+        detail: '支持在启动器内选文件或通过外部分享直接导入 .rar（RAR4/RAR5）格式的 Mod、存档与方案压缩包，采用原生 Rust 引擎高速解压。',
+      ),
+      ReleaseChangelogItem(
+        title: '大文件导入进度条与等待提示',
+        detail: '导入大型压缩包或批量导入时，界面底部实时显示读取与解压进度条及百分比，不再以为卡死。',
+      ),
+      ReleaseChangelogItem(
+        title: 'Mod 自定义别名与 Nexus 尾号',
+        detail: '可为任意 Mod 设置自定义中文别名（支持按别名搜索与排序），展开 Mod 卡片可直接查看并一键复制 Nexus 尾号。',
+      ),
+      ReleaseChangelogItem(
+        title: '优化更新弹窗与启动稳定性',
+        detail: '优化发现新版本弹窗的按钮布局，修复部分华为鸿蒙 NEXT 容器环境下的启动兼容问题，增强后台防卡死与异常诊断日志收集。',
+      ),
+      ReleaseChangelogItem(
+        title: '配套核心与补丁升级建议',
+        detail: '升级后建议前往「SMAPI」页更新至 4.5.2.7 核心（修复 StardewUI / BirbCore / 秘密纸条框架与多农场排版），并在「兼容性补丁」中更新「模组界面自动缩放」2.0.3 与「Mod 界面触控与键盘适配」1.2.0。',
+      ),
+    ],
+  ),
+  ReleaseChangelogEntry(
+    version: '0.9.0-beta.4',
+    date: '2026-12-05',
+    sectionTitle: '本版本更新内容',
+    items: [
+      ReleaseChangelogItem(
+        title: '自动检测 Mod 更新',
+        detail: '打开启动器会自动检查已装 Mod 是否有新版，首页直接展示提醒，不用一个个手动去查；展开可更新的 Mod 可一键前往下载页，也能选择「这次不更新」或「忽略更新」（随时可恢复提醒）。',
+      ),
+      ReleaseChangelogItem(
+        title: 'Mod 新版适配提醒',
+        detail: '为已验证适配的常用 Mod 记录已测版本；如果 Mod 推出尚未在手机上测试的新版，更新前和安装后都会给出温和提示，避免贸然升级遇到闪退或界面异常。',
+      ),
+      ReleaseChangelogItem(
+        title: 'Mod 管理页排版更顺手',
+        detail: '统一「Mod 管理」标题大小与右上角加号按钮样式，展开卡片后的操作栏更精简紧凑。',
+      ),
+      ReleaseChangelogItem(
+        title: '配套核心与补丁升级建议',
+        detail: '升级后建议前往「SMAPI」页更新至 4.5.2.6 核心（明显减轻发热与卡顿），并在「兼容性补丁」刷新更新「重型模组优化」2.1.0（降低长时间游玩闪退风险）。',
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '0.9.0-beta.3',
     date: '2026-12-04',
@@ -181,14 +232,6 @@ ReleaseChangelogEntry resolveReleaseChangelog({
     ],
     isFallback: true,
   );
-}
-
-String _formatUpdateBytes(int bytes) {
-  if (bytes <= 0) return '';
-  if (bytes >= 1024 * 1024) {
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
-  }
-  return '${(bytes / 1024).toStringAsFixed(0)} KB';
 }
 
 Future<void> showCurrentChangelogDialog(
@@ -480,7 +523,7 @@ class _LauncherUpdateDialogState extends State<_LauncherUpdateDialog> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final info = widget.info;
-    final sizeText = _formatUpdateBytes(info.sizeBytes);
+    final sizeText = formatBytes(info.sizeBytes, showBytes: false, hideZero: true, kbDecimals: 0);
     final metaParts = <String>[
       if (sizeText.isNotEmpty) sizeText,
       if (info.publishedAt.isNotEmpty) info.publishedAt,
@@ -498,137 +541,215 @@ class _LauncherUpdateDialogState extends State<_LauncherUpdateDialog> {
             ),
           ],
         ),
+        contentPadding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
         content: SizedBox(
           width: 420,
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        'v${info.installedVersion.isNotEmpty ? info.installedVersion : kCurrentReleaseVersion} → v${info.version}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: cs.onPrimaryContainer,
-                        ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: cs.primaryContainer,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      'v${info.installedVersion.isNotEmpty ? info.installedVersion : kCurrentReleaseVersion} → v${info.version}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onPrimaryContainer,
                       ),
                     ),
-                    if (metaParts.isNotEmpty)
-                      Text(
-                        metaParts.join(' · '),
-                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Container(
+                  ),
+                  if (metaParts.isNotEmpty)
+                    Text(
+                      metaParts.join(' · '),
+                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(14),
                   ),
-                  child: Text(
-                    info.changelog.trim().isNotEmpty ? info.changelog.trim() : '包含性能优化与问题修复。',
-                    style: TextStyle(fontSize: 12.5, color: cs.onSurface, height: 1.55),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      info.changelog.trim().isNotEmpty ? info.changelog.trim() : '包含性能优化与问题修复。',
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurface, height: 1.55),
+                    ),
                   ),
                 ),
-                if (_downloading) ...[
-                  const SizedBox(height: 14),
-                  LinearProgressIndicator(
-                    value: _percent > 0 ? (_percent / 100.0).clamp(0.0, 1.0) : null,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _statusText.isNotEmpty ? _statusText : '正在下载更新...',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  ),
-                ],
-                if (_needsInstallPermission) ...[
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: cs.secondaryContainer.withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      '安装包已下载并通过 SHA-256 校验。\n请先点击「去开启权限」允许安装未知应用，返回后再点击「继续安装」。',
-                      style: TextStyle(fontSize: 12.5, color: cs.onSecondaryContainer, height: 1.5),
-                    ),
-                  ),
-                ],
-                if (_errorText != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _errorText!,
-                    style: TextStyle(fontSize: 12, color: cs.error, height: 1.45),
-                  ),
-                ],
+              ),
+              if (_downloading) ...[
+                const SizedBox(height: 14),
+                LinearProgressIndicator(
+                  value: _percent > 0 ? (_percent / 100.0).clamp(0.0, 1.0) : null,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _statusText.isNotEmpty ? _statusText : '正在下载更新...',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
               ],
-            ),
+              if (_needsInstallPermission) ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: cs.secondaryContainer.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    '安装包已下载并通过 SHA-256 校验。\n请先点击「去开启权限」允许安装未知应用，返回后再点击「继续安装」。',
+                    style: TextStyle(fontSize: 12.5, color: cs.onSecondaryContainer, height: 1.5),
+                  ),
+                ),
+              ],
+              if (_errorText != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  _errorText!,
+                  style: TextStyle(fontSize: 12, color: cs.error, height: 1.45),
+                ),
+              ],
+            ],
           ),
         ),
-        actions: _downloading
-            ? const [
-                TextButton(
-                  onPressed: null,
-                  child: Text('下载中...'),
-                ),
-              ]
-            : _needsInstallPermission
-                ? [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('稍后'),
-                    ),
-                    OutlinedButton(
-                      onPressed: _openPermissionSettings,
-                      child: const Text('去开启权限'),
-                    ),
-                    FilledButton(
-                      onPressed: _retryInstallDownloaded,
-                      child: const Text('继续安装'),
-                    ),
-                  ]
-                : [
-                    if (widget.allowIgnore && widget.onIgnoreVersion != null && info.versionCode > 0)
-                      TextButton(
-                        onPressed: () async {
-                          await widget.onIgnoreVersion!(info.versionCode);
-                          if (context.mounted) Navigator.of(context).pop();
-                        },
-                        child: const Text('忽略此版本'),
-                      ),
-                    if (_fallbackUrl.isNotEmpty)
-                      TextButton(
-                        onPressed: _openInBrowser,
-                        child: const Text('浏览器下载'),
-                      ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(widget.allowIgnore ? '稍后' : '关闭'),
-                    ),
-                    FilledButton(
-                      onPressed: _startUpdate,
-                      child: const Text('立即更新'),
-                    ),
-                  ],
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: _buildDialogActions(context, cs, info),
+          ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildDialogActions(BuildContext context, ColorScheme cs, OnlineLauncherInfo info) {
+    if (_downloading) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton.tonal(
+          onPressed: null,
+          child: Text(_percent > 0 ? '下载中 $_percent%' : '下载中...'),
+        ),
+      );
+    }
+
+    if (_needsInstallPermission) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _openPermissionSettings,
+                  child: const Text('去开启权限'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  onPressed: _retryInstallDownloaded,
+                  child: const Text('继续安装'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            style: TextButton.styleFrom(
+              foregroundColor: cs.onSurfaceVariant,
+              visualDensity: VisualDensity.compact,
+              textStyle: const TextStyle(fontSize: 12.5),
+            ),
+            child: const Text('稍后'),
+          ),
+        ],
+      );
+    }
+
+    final showIgnore =
+        widget.allowIgnore && widget.onIgnoreVersion != null && info.versionCode > 0;
+    final showBrowser = _fallbackUrl.isNotEmpty;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(widget.allowIgnore ? '稍后' : '关闭'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: FilledButton(
+                onPressed: _startUpdate,
+                child: const Text('立即更新'),
+              ),
+            ),
+          ],
+        ),
+        if (showBrowser || showIgnore) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 4,
+            children: [
+              if (showBrowser)
+                TextButton.icon(
+                  onPressed: _openInBrowser,
+                  icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                  label: const Text('浏览器下载'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: cs.onSurfaceVariant,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              if (showBrowser && showIgnore)
+                Text('·', style: TextStyle(fontSize: 12.5, color: cs.outline)),
+              if (showIgnore)
+                TextButton(
+                  onPressed: () async {
+                    await widget.onIgnoreVersion!(info.versionCode);
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: cs.onSurfaceVariant,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+                  ),
+                  child: const Text('忽略此版本'),
+                ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
+import '../utils/formatters.dart';
 import '../widgets/md3_components.dart';
 
 class SavesPage extends StatefulWidget {
@@ -35,12 +36,6 @@ class _SavesPageState extends State<SavesPage> {
       buf.write(s[i]);
     }
     return '${buf.toString()}g';
-  }
-
-  static String _formatSize(int bytes) {
-    if (bytes <= 0) return '0 KB';
-    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
   }
 
   static ({String label, IconData icon, Color bg, Color fg}) _seasonStyle(
@@ -485,7 +480,10 @@ class _SavesPageState extends State<SavesPage> {
                         const Divider(),
                         const SizedBox(height: 8),
                         InfoLine(label: '文件夹名', value: save.folderName, mono: true),
-                        InfoLine(label: '占用空间', value: _formatSize(save.sizeBytes)),
+                        InfoLine(
+                          label: '占用空间',
+                          value: formatBytes(save.sizeBytes, showBytes: false, kbDecimals: 0, mbDecimals: 2),
+                        ),
                         if (save.lastModified.isNotEmpty)
                           InfoLine(label: '最近更新', value: save.lastModified),
                         if (widget.profiles.profiles.isNotEmpty) ...[

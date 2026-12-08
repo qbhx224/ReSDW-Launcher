@@ -469,12 +469,14 @@ public static class DiagnosticsService
         try
         {
             var am = Application.Context.GetSystemService(Context.ActivityService) as ActivityManager;
-            var list = am?.GetHistoricalProcessExitReasons(Application.Context.PackageName, 0, 5);
+            var list = am?.GetHistoricalProcessExitReasons(Application.Context.PackageName, 0, 10);
             if (list == null || list.Count == 0) return "暂无历史进程退出记录";
             var sb = new StringBuilder();
             foreach (var info in list)
             {
-                sb.AppendLine($"[{DateTimeOffset.FromUnixTimeMilliseconds(info.Timestamp).LocalDateTime:MM-dd HH:mm:ss}] {info.ProcessName} reason={info.Reason} status={info.Status} desc={info.Description}");
+                sb.AppendLine(
+                    $"[{DateTimeOffset.FromUnixTimeMilliseconds(info.Timestamp).LocalDateTime:MM-dd HH:mm:ss}] " +
+                    $"{info.ProcessName} reason={info.Reason} status={info.Status} pss={info.Pss}KB rss={info.Rss}KB desc={info.Description}");
             }
             return sb.ToString().TrimEnd();
         }
@@ -482,6 +484,64 @@ public static class DiagnosticsService
         {
             return $"退出原因采集失败: {ex.Message}";
         }
+    }
+
+    private static (string EntryName, string Content)? ReadLatestExitTrace()
+    {
+        if (Build.VERSION.SdkInt < BuildVersionCodes.R)
+            return null;
+        try
+        {
+            var am = Application.Context.GetSystemService(Context.ActivityService) as ActivityManager;
+            var list = am?.GetHistoricalProcessExitReasons(Application.Context.PackageName, 0, 10);
+            if (list == null || list.Count == 0)
+                return null;
+
+            foreach (var info in list)
+            {
+                bool isAnr = info.Reason == (int)ApplicationExitInfoReason.Anr;
+                bool isNativeCrash = info.Reason == (int)ApplicationExitInfoReason.CrashNative;
+                if (!isAnr && !isNativeCrash)
+                    continue;
+
+                using var stream = info.TraceInputStream;
+                if (stream == null)
+                    continue;
+
+                const int maxTraceBytes = 512 * 1024;
+                byte[] buffer = new byte[8192];
+                using var ms = new MemoryStream();
+                int total = 0;
+                int read;
+                while (total < maxTraceBytes && (read = stream.Read(buffer, 0, Math.Min(buffer.Length, maxTraceBytes - total))) > 0)
+                {
+                    ms.Write(buffer, 0, read);
+                    total += read;
+                }
+
+                if (ms.Length == 0)
+                    continue;
+
+                string header =
+                    $"=== ApplicationExitInfo Trace ===\n" +
+                    $"Time: {DateTimeOffset.FromUnixTimeMilliseconds(info.Timestamp).LocalDateTime:O}\n" +
+                    $"Process: {info.ProcessName} (pid={info.Pid})\n" +
+                    $"Reason: {info.Reason} (status={info.Status})\n" +
+                    $"Memory: pss={info.Pss}KB, rss={info.Rss}KB\n" +
+                    $"Description: {info.Description}\n" +
+                    (total >= maxTraceBytes ? "(Truncated at 512 KB)\n" : string.Empty) +
+                    "\n";
+                string body = Encoding.UTF8.GetString(ms.ToArray());
+                string entryName = isAnr ? "anr-trace.txt" : "native-crash-trace.txt";
+                return (entryName, header + body);
+            }
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"ReadLatestExitTrace skipped: {ex.Message}");
+        }
+
+        return null;
     }
 
     private static string ReadTail(string path, int maxBytes)
@@ -524,11 +584,16 @@ public static class DiagnosticsService
         summary.AppendLine($"GeneratedAt: {DateTimeOffset.Now:O}");
         summary.AppendLine($"LauncherVersion: {StardewApkTool.GetLauncherVersionName()} (code={StardewApkTool.GetLauncherVersionCode()})");
         summary.AppendLine($"Android: {Build.VERSION.Release} (API {(int)Build.VERSION.SdkInt})");
+        var (isContainer, containerReason) = ReSDW.Launcher.Game.DroitongCompatibility.Detect();
         summary.AppendLine($"Device: {Build.Manufacturer} {Build.Model} ({Build.Hardware})");
+        summary.AppendLine($"ContainerEnv: isContainer={isContainer} ({containerReason})");
         summary.AppendLine($"ABIs: {string.Join(", ", Build.SupportedAbis ?? Array.Empty<string>())}");
+        summary.AppendLine($"MonoGcParams: {System.Environment.GetEnvironmentVariable("MONO_GC_PARAMS") ?? "(unset)"}");
         summary.AppendLine($"Game: installed={StardewApkTool.IsInstalled}, version={StardewApkTool.CurrentVersionString}, store={StardewApkTool.StoreKind}, pkg={StardewApkTool.CurrentPackageInfo?.PackageName ?? "-"}");
+        summary.AppendLine($"GameProbe: {StardewApkTool.BuildDiagnosticLine()}");
         summary.AppendLine($"SMAPI: installed={SmapiCoreManager.IsInstalled}, version={SmapiCoreManager.GetInstalledSmapiVersion()}");
         summary.AppendLine($"CloneReady: {GameCloner.IsCloneUpToDate()}");
+        summary.AppendLine($"StorageFree: {FormatAvailableSpace(PathsConfig.ActiveDataRoot)}");
         summary.AppendLine($"RustCore: {NativeCoreInterop.Version}");
         summary.AppendLine($"DownloadMirror: {settings.DownloadMirror}");
         summary.AppendLine($"Mods: total={mods.Mods.Count}, enabled={mods.Mods.Count(m => m.Enabled && !m.Broken)}, broken={mods.Mods.Count(m => m.Broken)}");
@@ -566,9 +631,32 @@ public static class DiagnosticsService
             string smapiLog = ReadTail(PathsConfig.LatestSmapiLogPath, 1024 * 1024);
             if (!string.IsNullOrWhiteSpace(smapiLog))
                 WriteUtf8Entry(zip, "SMAPI-latest.txt", Redact(smapiLog));
+
+            string prevSmapiLog = ReadTail(PathsConfig.PreviousSmapiLogPath, 1024 * 1024);
+            if (!string.IsNullOrWhiteSpace(prevSmapiLog))
+                WriteUtf8Entry(zip, "SMAPI-previous.txt", Redact(prevSmapiLog));
+
+            var exitTrace = ReadLatestExitTrace();
+            if (exitTrace.HasValue && !string.IsNullOrWhiteSpace(exitTrace.Value.Content))
+                WriteUtf8Entry(zip, exitTrace.Value.EntryName, Redact(exitTrace.Value.Content));
         }
 
         return (zipPath, fileName);
+    }
+
+    private static string FormatAvailableSpace(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            var stat = new StatFs(path);
+            long mb = stat.AvailableBytes / (1024L * 1024L);
+            return $"{mb} MB";
+        }
+        catch (Exception ex)
+        {
+            return $"unknown ({ex.Message})";
+        }
     }
 
     private static void WriteUtf8Entry(ZipArchive zip, string entryName, string content)
@@ -576,18 +664,5 @@ public static class DiagnosticsService
         var entry = zip.CreateEntry(entryName, CompressionLevel.Optimal);
         using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
         writer.Write(content);
-    }
-
-    public static async Task<string> UploadToSmapiIoAsync()
-    {
-        if (!File.Exists(PathsConfig.LatestSmapiLogPath))
-            throw new FileNotFoundException("尚未找到 SMAPI-latest.txt 日志文件");
-
-        string content = File.ReadAllText(PathsConfig.LatestSmapiLogPath);
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
-        using var form = new FormUrlEncodedContent(new[] { new KeyValuePair<string, string>("input", content) });
-        using var resp = await http.PostAsync("https://smapi.io/log", form);
-        resp.EnsureSuccessStatusCode();
-        return resp.RequestMessage?.RequestUri?.ToString() ?? "https://smapi.io/log";
     }
 }

@@ -1,4 +1,4 @@
-﻿# Third-Party Open-Source Licenses & Attribution
+# Third-Party Open-Source Licenses & Attribution
 
 ReSDW Launcher is built on top of open-source libraries for the Android Stardew Valley modding ecosystem. No copyrighted Stardew Valley game binaries (`StardewValley.dll`) or assets (`Content/`) are distributed with this project; users must own and install a copy of Stardew Valley on their device.
 
@@ -13,4 +13,5 @@ ReSDW Launcher is built on top of open-source libraries for the Android Stardew 
 7. **LWJGL LZ4 (`liblwjgl_lz4.so`)** — LWJGL & Yann Collet (`BSD-3-Clause` / `BSD-2-Clause`)
 8. **stb_image_write (`libstb_png_writer.so`)** — Sean Barrett (`MIT` / Public Domain)
 9. **SkiaSharp** — Microsoft / Skia (`MIT` / `BSD-3-Clause`)
-10. **Rust crates** (`zip`, `lz4_flex`, `rayon`, `serde`, `serde_json`, `sevenz-rust2`) — `MIT` / `Apache-2.0`
+10. **SharpCompress** — Adam Hathcock (`MIT`)
+11. **Rust crates** (`zip`, `lz4_flex`, `rayon`, `serde`, `serde_json`, `sevenz-rust2`, `unrar`) — `MIT` / `Apache-2.0` / `UnRAR`

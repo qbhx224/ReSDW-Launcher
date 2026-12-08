@@ -90,6 +90,7 @@ public static class PathsConfig
     public static string ClonerStatePath => Path.Combine(InternalConfigDir, "cloner_state.json");
     public static string SettingsPath => Path.Combine(InternalConfigDir, "launcher-settings.json");
     public static string ModProfilesPath => Path.Combine(InternalConfigDir, "mod-profiles.json");
+    public static string ModAliasesPath => Path.Combine(InternalConfigDir, "mod-aliases.json");
     public static string ModCompatPath => Path.Combine(InternalConfigDir, "mod-compat.json");
     public static string ModFixesInstallStatePath => Path.Combine(InternalConfigDir, "modfixes-install-state.json");
     public static string SnapshotCachePath => Path.Combine(InternalConfigDir, "snapshot-cache.json");
@@ -97,6 +98,7 @@ public static class PathsConfig
 
     public static string LauncherLogPath => Path.Combine(ExternalFilesDir, "launcher.log");
     public static string LatestSmapiLogPath => Path.Combine(ErrorLogsDir, "SMAPI-latest.txt");
+    public static string PreviousSmapiLogPath => Path.Combine(ErrorLogsDir, "SMAPI-previous.txt");
 
     public static void EnsureCoreDirectories(bool force = false)
     {

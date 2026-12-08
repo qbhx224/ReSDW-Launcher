@@ -406,7 +406,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 : gameReady
                     ? '已就绪 · v${st.gameVersion}'
                     : st.gameInstalled
-                        ? '当前版本 ${st.gameVersion} 不受支持，请更新至 ${st.minSupportedGameVersion.isNotEmpty ? st.minSupportedGameVersion : '最新'} 及以上'
+                        ? st.unsupportedDetail('最新')
                         : '暂未检测到游戏本体，可先跳过稍后再装',
           ),
           const SizedBox(height: 10),

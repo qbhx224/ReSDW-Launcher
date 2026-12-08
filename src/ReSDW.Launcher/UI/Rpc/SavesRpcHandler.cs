@@ -20,10 +20,6 @@ public sealed class SavesRpcHandler
     {
         switch (method)
         {
-            case "getSaves":
-                resultTask = Task.FromResult<object?>(SaveService.ListSaves());
-                return true;
-
             case "backupSave":
             {
                 string backup = SaveService.BackupSave(payload["folderName"]?.ToString() ?? "");

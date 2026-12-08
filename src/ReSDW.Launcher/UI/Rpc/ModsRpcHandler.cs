@@ -19,8 +19,21 @@ public sealed class ModsRpcHandler
     {
         switch (method)
         {
-            case "getMods":
-                resultTask = Task.FromResult<object?>(ModService.ScanMods());
+            case "getCachedModUpdates":
+                resultTask = Task.Run<object?>(() => ModUpdateService.GetCachedUpdates());
+                return true;
+
+            case "checkModUpdates":
+                resultTask = Task.Run<object?>(async () => await ModUpdateService.CheckUpdatesAsync());
+                return true;
+
+            case "ignoreModUpdate":
+                resultTask = Task.Run<object?>(() => ModUpdateService.IgnoreModUpdate(
+                    payload["uniqueId"]?.ToString() ?? "", payload["mode"]?.ToString() ?? "", payload["version"]?.ToString()));
+                return true;
+
+            case "unignoreModUpdate":
+                resultTask = Task.Run<object?>(() => ModUpdateService.UnignoreModUpdate(payload["uniqueId"]?.ToString() ?? ""));
                 return true;
 
             case "checkLaunchCompat":
@@ -77,6 +90,23 @@ public sealed class ModsRpcHandler
                 int deleted = ModService.DeleteModsSafely(paths);
                 ModProfileService.SyncActiveProfileAfterManualToggle();
                 resultTask = Task.FromResult<object?>(new { ok = true, deleted });
+                return true;
+            }
+
+            case "applyPendingTranslation":
+            {
+                string pendingId = payload["pendingId"]?.ToString() ?? "";
+                string targetUniqueId = payload["targetUniqueId"]?.ToString() ?? "";
+                var res = ModTranslationService.ApplyPendingTranslation(pendingId, targetUniqueId);
+                resultTask = Task.FromResult<object?>(res);
+                return true;
+            }
+
+            case "cancelPendingTranslation":
+            {
+                string pendingId = payload["pendingId"]?.ToString() ?? "";
+                bool ok = ModTranslationService.CancelPendingTranslation(pendingId);
+                resultTask = Task.FromResult<object?>(new { ok });
                 return true;
             }
 
@@ -140,6 +170,15 @@ public sealed class ModsRpcHandler
                     payload["content"]?.ToString() ?? "");
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
+
+            case "setModAlias":
+            {
+                string uniqueId = payload["uniqueId"]?.ToString() ?? "";
+                string alias = payload["alias"]?.ToString() ?? "";
+                string saved = ModService.SetModAlias(uniqueId, alias);
+                resultTask = Task.FromResult<object?>(new { ok = true, alias = saved });
+                return true;
+            }
 
             // --- Mod Profiles ---
             case "getModProfiles":

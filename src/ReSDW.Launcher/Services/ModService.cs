@@ -9,6 +9,7 @@ public sealed class ModItemDto
 {
     [JsonProperty("uniqueId")] public string UniqueId { get; set; } = string.Empty;
     [JsonProperty("name")] public string Name { get; set; } = string.Empty;
+    [JsonProperty("alias")] public string Alias { get; set; } = string.Empty;
     [JsonProperty("author")] public string Author { get; set; } = "Unknown";
     [JsonProperty("version")] public string Version { get; set; } = "0.0.0";
     [JsonProperty("description")] public string Description { get; set; } = string.Empty;
@@ -34,6 +35,7 @@ public sealed class ModInstallSummary
     public int InstalledCount { get; init; }
     public int UpgradedCount { get; init; }
     public int ConfigPreservedCount { get; init; }
+    public int TranslationReappliedCount { get; init; }
     public List<string> PreservedModNames { get; init; } = new();
 }
 
@@ -65,6 +67,9 @@ public sealed class StructuredConfigDto
 
 public static class ModService
 {
+    private static readonly object ModAliasesLock = new();
+    private const int MaxModAliasLength = 60;
+
     public static ModScanResponseDto ScanMods() => ScanMods(ensureDirectories: true);
 
     internal static ModScanResponseDto ScanMods(bool ensureDirectories, Lazy<List<ModFixPluginDto>>? installedPlugins = null) =>
@@ -114,6 +119,7 @@ public static class ModService
             }
 
             ReadModTimestamps(list);
+            ApplyModAliases(list);
 
             list.Sort((a, b) =>
             {
@@ -138,7 +144,86 @@ public static class ModService
             }
         }
         ReadModTimestamps(parsed.Mods);
+        ApplyModAliases(parsed.Mods);
         return parsed;
+    }
+
+    public static Dictionary<string, string> LoadModAliases()
+    {
+        lock (ModAliasesLock)
+        {
+            return LoadModAliasesLocked();
+        }
+    }
+
+    public static string SetModAlias(string uniqueId, string? alias)
+    {
+        string key = (uniqueId ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(key))
+            throw new ArgumentException("缺少有效的模组编号（UniqueID）", nameof(uniqueId));
+
+        string cleaned = (alias ?? string.Empty).Trim();
+        if (cleaned.Length > MaxModAliasLength)
+            cleaned = cleaned[..MaxModAliasLength].Trim();
+
+        lock (ModAliasesLock)
+        {
+            var map = LoadModAliasesLocked();
+            if (string.IsNullOrEmpty(cleaned))
+                map.Remove(key);
+            else
+                map[key] = cleaned;
+
+            Directory.CreateDirectory(PathsConfig.InternalConfigDir);
+            AtomicFile.WriteAllText(
+                PathsConfig.ModAliasesPath,
+                JsonConvert.SerializeObject(map, Formatting.Indented));
+        }
+
+        return cleaned;
+    }
+
+    private static void ApplyModAliases(List<ModItemDto> mods)
+    {
+        if (mods.Count == 0) return;
+        var map = LoadModAliases();
+        if (map.Count == 0) return;
+
+        foreach (var mod in mods)
+        {
+            if (string.IsNullOrWhiteSpace(mod.UniqueId)) continue;
+            if (map.TryGetValue(mod.UniqueId.Trim().ToLowerInvariant(), out string? alias) && !string.IsNullOrWhiteSpace(alias))
+            {
+                mod.Alias = alias;
+            }
+        }
+    }
+
+    private static Dictionary<string, string> LoadModAliasesLocked()
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            if (!File.Exists(PathsConfig.ModAliasesPath))
+                return result;
+
+            string json = File.ReadAllText(PathsConfig.ModAliasesPath);
+            var raw = JsonConvert.DeserializeObject<Dictionary<string, string>>(json);
+            if (raw == null) return result;
+
+            foreach (var kv in raw)
+            {
+                string key = (kv.Key ?? string.Empty).Trim().ToLowerInvariant();
+                string value = (kv.Value ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(value))
+                    result[key] = value.Length > MaxModAliasLength ? value[..MaxModAliasLength].Trim() : value;
+            }
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"LoadModAliases failed: {ex.Message}");
+        }
+        return result;
     }
 
     private static void ReadModTimestamps(List<ModItemDto> mods)
@@ -292,7 +377,7 @@ public static class ModService
         }
     }
 
-    private static string ResolveModUrl(List<string> updateKeys)
+    internal static string ResolveModUrl(IReadOnlyList<string> updateKeys)
     {
         foreach (string raw in updateKeys)
         {
@@ -409,7 +494,9 @@ public static class ModService
     public static int InstallModArchive(string archiveFilePath) =>
         InstallModArchiveDetailed(archiveFilePath).InstalledCount;
 
-    public static ModInstallSummary InstallModArchiveDetailed(string archiveFilePath)
+    public static ModInstallSummary InstallModArchiveDetailed(
+        string archiveFilePath,
+        Action<string, int, int, int>? onProgress = null)
     {
         PathsConfig.EnsureCoreDirectories(force: true);
         string stageDir = Path.Combine(PathsConfig.StagingDir, $"mod-stage-{Guid.NewGuid():N}");
@@ -417,18 +504,17 @@ public static class ModService
 
         try
         {
-            if (!NativeCoreInterop.TryExtractArchive(archiveFilePath, stageDir, out _, out _))
+            onProgress?.Invoke("正在解压模组压缩包…", 30, 0, 0);
+            ArchiveExtractor.ExtractSafe(archiveFilePath, stageDir, skipEntry: null, onProgress: (done, total) =>
             {
-                using var zip = ZipFile.OpenRead(archiveFilePath);
-                foreach (var entry in zip.Entries)
-                {
-                    if (string.IsNullOrEmpty(entry.Name)) continue;
-                    string dest = PathsConfig.ResolveSafeChild(stageDir, entry.FullName);
-                    string? parent = Path.GetDirectoryName(dest);
-                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                    entry.ExtractToFile(dest, overwrite: true);
-                }
-            }
+                int pct = total > 0 ? 30 + (int)Math.Round(done * 58.0 / total) : 55;
+                string msg = total > 0
+                    ? $"正在解压模组文件（{done} / {total}）…"
+                    : $"正在解压模组文件（已解压 {done} 个）…";
+                onProgress?.Invoke(msg, Math.Clamp(pct, 30, 88), done, total);
+            });
+
+            onProgress?.Invoke("正在识别并安装模组…", 90, 0, 0);
 
             var stagedMods = new List<ModItemDto>();
             ScanRoot(stageDir, enabled: true, stagedMods);
@@ -453,6 +539,7 @@ public static class ModService
             int installed = 0;
             int upgraded = 0;
             int configPreserved = 0;
+            int translationReapplied = 0;
             var preservedNames = new List<string>();
             DateTime nowUtc = DateTime.UtcNow;
 
@@ -495,6 +582,8 @@ public static class ModService
                                 preservedNames.Add(string.IsNullOrWhiteSpace(mod.Name) ? mod.UniqueId : mod.Name);
                             }
                         }
+                        if (ModTranslationService.PreserveTranslationAcrossUpgrade(backupDir, targetDir) > 0)
+                            translationReapplied++;
                         if (Directory.Exists(backupDir))
                             Directory.Delete(backupDir, recursive: true);
                     }
@@ -517,6 +606,7 @@ public static class ModService
                 InstalledCount = installed,
                 UpgradedCount = upgraded,
                 ConfigPreservedCount = configPreserved,
+                TranslationReappliedCount = translationReapplied,
                 PreservedModNames = preservedNames
             };
         }
