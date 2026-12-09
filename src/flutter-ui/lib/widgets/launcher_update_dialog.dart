@@ -8,8 +8,8 @@ const String kAuthorName = '千杯寒雪';
 const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224';
 
-const String kCurrentReleaseVersion = '0.9.0-beta.6';
-const String kCurrentReleaseDate = '2026-12-08';
+const String kCurrentReleaseVersion = '0.9.0-beta.7';
+const String kCurrentReleaseDate = '2026-12-09';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -35,6 +35,29 @@ class ReleaseChangelogEntry {
 }
 
 const List<ReleaseChangelogEntry> kReleaseChangelogs = [
+  ReleaseChangelogEntry(
+    version: '0.9.0-beta.7',
+    date: '2026-12-09',
+    sectionTitle: '本版本更新内容',
+    items: [
+      ReleaseChangelogItem(
+        title: '界面主题统一与搜索交互修复',
+        detail: '统一全站 Material 3 语义色与 14dp 输入框风格，优化深色模式下日志 AI 图标对比度；修复模组页搜索框双边框残留，并在点击空白区域或收起软键盘时自动退出输入焦点。',
+      ),
+      ReleaseChangelogItem(
+        title: '存档与核心可靠性加固',
+        detail: '存档恢复与晨档还原改用分段原子覆盖与失败回滚机制，并协同游戏进程互斥锁，避免异常中断造成存档损坏或配置写入冲突。',
+      ),
+      ReleaseChangelogItem(
+        title: '内置离线兼容库更新（2026.12.09.1）',
+        detail: '补充 11 款实测确认不兼容手机版的模组提示，并新增 Mobile Phone 模组与「手机模组适配（MobilePhoneFix）」的自动推荐关联。',
+      ),
+      ReleaseChangelogItem(
+        title: '配套核心与兼容性补丁升级建议',
+        detail: '升级后建议前往「SMAPI」页更新至 4.5.2.9 核心，并在「兼容性补丁」更新「智能存档」2.0.1、「CJB 物品生成手机适配」2.0.1、「模组界面自动缩放」2.0.4 与新增的「手机模组适配」1.0.0。',
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '0.9.0-beta.6',
     date: '2026-12-08',
