@@ -202,19 +202,136 @@ public static class PluginConfigService
         if (string.IsNullOrWhiteSpace(saveFolderName))
             throw new ArgumentException("无效的存档名称");
 
+        using var restoreLock = SmapiCoreManager.LockSaveRestore();
+        SaveRestoreTransaction.RecoverInterrupted();
+
         string rollingDir = PathsConfig.ResolveSafeChild(RollingBackupsDir, saveFolderName);
-        string srcMain = Path.Combine(rollingDir, saveFolderName);
-        string srcInfo = Path.Combine(rollingDir, "SaveGameInfo");
-        if (!File.Exists(srcMain) || !File.Exists(srcInfo))
-            throw new FileNotFoundException("未找到该存档的清晨防损备份");
+        SaveRestoreTransaction.ValidateSaveFiles(rollingDir, saveFolderName);
 
         string targetDir = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, saveFolderName);
-        Directory.CreateDirectory(targetDir);
+        SaveRestoreTransaction.Install(targetDir, stagedDir =>
+        {
+            if (Directory.Exists(targetDir))
+                SaveRestoreTransaction.CopyDirectory(targetDir, stagedDir, [saveFolderName, "SaveGameInfo"]);
+            else
+                Directory.CreateDirectory(stagedDir);
 
-        AtomicFile.WriteAllBytes(Path.Combine(targetDir, saveFolderName), File.ReadAllBytes(srcMain));
-        AtomicFile.WriteAllBytes(Path.Combine(targetDir, "SaveGameInfo"), File.ReadAllBytes(srcInfo));
+            File.Copy(Path.Combine(rollingDir, saveFolderName), Path.Combine(stagedDir, saveFolderName));
+            File.Copy(Path.Combine(rollingDir, "SaveGameInfo"), Path.Combine(stagedDir, "SaveGameInfo"));
+            SaveRestoreTransaction.ValidateSaveFiles(stagedDir, saveFolderName);
+        });
         AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.SavesDir, "EMERGENCY_SAVE"));
         AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.HiddenSavesDir, "EMERGENCY_SAVE"));
+    }
+}
+
+internal static class SaveRestoreTransaction
+{
+    private const string WorkDirectoryName = ".restore-work";
+    private const string StagePrefix = "restore-stage-";
+    private const string BackupPrefix = "restore-bak-";
+
+    public static void ValidateSaveFiles(string directory, string folderName)
+    {
+        foreach (string name in new[] { folderName, "SaveGameInfo" })
+        {
+            var file = new FileInfo(Path.Combine(directory, name));
+            if (!file.Exists || file.Length == 0)
+                throw new InvalidDataException($"存档缺少有效文件：{file.FullName}");
+        }
+    }
+
+    // Callers hold the game-process lock throughout the transaction and recovery.
+    public static void Install(string targetDir, Action<string> stage)
+    {
+        string folderName = Path.GetFileName(targetDir);
+        string workDir = Path.Combine(Path.GetDirectoryName(targetDir)!, WorkDirectoryName);
+        if (string.Equals(targetDir, workDir, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"无效的存档目录：{folderName}");
+
+        string id = Guid.NewGuid().ToString("N");
+        string stageDir = Path.Combine(workDir, StagePrefix + id);
+        string backupParent = Path.Combine(workDir, BackupPrefix + id);
+        string backupDir = Path.Combine(backupParent, folderName);
+        Directory.CreateDirectory(workDir);
+
+        try
+        {
+            stage(stageDir);
+            bool hadLiveSlot = Directory.Exists(targetDir);
+            if (hadLiveSlot)
+            {
+                Directory.CreateDirectory(backupParent);
+                Directory.Move(targetDir, backupDir);
+            }
+
+            try
+            {
+                Directory.Move(stageDir, targetDir);
+            }
+            catch
+            {
+                if (hadLiveSlot)
+                    Directory.Move(backupDir, targetDir);
+                throw;
+            }
+
+            TryDeleteDirectory(backupParent);
+        }
+        finally
+        {
+            TryDeleteDirectory(stageDir);
+        }
+    }
+
+    public static void RecoverInterrupted()
+    {
+        foreach (string root in new[] { PathsConfig.SavesDir, PathsConfig.HiddenSavesDir })
+        {
+            string workDir = Path.Combine(root, WorkDirectoryName);
+            if (!Directory.Exists(workDir))
+                continue;
+
+            foreach (string backupParent in Directory.GetDirectories(workDir, BackupPrefix + "*"))
+            {
+                foreach (string backupDir in Directory.GetDirectories(backupParent))
+                {
+                    string targetDir = PathsConfig.ResolveSafeChild(root, Path.GetFileName(backupDir));
+                    if (!Directory.Exists(targetDir))
+                        Directory.Move(backupDir, targetDir);
+                }
+                TryDeleteDirectory(backupParent);
+            }
+
+            foreach (string stageDir in Directory.GetDirectories(workDir, StagePrefix + "*"))
+                TryDeleteDirectory(stageDir);
+        }
+    }
+
+    public static void CopyDirectory(string source, string destination, string[]? excludedNames = null)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.EnumerateFiles(source))
+        {
+            string name = Path.GetFileName(file);
+            if (excludedNames?.Contains(name, StringComparer.OrdinalIgnoreCase) != true)
+                File.Copy(file, Path.Combine(destination, name));
+        }
+        foreach (string child in Directory.EnumerateDirectories(source))
+            CopyDirectory(child, Path.Combine(destination, Path.GetFileName(child)));
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            PathsConfig.AppendLauncherLog($"Could not clean up save restore path '{path}': {ex.Message}");
+        }
     }
 }
 

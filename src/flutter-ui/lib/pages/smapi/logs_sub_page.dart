@@ -115,7 +115,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
           weight: FontWeight.w600,
         );
       case 'warn':
-        final amber = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+        final amber = LauncherSemanticColors.forBrightness(cs.brightness).warning;
         return (
           fg: amber,
           bg: amber.withValues(alpha: isDark ? 0.14 : 0.12),
@@ -167,7 +167,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? Colors.white.withValues(alpha: 0.94)
+                      ? cs.onSurface.withValues(alpha: 0.86)
                       : cs.surfaceContainerHighest.withValues(alpha: 0.62),
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -401,10 +401,10 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   _Pill(
                     label: '提醒 $_warnCount',
                     bg: _warnCount > 0
-                        ? (isDark ? const Color(0xFF4D3800) : const Color(0xFFFFEDC2))
+                        ? LauncherSemanticColors.of(context).warningContainer
                         : cs.surfaceContainerHighest,
                     fg: _warnCount > 0
-                        ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E))
+                        ? LauncherSemanticColors.of(context).onWarningContainer
                         : cs.onSurfaceVariant,
                   ),
                   const Spacer(),

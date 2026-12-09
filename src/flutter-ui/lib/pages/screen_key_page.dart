@@ -214,7 +214,6 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
           style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace'),
           decoration: InputDecoration(
             hintText: '粘贴好友分享的按键代码（以 $_shareCodePrefix 开头）',
-            border: const OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -251,7 +250,6 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
           autofocus: true,
           decoration: const InputDecoration(
             hintText: '给方案起个名字，例如：我的日常键位',
-            border: OutlineInputBorder(),
           ),
         ),
         actions: [

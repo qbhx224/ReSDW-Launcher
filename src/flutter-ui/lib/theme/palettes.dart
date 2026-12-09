@@ -259,12 +259,128 @@ ColorScheme resolveColorScheme({
   return isDark ? sageDark : sageLight;
 }
 
+/// Semantic status colors shared across launcher badges, log pills, and alerts.
+@immutable
+class LauncherSemanticColors extends ThemeExtension<LauncherSemanticColors> {
+  final Color warning;
+  final Color warningContainer;
+  final Color onWarningContainer;
+  final Color cautionContainer;
+  final Color onCautionContainer;
+  final Color success;
+  final Color successContainer;
+  final Color onSuccessContainer;
+
+  const LauncherSemanticColors({
+    required this.warning,
+    required this.warningContainer,
+    required this.onWarningContainer,
+    required this.cautionContainer,
+    required this.onCautionContainer,
+    required this.success,
+    required this.successContainer,
+    required this.onSuccessContainer,
+  });
+
+  static const light = LauncherSemanticColors(
+    warning: Color(0xFF9C5700),
+    warningContainer: Color(0xFFFFE0B5),
+    onWarningContainer: Color(0xFF5C390C),
+    cautionContainer: Color(0xFFFFEFAE),
+    onCautionContainer: Color(0xFF514714),
+    success: Color(0xFF216740),
+    successContainer: Color(0xFFCFF3D8),
+    onSuccessContainer: Color(0xFF17572C),
+  );
+
+  static const dark = LauncherSemanticColors(
+    warning: Color(0xFFFFD18A),
+    warningContainer: Color(0xFF5C390C),
+    onWarningContainer: Color(0xFFFFE0B5),
+    cautionContainer: Color(0xFF514714),
+    onCautionContainer: Color(0xFFFFEFAE),
+    success: Color(0xFF99D9AE),
+    successContainer: Color(0xFF1A4329),
+    onSuccessContainer: Color(0xFF9EE3B2),
+  );
+
+  static LauncherSemanticColors forBrightness(Brightness brightness) =>
+      brightness == Brightness.dark ? dark : light;
+
+  static LauncherSemanticColors of(BuildContext context) {
+    final theme = Theme.of(context);
+    return theme.extension<LauncherSemanticColors>() ?? forBrightness(theme.brightness);
+  }
+
+  @override
+  LauncherSemanticColors copyWith({
+    Color? warning,
+    Color? warningContainer,
+    Color? onWarningContainer,
+    Color? cautionContainer,
+    Color? onCautionContainer,
+    Color? success,
+    Color? successContainer,
+    Color? onSuccessContainer,
+  }) {
+    return LauncherSemanticColors(
+      warning: warning ?? this.warning,
+      warningContainer: warningContainer ?? this.warningContainer,
+      onWarningContainer: onWarningContainer ?? this.onWarningContainer,
+      cautionContainer: cautionContainer ?? this.cautionContainer,
+      onCautionContainer: onCautionContainer ?? this.onCautionContainer,
+      success: success ?? this.success,
+      successContainer: successContainer ?? this.successContainer,
+      onSuccessContainer: onSuccessContainer ?? this.onSuccessContainer,
+    );
+  }
+
+  @override
+  LauncherSemanticColors lerp(ThemeExtension<LauncherSemanticColors>? other, double t) {
+    if (other is! LauncherSemanticColors) return this;
+    return LauncherSemanticColors(
+      warning: Color.lerp(warning, other.warning, t)!,
+      warningContainer: Color.lerp(warningContainer, other.warningContainer, t)!,
+      onWarningContainer: Color.lerp(onWarningContainer, other.onWarningContainer, t)!,
+      cautionContainer: Color.lerp(cautionContainer, other.cautionContainer, t)!,
+      onCautionContainer: Color.lerp(onCautionContainer, other.onCautionContainer, t)!,
+      success: Color.lerp(success, other.success, t)!,
+      successContainer: Color.lerp(successContainer, other.successContainer, t)!,
+      onSuccessContainer: Color.lerp(onSuccessContainer, other.onSuccessContainer, t)!,
+    );
+  }
+}
+
 ThemeData buildMd3Theme(ColorScheme scheme) {
   final isDark = scheme.brightness == Brightness.dark;
+  final inputBorderRadius = BorderRadius.circular(14);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    extensions: [isDark ? LauncherSemanticColors.dark : LauncherSemanticColors.light],
     scaffoldBackgroundColor: scheme.surface,
+    inputDecorationTheme: InputDecorationTheme(
+      border: OutlineInputBorder(
+        borderRadius: inputBorderRadius,
+        borderSide: BorderSide(color: scheme.outlineVariant),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: inputBorderRadius,
+        borderSide: BorderSide(color: scheme.outlineVariant),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: inputBorderRadius,
+        borderSide: BorderSide(color: scheme.primary, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: inputBorderRadius,
+        borderSide: BorderSide(color: scheme.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: inputBorderRadius,
+        borderSide: BorderSide(color: scheme.error, width: 1.6),
+      ),
+    ),
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLow,
       elevation: 0,

@@ -152,7 +152,6 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
           decoration: InputDecoration(
             labelText: title,
             helperText: subtitle.isNotEmpty ? subtitle : null,
-            border: const OutlineInputBorder(),
           ),
         ),
       );
@@ -204,7 +203,6 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
         decoration: InputDecoration(
           labelText: title,
           helperText: subtitle.isNotEmpty ? subtitle : null,
-          border: const OutlineInputBorder(),
         ),
       ),
     );

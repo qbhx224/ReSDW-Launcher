@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import '../api/launcher_api.dart';
 import '../models/models.dart';
+import '../theme/palettes.dart';
 import '../widgets/md3_components.dart';
 import '../widgets/mod_profiles_sheet.dart';
 
@@ -1043,6 +1044,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                         child: TextField(
                           controller: _searchCtrl,
                           onChanged: _searchChanged,
+                          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                           style: const TextStyle(fontSize: 13.8),
                           decoration: InputDecoration(
                             hintText: '搜索模组名、别名、作者或尾号',
@@ -1050,6 +1052,10 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                             prefixIcon: Icon(Icons.search_rounded, size: 20, color: cs.onSurfaceVariant),
                             prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
                             isDense: true,
                             contentPadding: const EdgeInsets.symmetric(vertical: 12),
                             suffixIcon: Row(
@@ -1265,7 +1271,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
   Widget _buildCompatBadge(BuildContext context, ModCompatInfo compat) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
+    final semantic = LauncherSemanticColors.of(context);
     final (label, background, foreground) = switch (compat.status) {
       'incompatible' => (
         compat.severity == 'critical' ? '高危不兼容' : '不兼容',
@@ -1274,14 +1280,14 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
       ),
       'caution' || 'untested_version' => (
         compat.status == 'untested_version' ? '新版未实测' : '注意',
-        dark ? const Color(0xff514714) : const Color(0xffffefae),
-        dark ? const Color(0xffffefae) : const Color(0xff514714),
+        semantic.cautionContainer,
+        semantic.onCautionContainer,
       ),
       _ => (
         compat.status == 'needs_smapi' ? '需升级 SMAPI'
             : compat.plugins.isNotEmpty && compat.plugins.every((plugin) => plugin.installed) ? '补丁未开' : '缺补丁',
-        dark ? const Color(0xff5c390c) : const Color(0xffffe0b5),
-        dark ? const Color(0xffffe0b5) : const Color(0xff5c390c),
+        semantic.warningContainer,
+        semantic.onWarningContainer,
       ),
     };
     return Container(
@@ -1296,10 +1302,10 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
     final cs = theme.colorScheme;
     final ready = compat.status == 'ready' || compat.status == 'verified';
     final untested = compat.status == 'untested_version';
-    final dark = theme.brightness == Brightness.dark;
-    final warningAccent = _compatWarningAccent(theme.brightness);
+    final semantic = LauncherSemanticColors.of(context);
+    final warningAccent = semantic.warning;
     final accent = ready
-        ? (dark ? const Color(0xff99d9ae) : const Color(0xff216740))
+        ? semantic.success
         : (compat.status == 'incompatible' && compat.hasIssue
             ? cs.error
             : (compat.hasIssue || untested ? warningAccent : cs.onSurface));

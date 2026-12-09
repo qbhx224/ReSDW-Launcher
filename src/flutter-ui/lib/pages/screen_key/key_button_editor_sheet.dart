@@ -103,7 +103,6 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
               controller: _labelCtrl,
               decoration: const InputDecoration(
                 labelText: '按键上显示的文字（如：作弊、查物）',
-                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
@@ -111,7 +110,6 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
               controller: _keysCtrl,
               decoration: const InputDecoration(
                 labelText: '对应的键盘按键（组合键用 + 连接，如 LeftShift+R）',
-                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 8),

@@ -120,7 +120,7 @@ class _ModUpdatesBanner extends StatelessWidget {
 }
 
 Color _compatWarningAccent(Brightness brightness) =>
-    brightness == Brightness.dark ? const Color(0xffffd18a) : const Color(0xff9c5700);
+    LauncherSemanticColors.forBrightness(brightness).warning;
 
 class _ModUpdateStrip extends StatelessWidget {
   final ModUpdateInfo update;

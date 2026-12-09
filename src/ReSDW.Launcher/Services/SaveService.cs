@@ -369,6 +369,9 @@ public static class SaveService
             var saveDirs = new List<string>();
             FindSaveDirectoriesRecursive(stageDir, saveDirs);
 
+            using var restoreLock = SmapiCoreManager.LockSaveRestore();
+            SaveRestoreTransaction.RecoverInterrupted();
+
             int imported = 0;
             int skipped = 0;
             var importedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -392,12 +395,19 @@ public static class SaveService
                     ? destHidden
                     : destPrimary;
 
-                if (overwriteExisting && Directory.Exists(targetDir))
+                if (overwriteExisting)
                 {
-                    Directory.Delete(targetDir, recursive: true);
+                    SaveRestoreTransaction.Install(targetDir, stagedDir =>
+                    {
+                        MoveOrCopyDirectory(srcDir, stagedDir);
+                        SaveRestoreTransaction.ValidateSaveFiles(stagedDir, folderName);
+                    });
+                    MetadataCache.TryRemove(targetDir, out _);
                 }
-
-                MoveOrCopyDirectory(srcDir, targetDir);
+                else
+                {
+                    MoveOrCopyDirectory(srcDir, targetDir);
+                }
                 imported++;
                 importedFolders.Add(folderName);
             }

@@ -102,6 +102,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   ImportProgress? _importProgress;
   String? _lastSyncedBarKey;
   DateTime? _lastBackAt;
+  double _lastKeyboardInset = 0;
 
   // Silent cloud update check state (non-intrusive red dots)
   bool _smapiUpdateAvailable = false;
@@ -202,6 +203,21 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
         });
       }
     } catch (_) {}
+  }
+
+  @override
+  void didChangeMetrics() {
+    super.didChangeMetrics();
+    double bottomInset = 0;
+    for (final view in WidgetsBinding.instance.platformDispatcher.views) {
+      if (view.viewInsets.bottom > bottomInset) {
+        bottomInset = view.viewInsets.bottom;
+      }
+    }
+    if (_lastKeyboardInset > 0 && bottomInset == 0) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+    _lastKeyboardInset = bottomInset;
   }
 
   Future<void> _refreshAll() async {

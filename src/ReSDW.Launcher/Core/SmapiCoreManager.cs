@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Reflection;
 using Mono.Cecil;
 using Newtonsoft.Json;
+using ReSDW.Launcher.Services;
 
 namespace ReSDW.Launcher.Core;
 
@@ -50,8 +51,31 @@ public static class SmapiCoreManager
     {
         lock (GameProcessLockGate)
         {
-            _gameProcessLock ??= OpenExclusiveLock(PathsConfig.GameLockPath)
-                ?? throw new InvalidOperationException("SMAPI 正在更新或游戏正在启动，请稍后重试");
+            if (_gameProcessLock != null)
+                return;
+
+            FileStream gameLock = OpenExclusiveLock(PathsConfig.GameLockPath)
+                ?? throw new InvalidOperationException("SMAPI 正在更新、存档正在恢复或游戏正在启动，请稍后重试");
+            try
+            {
+                SaveRestoreTransaction.RecoverInterrupted();
+                _gameProcessLock = gameLock;
+            }
+            catch
+            {
+                gameLock.Dispose();
+                throw;
+            }
+        }
+    }
+
+    internal static FileStream LockSaveRestore()
+    {
+        lock (GameProcessLockGate)
+        {
+            if (_gameProcessLock is null && OpenExclusiveLock(PathsConfig.GameLockPath) is { } gameLock)
+                return gameLock;
+            throw new InvalidOperationException("请先退出游戏或等待其他存档操作完成");
         }
     }
 
