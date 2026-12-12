@@ -208,7 +208,14 @@ public static class PluginConfigService
         string rollingDir = PathsConfig.ResolveSafeChild(RollingBackupsDir, saveFolderName);
         SaveRestoreTransaction.ValidateSaveFiles(rollingDir, saveFolderName);
 
-        string targetDir = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, saveFolderName);
+        string destPrimary = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, saveFolderName);
+        string destHidden = PathsConfig.ResolveSafeChild(PathsConfig.HiddenSavesDir, saveFolderName);
+        bool primaryExists = Directory.Exists(destPrimary);
+        bool hiddenExists = Directory.Exists(destHidden);
+        if (primaryExists && hiddenExists)
+            throw new InvalidOperationException($"检测到同名存档同时存在于可见和隐藏目录中（{saveFolderName}），已保留现场，请先处理重复存档后再恢复。");
+
+        string targetDir = hiddenExists ? destHidden : destPrimary;
         SaveRestoreTransaction.Install(targetDir, stagedDir =>
         {
             if (Directory.Exists(targetDir))
@@ -220,6 +227,7 @@ public static class PluginConfigService
             File.Copy(Path.Combine(rollingDir, "SaveGameInfo"), Path.Combine(stagedDir, "SaveGameInfo"));
             SaveRestoreTransaction.ValidateSaveFiles(stagedDir, saveFolderName);
         });
+        SaveService.InvalidateMetadataCache(targetDir);
         AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.SavesDir, "EMERGENCY_SAVE"));
         AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.HiddenSavesDir, "EMERGENCY_SAVE"));
     }

@@ -50,13 +50,16 @@ pub extern "C" fn resdw_core_version() -> *mut c_char {
     ffi_guard(|| CString::new("resdw_core/0.3.0").unwrap().into_raw())
 }
 
+/// Frees a NUL-terminated C string previously allocated by `resdw_core`.
+///
+/// # Safety
+/// `ptr` must either be null or a valid pointer previously returned by an FFI
+/// function in this crate, and must be freed at most once.
 #[no_mangle]
-pub extern "C" fn resdw_free_string(ptr: *mut c_char) {
+pub unsafe extern "C" fn resdw_free_string(ptr: *mut c_char) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
         if !ptr.is_null() {
-            unsafe {
-                let _ = CString::from_raw(ptr);
-            }
+            let _ = CString::from_raw(ptr);
         }
     }));
 }

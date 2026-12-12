@@ -3,6 +3,7 @@ import '../api/launcher_api.dart';
 import '../models/models.dart';
 import '../theme/palettes.dart';
 import '../utils/formatters.dart';
+import '../widgets/ai_config_sheet.dart';
 import '../widgets/launcher_update_dialog.dart';
 import '../widgets/md3_components.dart';
 
@@ -124,10 +125,10 @@ class SettingsPage extends StatelessWidget {
               iconFg: cs.onTertiaryContainer,
               title: '备份管理',
               subtitle: backupCount == null
-                  ? '统一管理模组与存档备份'
+                  ? '管理存档与模组备份'
                   : backupCount == 0
-                      ? '暂无备份 · 统一管理模组与存档备份'
-                      : '共 $backupCount 份备份 · 支持随时恢复或删除',
+                      ? '暂无备份 · 管理存档与模组备份'
+                      : '共 $backupCount 份备份 · 恢复或删除',
               onTap: () {
                 LauncherApi.instance.haptic();
                 Navigator.of(context).push(
@@ -149,7 +150,7 @@ class SettingsPage extends StatelessWidget {
               iconBg: cs.primaryContainer,
               iconFg: cs.onPrimaryContainer,
               title: '下载线路与测速',
-              subtitle: '当前：$_mirrorName · 支持 CNB / R2 / GitHub 切换',
+              subtitle: '$_mirrorName · 线路测速与切换',
               onTap: () {
                 LauncherApi.instance.haptic();
                 Navigator.of(context).push(
@@ -166,11 +167,24 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: 10),
 
             _SettingsHubTile(
+              icon: Icons.auto_awesome_rounded,
+              iconBg: cs.tertiaryContainer,
+              iconFg: cs.onTertiaryContainer,
+              title: 'AI 日志排错',
+              subtitle: '配置 API 接口与模型参数',
+              onTap: () {
+                LauncherApi.instance.haptic();
+                showAiConfigSheet(context: context, onToast: onToast);
+              },
+            ),
+            const SizedBox(height: 10),
+
+            _SettingsHubTile(
               icon: Icons.folder_outlined,
               iconBg: cs.secondaryContainer,
               iconFg: cs.onSecondaryContainer,
               title: '存储与清理',
-              subtitle: '查看占用空间、清理缓存或修复游戏文件',
+              subtitle: '空间占用、缓存清理与文件修复',
               onTap: () {
                 LauncherApi.instance.haptic();
                 Navigator.of(context).push(
@@ -196,8 +210,8 @@ class SettingsPage extends StatelessWidget {
                   : cs.onSurface,
               title: '关于软件',
               subtitle: launcherUpdateInfo?.hasUpdate == true
-                  ? '发现新版本 v${launcherUpdateInfo!.version} · 点击查看更新'
-                  : '${(status?.launcherVersion ?? '').isNotEmpty ? '版本 v${status!.launcherVersion} · ' : ''}检查更新、更新日志与联系作者',
+                  ? '新版本 v${launcherUpdateInfo!.version} · 点击更新'
+                  : '${(status?.launcherVersion ?? '').isNotEmpty ? 'v${status!.launcherVersion} · ' : ''}检查更新与更新日志',
               showBadgeDot: launcherUpdateInfo?.hasUpdate == true,
               onTap: () {
                 LauncherApi.instance.haptic();

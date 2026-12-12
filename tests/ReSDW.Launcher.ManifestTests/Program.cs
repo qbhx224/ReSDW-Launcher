@@ -22,6 +22,7 @@ try
     TestGameLockProbe();
     TestPendingLaunchChanges();
     TestScreenKeyProfileLifecycle();
+    TestHeavyModPerfConfigConflict();
     TestModTestedVersions();
     TestModCompatibility();
     TestModUpdateDownloadPages();
@@ -31,7 +32,11 @@ try
     TestArchiveExtractorRarDetection(root);
     TestModTranslationLifecycle(root);
     TestLegacyXnbModRejection(root);
-    Console.WriteLine("Passed 20 manifest, config, core update, launch, screen key, compatibility, mod update, alias, archive, translation, and XNB rejection regression tests.");
+    TestHiddenSaveMorningRestore();
+    TestSaveImportValidation(root);
+    TestPluginScanSkipsDataDirs();
+    TestFlatRootModArchiveInstall(root);
+    Console.WriteLine("Passed 25 manifest, config, core update, launch, screen key, compatibility, mod update, alias, archive, translation, XNB, save safety, plugin scan, and flat-zip mod install regression tests.");
 }
 finally
 {
@@ -422,7 +427,7 @@ static void TestModCompatibility()
     Install(patchedId, PathsConfig.ModsDir);
 
     var scan = ModService.ScanMods();
-    Assert(scan.CompatVersion == "2026.12.09.1", "Load embedded compatibility catalog without a local cache.");
+    Assert(scan.CompatVersion == "2026.12.12.1", "Load embedded compatibility catalog without a local cache.");
     Assert(scan.CompatIncompatibleCount == 1 && scan.CompatNeedsAttentionCount == 2, "Count enabled mods needing action.");
     Assert(Find(scan, compatibleId).Compat is { Status: "verified", HasIssue: false }, "Match verified aliases case-insensitively.");
     Assert(Find(scan, patchedId).Compat is { Status: "needs_patch", Plugins: [{ Installed: false }] }, "Report a missing patch.");
@@ -435,6 +440,26 @@ static void TestModCompatibility()
         "Distinguish installed but disabled patches from missing patches.");
     ModFixService.TogglePlugin("FarmTypeManagerFix", enable: true);
     Assert(Find(ModService.ScanMods(), patchedId).Compat is { Status: "ready", HasIssue: false }, "Clear issue when requirements are met.");
+
+    const string tcpId = "ZeroXPatch.TextureCachePurge";
+    const string stabilizerId = "ZeroXPatch.StardewStabilizer";
+    Install(tcpId, PathsConfig.ModsDir);
+    Install(stabilizerId, PathsConfig.ModsDir);
+    var withoutPerfFix = ModService.ScanMods();
+    Assert(Find(withoutPerfFix, tcpId).Compat is null && Find(withoutPerfFix, stabilizerId).Compat is null,
+        "Allow TextureCachePurge and StardewStabilizer normally when HeavyModPerfFix is not enabled.");
+
+    File.WriteAllText(Path.Combine(PathsConfig.ModFixesDir, "HeavyModPerfFix.dll.disabled"), "");
+    var disabledPerfFix = ModService.ScanMods();
+    Assert(Find(disabledPerfFix, tcpId).Compat is null && Find(disabledPerfFix, stabilizerId).Compat is null,
+        "Do not warn when HeavyModPerfFix is installed but disabled.");
+
+    ModFixService.TogglePlugin("HeavyModPerfFix", enable: true);
+    var withPerfFix = ModService.ScanMods();
+    Assert(Find(withPerfFix, tcpId).Compat is { Status: "caution", Severity: "warn", HasIssue: true }
+        && Find(withPerfFix, stabilizerId).Compat is { Status: "caution", Severity: "warn", HasIssue: true },
+        "Warn to disable TextureCachePurge and StardewStabilizer when HeavyModPerfFix is enabled.");
+    ModFixService.TogglePlugin("HeavyModPerfFix", enable: false);
 
     var profile = ModProfileService.CreateProfileFromCurrent("兼容性测试");
     ModProfileService.UpdateProfile(profile.Id, profile.Name, [criticalId, compatibleId], applyNow: false);
@@ -459,6 +484,17 @@ static void TestModCompatibility()
             Directory.Exists(disabledCriticalPath) && Directory.Exists(Path.Combine(PathsConfig.ModsDir, Path.GetFileName(compatiblePath))) &&
             pending.Store.Profiles.Single(p => p.Id == profile.Id).EnabledModIds.Contains(criticalId, StringComparer.OrdinalIgnoreCase),
             "Disable critical mods within the launch plan, enable safe mods, and preserve the saved profile.");
+
+        bool blockedToggle = false;
+        try
+        {
+            ModService.ToggleMod(disabledCriticalPath, enable: true);
+        }
+        catch (InvalidOperationException ex)
+        {
+            blockedToggle = ex.Message.Contains("正在启动", StringComparison.Ordinal);
+        }
+        Assert(blockedToggle, "Manual mod toggle must be blocked while launch changes are pending.");
     }
     finally
     {
@@ -816,6 +852,131 @@ static void TestLegacyXnbModRejection(DirectoryInfo root)
     }
     Assert(ArchiveImportService.DetectArchiveKind(validCpZip, "ValidCpMod.zip") == DetectedArchiveKind.Mod,
         "Valid CP mod with manifest.json and .xnb assets must still be detected as Mod.");
+}
+
+static void TestHiddenSaveMorningRestore()
+{
+    const string folder = "HiddenFarm_999";
+    string hiddenDir = Directory.CreateDirectory(Path.Combine(PathsConfig.HiddenSavesDir, folder)).FullName;
+    File.WriteAllText(Path.Combine(hiddenDir, "SaveGameInfo"), "<Farmer><farmName>Hidden</farmName></Farmer>");
+    File.WriteAllText(Path.Combine(hiddenDir, folder), "<SaveGame>current</SaveGame>");
+    File.WriteAllText(Path.Combine(hiddenDir, "mod-extra.json"), """{"keep":true}""");
+
+    string rollingDir = Directory.CreateDirectory(Path.Combine(PathsConfig.ModFixesDir, "SmartSaveBackup", "rolling", folder)).FullName;
+    File.WriteAllText(Path.Combine(rollingDir, "SaveGameInfo"), "<Farmer><farmName>Morning</farmName></Farmer>");
+    File.WriteAllText(Path.Combine(rollingDir, folder), "<SaveGame>morning</SaveGame>");
+
+    PluginConfigService.RestoreMorningRollingBackup(folder);
+    Assert(!Directory.Exists(Path.Combine(PathsConfig.SavesDir, folder)),
+        "Restoring a hidden farm morning backup must not duplicate it into SavesDir.");
+    Assert(File.ReadAllText(Path.Combine(hiddenDir, folder)) == "<SaveGame>morning</SaveGame>",
+        "Hidden farm main save should be restored in place.");
+    Assert(File.Exists(Path.Combine(hiddenDir, "mod-extra.json")),
+        "Mod attachment files in hidden farm directory must be preserved.");
+
+    // If both visible and hidden copies exist, refuse and keep both untouched.
+    string visibleDir = Directory.CreateDirectory(Path.Combine(PathsConfig.SavesDir, folder)).FullName;
+    File.WriteAllText(Path.Combine(visibleDir, "SaveGameInfo"), "<Farmer><farmName>Conflict</farmName></Farmer>");
+    bool threwConflict = false;
+    try
+    {
+        PluginConfigService.RestoreMorningRollingBackup(folder);
+    }
+    catch (InvalidOperationException ex)
+    {
+        threwConflict = ex.Message.Contains("同时存在", StringComparison.Ordinal);
+    }
+    Assert(threwConflict, "Morning restore must abort with conflict error if both visible and hidden copies exist.");
+    Directory.Delete(visibleDir, recursive: true);
+    Directory.Delete(hiddenDir, recursive: true);
+}
+
+static void TestSaveImportValidation(DirectoryInfo root)
+{
+    string mixedZip = Path.Combine(root.FullName, "mixed-saves.zip");
+    using (var zip = ZipFile.Open(mixedZip, ZipArchiveMode.Create))
+    {
+        WriteEntry(zip, "GoodFarm_111/SaveGameInfo", "<Farmer><farmName>Good</farmName></Farmer>");
+        WriteEntry(zip, "GoodFarm_111/GoodFarm_111", "<SaveGame>ok</SaveGame>");
+        WriteEntry(zip, "BrokenFarm_222/SaveGameInfo", "<Farmer><farmName>Broken</farmName></Farmer>");
+    }
+
+    var (imported, skipped, invalid) = SaveService.ImportSaveZipDetailed(mixedZip, overwriteExisting: false);
+    Assert(imported == 1 && skipped == 0 && invalid.SequenceEqual(["BrokenFarm_222"]),
+        "Import only complete farms and report farms missing their main save file.");
+    Assert(Directory.Exists(Path.Combine(PathsConfig.SavesDir, "GoodFarm_111")), "Complete farm should be imported.");
+    Assert(!Directory.Exists(Path.Combine(PathsConfig.SavesDir, "BrokenFarm_222")), "Incomplete farm must not be written.");
+
+    string backupZip = SaveService.BackupSave("GoodFarm_111");
+    Assert(File.Exists(Path.Combine(PathsConfig.BackupsDir, backupZip)), "Atomic save backup should publish final zip.");
+    Assert(!Directory.EnumerateFiles(PathsConfig.BackupsDir, "*.tmp").Any(), "No temporary backup files should remain.");
+}
+
+static void TestPluginScanSkipsDataDirs()
+{
+    string quicksaveDir = Directory.CreateDirectory(Path.Combine(PathsConfig.ModFixesDir, "SmartSaveBackup", "QuickSaves", "Slot1")).FullName;
+    File.WriteAllText(Path.Combine(quicksaveDir, "FakePluginInQuickSaves.dll"), "not-a-plugin");
+    var plugins = ModFixService.ListPlugins(ensureDirectories: false);
+    Assert(!plugins.Any(p => p.Id.Equals("FakePluginInQuickSaves", StringComparison.OrdinalIgnoreCase)),
+        "ModFixService must skip QuickSaves data directories during plugin discovery.");
+}
+
+static void TestFlatRootModArchiveInstall(DirectoryInfo root)
+{
+    string flatZip = Path.Combine(root.FullName, "096-[CC] Sunberry Village(3).zip");
+    using (var zip = ZipFile.Open(flatZip, ZipArchiveMode.Create))
+    {
+        WriteEntry(zip, "manifest.json", """
+            {
+              "Name": "Sunberry Village - Custom Companions",
+              "Author": "skellady",
+              "Version": "1.1.2",
+              "UniqueID": "skellady.SBVCC",
+              "ContentPackFor": { "UniqueID": "PeacefulEnd.CustomCompanions" },
+            }
+            """);
+        WriteEntry(zip, "Companions/BlackCat/companion.json", """{"Name":"BlackCat"}""");
+    }
+
+    Assert(ArchiveImportService.DetectArchiveKind(flatZip) == DetectedArchiveKind.Mod,
+        "Flat root manifest.json zip must be detected as Mod.");
+    var summary = ModService.InstallModArchiveDetailed(flatZip);
+    Assert(summary.InstalledCount == 1, "Flat root manifest.json zip must install 1 mod.");
+    var installed = ModService.ScanMods().Mods.FirstOrDefault(m => m.UniqueId == "skellady.SBVCC");
+    Assert(installed is { Broken: false, Enabled: true }, "Installed flat-zip mod must be valid and enabled.");
+    Assert(File.Exists(Path.Combine(installed!.FolderPath, "Companions", "BlackCat", "companion.json")),
+        "Nested assets of flat-zip mod must be preserved.");
+}
+
+static void TestHeavyModPerfConfigConflict()
+{
+    // Restore baseline catalog (TestModCompatibility replaced cache with a test catalog).
+    AtomicFile.TryDeleteFile(PathsConfig.ModCompatPath);
+    string pluginDir = Directory.CreateDirectory(Path.Combine(PathsConfig.ModFixesDir, "HeavyModPerfFix")).FullName;
+    string dllPath = Path.Combine(pluginDir, "HeavyModPerfFix.dll");
+    string disabledPath = dllPath + ".disabled";
+    AtomicFile.TryDeleteFile(disabledPath);
+    File.WriteAllText(dllPath, "dummy");
+
+    string modDir = Directory.CreateDirectory(Path.Combine(PathsConfig.ModsDir, "ZeroXPatch.TextureCachePurge")).FullName;
+    File.WriteAllText(Path.Combine(modDir, "manifest.json"),
+        """{"UniqueID":"ZeroXPatch.TextureCachePurge","Name":"TextureCachePurge","Version":"1.5.0"}""");
+
+    // Sleep cleanup disabled -> no conflict caution.
+    File.WriteAllText(Path.Combine(pluginDir, "config.json"), """{"Enabled":true,"EnableSleepMemoryCleanup":false}""");
+    var scanOff = ModService.ScanMods();
+    var modOff = scanOff.Mods.First(m => m.UniqueId == "ZeroXPatch.TextureCachePurge");
+    Assert(modOff.Compat == null, "Do not warn TextureCachePurge when HeavyModPerfFix sleep cleanup is disabled.");
+
+    // Sleep cleanup enabled -> conflict caution appears.
+    File.WriteAllText(Path.Combine(pluginDir, "config.json"), """{"Enabled":true,"EnableSleepMemoryCleanup":true}""");
+    var scanOn = ModService.ScanMods();
+    var modOn = scanOn.Mods.First(m => m.UniqueId == "ZeroXPatch.TextureCachePurge");
+    Assert(modOn.Compat != null && modOn.Compat.Status == "caution",
+        "Warn TextureCachePurge when HeavyModPerfFix sleep cleanup is enabled.");
+
+    Directory.Delete(modDir, recursive: true);
+    Directory.Delete(pluginDir, recursive: true);
 }
 
 static void Assert(bool condition, string message)

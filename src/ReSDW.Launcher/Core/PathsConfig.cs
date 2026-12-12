@@ -89,6 +89,8 @@ public static class PathsConfig
 
     public static string ClonerStatePath => Path.Combine(InternalConfigDir, "cloner_state.json");
     public static string SettingsPath => Path.Combine(InternalConfigDir, "launcher-settings.json");
+    public static string AiConfigPath => Path.Combine(InternalConfigDir, "ai-diagnosis.json");
+    public static string AiCachePath => Path.Combine(InternalConfigDir, "ai-diagnosis-cache.json");
     public static string ModProfilesPath => Path.Combine(InternalConfigDir, "mod-profiles.json");
     public static string ModAliasesPath => Path.Combine(InternalConfigDir, "mod-aliases.json");
     public static string ModCompatPath => Path.Combine(InternalConfigDir, "mod-compat.json");

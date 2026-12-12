@@ -376,6 +376,45 @@ public static class DiagnosticsService
         return sb.ToString();
     }
 
+    public static string BuildAiLogFingerprintSource()
+    {
+        string latestLog = ReadTail(PathsConfig.LatestSmapiLogPath, MaxLogReadBytes);
+        string crash = ReadTail(CrashManagedPath, 16 * 1024);
+        if (string.IsNullOrWhiteSpace(latestLog) && string.IsNullOrWhiteSpace(crash))
+            return string.Empty;
+        return latestLog + "\n---CRASH---\n" + crash;
+    }
+
+    public static string BuildAiApiLogPayload(int maxChars = 10000)
+    {
+        string latestLog = ReadTail(PathsConfig.LatestSmapiLogPath, MaxLogReadBytes);
+        string crash = ReadTail(CrashManagedPath, 16 * 1024);
+        string exits = ReadSystemExitReasons();
+
+        var sb = new StringBuilder();
+        sb.AppendLine(BuildRedactedReport(latestLog, crash, exits, maxChars: Math.Max(4000, maxChars - 2200)));
+
+        try
+        {
+            var scan = ModService.ScanMods();
+            var enabledMods = scan.Mods.Where(m => m.Enabled && !m.Broken).Take(80).ToList();
+            if (enabledMods.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine("## Enabled Mods (Name | UniqueID | Version)");
+                foreach (var m in enabledMods)
+                {
+                    if (sb.Length > maxChars - 300) break;
+                    sb.AppendLine($"- {m.Name} | {m.UniqueId} | {m.Version}");
+                }
+            }
+        }
+        catch { }
+
+        string result = Redact(sb.ToString());
+        return result.Length > maxChars ? result[..maxChars] : result;
+    }
+
     private static string ClassifyLineLevel(string line)
     {
         if (IsErrorLine(line)) return "error";
@@ -445,12 +484,26 @@ public static class DiagnosticsService
         var keep = new SortedSet<int>();
         for (int i = 0; i < Math.Min(24, lines.Length); i++) keep.Add(i);
         for (int i = Math.Max(0, lines.Length - 48); i < lines.Length; i++) keep.Add(i);
+
+        var errorCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var suppressedCounts = new Dictionary<string, int>(StringComparer.Ordinal);
         for (int i = 0; i < lines.Length; i++)
         {
             if (IsErrorLine(lines[i]))
             {
-                for (int j = Math.Max(0, i - 2); j <= Math.Min(lines.Length - 1, i + 10); j++)
-                    keep.Add(j);
+                string sig = NormalizeErrorSignature(lines[i]);
+                errorCounts.TryGetValue(sig, out int seen);
+                seen++;
+                errorCounts[sig] = seen;
+                if (seen <= 2)
+                {
+                    for (int j = Math.Max(0, i - 2); j <= Math.Min(lines.Length - 1, i + 10); j++)
+                        keep.Add(j);
+                }
+                else
+                {
+                    suppressedCounts[sig] = seen;
+                }
             }
         }
         var sb = new StringBuilder();
@@ -459,7 +512,25 @@ public static class DiagnosticsService
             if (sb.Length + lines[idx].Length + 1 > maxChars) break;
             sb.AppendLine(lines[idx].TrimEnd('\r'));
         }
+        if (suppressedCounts.Count > 0 && sb.Length < maxChars - 120)
+        {
+            sb.AppendLine("--- Repeated errors deduplicated ---");
+            foreach (var kv in suppressedCounts.OrderByDescending(x => x.Value).Take(8))
+            {
+                string note = $"[x{kv.Value}] {kv.Key}";
+                if (sb.Length + note.Length + 2 > maxChars) break;
+                sb.AppendLine(note);
+            }
+        }
         return sb.ToString();
+    }
+
+    private static string NormalizeErrorSignature(string line)
+    {
+        string trimmed = line.Trim();
+        if (trimmed.StartsWith('[') && trimmed.IndexOf(']') is int close && close > 0 && close < 20)
+            trimmed = trimmed[(close + 1)..].Trim();
+        return trimmed.Length > 140 ? trimmed[..140] : trimmed;
     }
 
     private static string ReadSystemExitReasons()

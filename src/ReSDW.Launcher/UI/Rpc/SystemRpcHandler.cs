@@ -79,14 +79,42 @@ public sealed class SystemRpcHandler
                 string prompt = DiagnosticsService.BuildAiDiagnosisPrompt();
                 _platform.CopyToClipboard(prompt);
 
+                string pkg = provider == "deepseek" ? "com.deepseek.chat" : "com.larus.nova";
                 string url = provider == "deepseek"
                     ? "https://chat.deepseek.com/"
                     : "https://www.doubao.com/chat/";
 
-                _platform.OpenUrl(url);
-                resultTask = Task.FromResult<object?>(new { ok = true, copiedLength = prompt.Length, openedUrl = url });
+                resultTask = OpenAiProviderAsync(pkg, url, prompt.Length);
                 return true;
             }
+
+            case "getAiConfig":
+                resultTask = Task.FromResult<object?>(AiDiagnosisService.GetPublicConfig());
+                return true;
+
+            case "getAiDiagnosisState":
+                resultTask = Task.FromResult<object?>(AiDiagnosisService.GetDiagnosisState());
+                return true;
+
+            case "saveAiConfig":
+                resultTask = Task.FromResult<object?>(AiDiagnosisService.SaveConfig(
+                    preset: payload["preset"]?.ToString(),
+                    baseUrl: payload["baseUrl"]?.ToString(),
+                    model: payload["model"]?.ToString(),
+                    apiKey: payload["apiKey"]?.ToString(),
+                    clearApiKey: payload["clearApiKey"]?.Value<bool>() ?? false));
+                return true;
+
+            case "runAiDiagnosis":
+                resultTask = AiDiagnosisService.DiagnoseAsync().ContinueWith<object?>(t => t.GetAwaiter().GetResult());
+                return true;
+
+            case "fetchAiModels":
+                resultTask = AiDiagnosisService.FetchModelsAsync(
+                    payload["baseUrl"]?.ToString(),
+                    payload["apiKey"]?.ToString())
+                    .ContinueWith<object?>(t => new { ok = true, models = t.GetAwaiter().GetResult() });
+                return true;
 
             case "copyText":
                 _platform.CopyToClipboard(payload["text"]?.ToString() ?? "");
@@ -162,6 +190,18 @@ public sealed class SystemRpcHandler
                 resultTask = Task.FromResult<object?>(null);
                 return false;
         }
+    }
+
+    private async Task<object?> OpenAiProviderAsync(string packageName, string fallbackUrl, int copiedLength)
+    {
+        bool openedApp = await _platform.TryLaunchAppOrOpenUrlAsync(packageName, fallbackUrl);
+        return new
+        {
+            ok = true,
+            copiedLength,
+            openedApp,
+            openedUrl = openedApp ? "" : fallbackUrl
+        };
     }
 
     internal static void StartStartupPrewarm()
@@ -475,6 +515,7 @@ public sealed class SystemRpcHandler
             int modTranslationReappliedCount = 0;
             int saveCount = 0;
             int saveSkipped = 0;
+            var saveDetails = new List<string>();
             int fixCount = 0;
             string smapiVer = string.Empty;
             var profileDetails = new List<string>();
@@ -614,6 +655,8 @@ public sealed class SystemRpcHandler
                             case DetectedArchiveKind.Save:
                                 saveCount += res.ItemCount;
                                 saveSkipped += res.SkippedCount;
+                                if (!string.IsNullOrWhiteSpace(res.Detail))
+                                    saveDetails.Add(res.Detail);
                                 break;
                             case DetectedArchiveKind.ModFix:
                                 fixCount += res.ItemCount;
@@ -675,10 +718,13 @@ public sealed class SystemRpcHandler
                     ? $"已为{appliedTranslations[0]}应用汉化"
                     : $"已为 {appliedTranslations.Count} 个模组应用汉化");
             }
-            if (saveCount > 0 || saveSkipped > 0)
+            if (saveCount > 0 || saveSkipped > 0 || saveDetails.Count > 0)
             {
-                parts.Add(saveSkipped > 0
-                    ? $"{saveCount} 个存档（跳过 {saveSkipped} 个已存在）"
+                var saveNotes = new List<string>();
+                if (saveSkipped > 0) saveNotes.Add($"跳过 {saveSkipped} 个已存在");
+                if (saveDetails.Count > 0) saveNotes.Add(string.Join("；", saveDetails));
+                parts.Add(saveNotes.Count > 0
+                    ? $"{saveCount} 个存档（{string.Join("，", saveNotes)}）"
                     : $"{saveCount} 个存档");
             }
             if (fixCount > 0) parts.Add($"{fixCount} 个兼容补丁");

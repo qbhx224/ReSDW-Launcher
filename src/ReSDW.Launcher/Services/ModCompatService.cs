@@ -65,7 +65,10 @@ public static class ModCompatService
         ["HeavyModPerfFix"] = "重型模组优化",
         ["MobileCoopEnhancer"] = "多人联机增强",
         ["SmartSaveBackup"] = "智能存档",
-        ["TitleExitButton"] = "主界面退出按钮"
+        ["TitleExitButton"] = "主界面退出按钮",
+        ["MobilePhoneFix"] = "手机模组适配",
+        ["SelphModsFix"] = "额外机器与动物配置修复",
+        ["SunberryVillageFix"] = "Sunberry Village 修复"
     };
     private static readonly object CatalogLock = new();
     private static readonly System.Text.RegularExpressions.Regex CalendarVersionPattern =
@@ -114,6 +117,8 @@ public static class ModCompatService
                 continue;
 
             var evaluation = Evaluate(mod, rule, plugins, smapiVersion);
+            if (evaluation is null)
+                continue;
             mod.Compat = evaluation;
             if (!evaluation.HasIssue)
                 continue;
@@ -203,7 +208,7 @@ public static class ModCompatService
         }
     }
 
-    private static ModCompatEvaluationDto Evaluate(ModItemDto mod, Rule rule,
+    private static ModCompatEvaluationDto? Evaluate(ModItemDto mod, Rule rule,
         Lazy<Dictionary<string, ModFixPluginDto>> installedPlugins, Lazy<string> installedSmapi)
     {
         string status = rule.Status;
@@ -213,6 +218,16 @@ public static class ModCompatService
         bool smapiTooOld = false;
         bool needsAction = status != "verified";
         var plugins = new List<ModCompatPluginActionDto>();
+
+        if (status == "caution")
+        {
+            string[] conflictIds = CleanIds(rule.ConflictsWithPlugins).ToArray();
+            if (conflictIds.Length > 0
+                && !conflictIds.Any(id => IsConflictPluginActive(id, installedPlugins.Value)))
+            {
+                return null;
+            }
+        }
 
         if (status != "incompatible" && (status == "needs_patch" || minSmapi is not null))
         {
@@ -291,6 +306,35 @@ public static class ModCompatService
             UntestedVersion = untestedVersion,
             Plugins = plugins
         };
+    }
+
+    private static bool IsConflictPluginActive(string pluginId, Dictionary<string, ModFixPluginDto> installedPlugins)
+    {
+        if (!installedPlugins.TryGetValue(pluginId, out var plugin) || !plugin.Enabled)
+            return false;
+
+        if (pluginId.Equals("HeavyModPerfFix", StringComparison.OrdinalIgnoreCase))
+        {
+            string? pluginDir = ModFixService.FindPluginDirectory(pluginId);
+            if (!string.IsNullOrEmpty(pluginDir))
+            {
+                string configPath = Path.Combine(pluginDir, "config.json");
+                if (File.Exists(configPath))
+                {
+                    try
+                    {
+                        var cfg = JObject.Parse(File.ReadAllText(configPath));
+                        bool enabled = cfg["Enabled"]?.Value<bool>() ?? true;
+                        bool sleepCleanup = cfg["EnableSleepMemoryCleanup"]?.Value<bool>() ?? true;
+                        if (!enabled || !sleepCleanup)
+                            return false;
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        return true;
     }
 
     internal static string? GetTestedMaxVersion(string uniqueId, string installedVersion) =>
@@ -452,6 +496,7 @@ public static class ModCompatService
         public string? MaxModVersion { get; set; }
         public string? TestedMaxVersion { get; set; }
         public string[]? RecommendedPlugins { get; set; }
+        public string[]? ConflictsWithPlugins { get; set; }
         public string? Title { get; set; }
         public string? Reason { get; set; }
         public string? Suggestion { get; set; }

@@ -28,6 +28,66 @@ public static class ModFixService
 {
     private const string SharedLibName = "SDWModFixes.Shared.dll";
     private static readonly object PluginMutationLock = new();
+    private static readonly HashSet<string> SkippedDataDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "QuickSaves",
+        "RollingBackups",
+        "rolling",
+        "morning_hold",
+        "Presets",
+        "Backups",
+        "Cache",
+        "Logs"
+    };
+
+    private static IEnumerable<string> EnumeratePluginDllFiles(string root)
+    {
+        if (!Directory.Exists(root))
+            yield break;
+
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            string current = pending.Pop();
+            IEnumerable<string> files;
+            try
+            {
+                files = Directory.EnumerateFiles(current);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (string file in files)
+            {
+                if (file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith(".dll.disabled", StringComparison.OrdinalIgnoreCase))
+                {
+                    yield return file;
+                }
+            }
+
+            IEnumerable<string> subDirs;
+            try
+            {
+                subDirs = Directory.EnumerateDirectories(current);
+            }
+            catch
+            {
+                continue;
+            }
+
+            foreach (string subDir in subDirs)
+            {
+                string name = Path.GetFileName(subDir);
+                if (name.StartsWith('.') || SkippedDataDirectories.Contains(name))
+                    continue;
+                pending.Push(subDir);
+            }
+        }
+    }
 
     public static List<ModFixPluginDto> ListPlugins() => ListPlugins(ensureDirectories: true);
 
@@ -39,13 +99,7 @@ public static class ModFixService
         var results = new List<ModFixPluginDto>();
         if (!Directory.Exists(PathsConfig.ModFixesDir)) return results;
 
-        var enumOpts = new EnumerationOptions
-        {
-            RecurseSubdirectories = true,
-            IgnoreInaccessible = true
-        };
-        var dllFiles = Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*.dll", enumOpts)
-            .Concat(Directory.EnumerateFiles(PathsConfig.ModFixesDir, "*.dll.disabled", enumOpts))
+        var dllFiles = EnumeratePluginDllFiles(PathsConfig.ModFixesDir)
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase);
 
         var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -141,7 +195,7 @@ public static class ModFixService
 
         string targetDll = pluginId + ".dll";
         string targetDisabled = targetDll + ".disabled";
-        return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+        return EnumeratePluginDllFiles(root)
             .Where(file =>
             {
                 string name = Path.GetFileName(file);

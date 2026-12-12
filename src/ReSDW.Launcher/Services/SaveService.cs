@@ -49,6 +49,8 @@ public static class SaveService
     private sealed record CachedSave(DateTime DirectoryTime, DateTime InfoTime, long InfoLength, SaveItemDto Metadata);
     private static readonly ConcurrentDictionary<string, CachedSave> MetadataCache = new();
 
+    internal static void InvalidateMetadataCache(string saveDir) => MetadataCache.TryRemove(saveDir, out _);
+
     public static string ResolveExistingSaveDir(string folderName)
     {
         string primary = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
@@ -147,27 +149,56 @@ public static class SaveService
         Directory.CreateDirectory(PathsConfig.BackupsDir);
         string zipName = $"save_{folderName}_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
         string zipPath = Path.Combine(PathsConfig.BackupsDir, zipName);
+        string tempZipPath = Path.Combine(PathsConfig.BackupsDir, $".{zipName}.{Guid.NewGuid():N}.tmp");
 
-        using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
-        var meta = new BackupMetadataDto
+        try
         {
-            Type = "save",
-            Name = farmName,
-            FolderName = folderName,
-            GameVersion = StardewApkTool.CurrentVersionString,
-            CreatedAt = DateTime.UtcNow.ToString("O")
-        };
-        var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
-        using (var sw = new StreamWriter(metaEntry.Open()))
-            sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
+            using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
+            {
+                var meta = new BackupMetadataDto
+                {
+                    Type = "save",
+                    Name = farmName,
+                    FolderName = folderName,
+                    GameVersion = StardewApkTool.CurrentVersionString,
+                    CreatedAt = DateTime.UtcNow.ToString("O")
+                };
+                var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
+                using (var sw = new StreamWriter(metaEntry.Open()))
+                    sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
 
-        foreach (string file in Directory.EnumerateFiles(saveDir, "*", SearchOption.AllDirectories))
-        {
-            string rel = Path.GetRelativePath(saveDir, file).Replace('\\', '/');
-            archive.CreateEntryFromFile(file, $"{folderName}/{rel}", CompressionLevel.Optimal);
+                foreach (string file in Directory.EnumerateFiles(saveDir, "*", SearchOption.AllDirectories))
+                {
+                    string rel = Path.GetRelativePath(saveDir, file).Replace('\\', '/');
+                    archive.CreateEntryFromFile(file, $"{folderName}/{rel}", CompressionLevel.Optimal);
+                }
+            }
+
+            VerifyBackupZip(tempZipPath, saveFolderName: folderName);
+            File.Move(tempZipPath, zipPath, overwrite: true);
+            return zipName;
         }
+        catch
+        {
+            AtomicFile.TryDeleteFile(tempZipPath);
+            throw;
+        }
+    }
 
-        return zipName;
+    internal static void VerifyBackupZip(string zipPath, string? saveFolderName = null)
+    {
+        using var zip = ZipFile.OpenRead(zipPath);
+        var meta = zip.GetEntry("resdw-backup.json");
+        if (meta is null || meta.Length == 0)
+            throw new InvalidDataException("备份压缩包校验失败：缺少有效的元数据文件");
+
+        if (!string.IsNullOrWhiteSpace(saveFolderName))
+        {
+            var infoEntry = zip.GetEntry($"{saveFolderName}/SaveGameInfo");
+            var mainEntry = zip.GetEntry($"{saveFolderName}/{saveFolderName}");
+            if (infoEntry is null || infoEntry.Length == 0 || mainEntry is null || mainEntry.Length == 0)
+                throw new InvalidDataException($"备份压缩包校验失败：存档 {saveFolderName} 缺少主文件或 SaveGameInfo");
+        }
     }
 
     /// <summary>
@@ -334,10 +365,19 @@ public static class SaveService
         bool overwriteExisting = false,
         Action<string, int, int, int>? onProgress = null)
     {
+        var (imported, skipped, _) = ImportSaveZipInternal(zipPath, overwriteExisting, onProgress);
+        return (imported, skipped);
+    }
+
+    public static (int imported, int skipped, List<string> invalidSaves) ImportSaveZipDetailed(
+        string zipPath,
+        bool overwriteExisting = false,
+        Action<string, int, int, int>? onProgress = null)
+    {
         return ImportSaveZipInternal(zipPath, overwriteExisting, onProgress);
     }
 
-    private static (int imported, int skipped) ImportSaveZipInternal(
+    private static (int imported, int skipped, List<string> invalidSaves) ImportSaveZipInternal(
         string zipPath,
         bool overwriteExisting,
         Action<string, int, int, int>? onProgress = null)
@@ -374,6 +414,7 @@ public static class SaveService
 
             int imported = 0;
             int skipped = 0;
+            var invalidSaves = new List<string>();
             var importedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string srcDir in saveDirs)
@@ -381,9 +422,20 @@ public static class SaveService
                 string folderName = ResolveSaveFolderName(srcDir, stageDir);
                 if (string.IsNullOrWhiteSpace(folderName)) continue;
 
+                var infoFile = new FileInfo(Path.Combine(srcDir, "SaveGameInfo"));
+                var mainFile = new FileInfo(Path.Combine(srcDir, folderName));
+                if (!infoFile.Exists || infoFile.Length == 0 || !mainFile.Exists || mainFile.Length == 0)
+                {
+                    invalidSaves.Add(folderName);
+                    PathsConfig.AppendLauncherLog($"Skipped incomplete save '{folderName}': missing SaveGameInfo or main save file.");
+                    continue;
+                }
+
                 string destPrimary = PathsConfig.ResolveSafeChild(PathsConfig.SavesDir, folderName);
                 string destHidden = PathsConfig.ResolveSafeChild(PathsConfig.HiddenSavesDir, folderName);
-                bool alreadyExists = Directory.Exists(destPrimary) || Directory.Exists(destHidden);
+                bool primaryExists = Directory.Exists(destPrimary);
+                bool hiddenExists = Directory.Exists(destHidden);
+                bool alreadyExists = primaryExists || hiddenExists;
 
                 if (!overwriteExisting && alreadyExists)
                 {
@@ -391,26 +443,25 @@ public static class SaveService
                     continue;
                 }
 
-                string targetDir = Directory.Exists(destHidden) && !Directory.Exists(destPrimary)
+                if (primaryExists && hiddenExists)
+                    throw new InvalidOperationException($"检测到同名存档同时存在于可见和隐藏目录中（{folderName}），已保留现场，请先处理重复存档后再恢复。");
+
+                string targetDir = hiddenExists && !primaryExists
                     ? destHidden
                     : destPrimary;
 
-                if (overwriteExisting)
+                SaveRestoreTransaction.Install(targetDir, stagedDir =>
                 {
-                    SaveRestoreTransaction.Install(targetDir, stagedDir =>
-                    {
-                        MoveOrCopyDirectory(srcDir, stagedDir);
-                        SaveRestoreTransaction.ValidateSaveFiles(stagedDir, folderName);
-                    });
-                    MetadataCache.TryRemove(targetDir, out _);
-                }
-                else
-                {
-                    MoveOrCopyDirectory(srcDir, targetDir);
-                }
+                    MoveOrCopyDirectory(srcDir, stagedDir);
+                    SaveRestoreTransaction.ValidateSaveFiles(stagedDir, folderName);
+                });
+                MetadataCache.TryRemove(targetDir, out _);
                 imported++;
                 importedFolders.Add(folderName);
             }
+
+            if (imported == 0 && skipped == 0 && invalidSaves.Count > 0)
+                throw new InvalidDataException($"以下存档缺少主存档文件或 SaveGameInfo，无法导入：{string.Join("、", invalidSaves)}");
 
             if (importedFolders.Count > 0)
                 ModProfileService.MarkSavesAsKnown(importedFolders);
@@ -418,7 +469,7 @@ public static class SaveService
             // Remove stale EMERGENCY_SAVE to avoid crash loop on imported/restored saves
             AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.SavesDir, "EMERGENCY_SAVE"));
             AtomicFile.TryDeleteFile(Path.Combine(PathsConfig.HiddenSavesDir, "EMERGENCY_SAVE"));
-            return (imported, skipped);
+            return (imported, skipped, invalidSaves);
         }
         finally
         {

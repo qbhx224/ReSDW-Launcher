@@ -283,13 +283,16 @@ public static class ArchiveImportService
         {
             case DetectedArchiveKind.Save:
             {
-                var (imported, skipped) = SaveService.ImportSaveZip(archiveFilePath, overwriteExisting: false, onProgress);
+                var (imported, skipped, invalidSaves) = SaveService.ImportSaveZipDetailed(archiveFilePath, overwriteExisting: false, onProgress);
                 return new ArchiveImportResult
                 {
                     DetectedKind = detected,
                     AutoRerouted = rerouted,
                     ItemCount = imported,
-                    SkippedCount = skipped
+                    SkippedCount = skipped,
+                    Detail = invalidSaves.Count > 0
+                        ? $"已跳过缺少主文件的存档：{string.Join("、", invalidSaves)}"
+                        : string.Empty
                 };
             }
             case DetectedArchiveKind.ModFix:

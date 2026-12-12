@@ -28,6 +28,10 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   int _totalLines = 0;
   bool _loading = false;
 
+  AiDiagnosisState _aiState = const AiDiagnosisState();
+  AiDiagnosisResult? _aiResult;
+  bool _aiRunning = false;
+
   @override
   void initState() {
     super.initState();
@@ -43,6 +47,10 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     try {
       final diag = await LauncherApi.instance.system.getDiagnostics();
       final log = await LauncherApi.instance.system.analyzeLog(keyword: '', levelFilter: _level);
+      AiDiagnosisState? aiState;
+      try {
+        aiState = await LauncherApi.instance.system.getAiDiagnosisState();
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         if (diag != null) _diag = diag;
@@ -52,6 +60,10 @@ class _LogsSubPageState extends State<_LogsSubPage> {
         _warnCount = log.warnCount > 0 ? log.warnCount : (_diag?.warnCount ?? 0);
         _matchedLines = log.matchedLines;
         _totalLines = log.totalLines;
+        if (aiState != null) {
+          _aiState = aiState;
+          _aiResult = aiState.cachedResult;
+        }
       });
     } catch (e) {
       widget.onToast('读取日志失败：${formatRpcError(e)}');
@@ -76,10 +88,75 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   Future<void> _openAiDiagnosis(String provider, String label) async {
     LauncherApi.instance.haptic('confirm');
     try {
-      await LauncherApi.instance.system.openAiDiagnosis(provider);
-      widget.onToast('已复制报错内容，打开 $label 后直接粘贴发送就行');
+      final res = await LauncherApi.instance.system.openAiDiagnosis(provider);
+      widget.onToast(
+        res.openedApp
+            ? '已复制报错内容并打开 $label，直接粘贴发送即可'
+            : '已复制报错内容，打开 $label 后直接粘贴发送即可',
+      );
     } catch (e) {
       widget.onToast('打开 $label 失败：${formatRpcError(e)}');
+    }
+  }
+
+  Future<void> _runAiApiDiagnosis() async {
+    if (_aiRunning) return;
+    if (!_aiState.config.hasApiKey) {
+      widget.onToast('请先前往「设置 → AI 日志排错」配置 API Key');
+      return;
+    }
+    if (!_aiState.canDiagnose) {
+      widget.onToast('本次日志已诊断并保存，下次日志更新后可再次诊断');
+      return;
+    }
+
+    LauncherApi.instance.haptic('confirm');
+    setState(() => _aiRunning = true);
+    try {
+      final result = await LauncherApi.instance.system.runAiDiagnosis();
+      if (!mounted) return;
+      setState(() {
+        _aiResult = result;
+        _aiState = AiDiagnosisState(
+          config: _aiState.config,
+          hasLog: _aiState.hasLog,
+          logFingerprint: result.logFingerprint.isNotEmpty
+              ? result.logFingerprint
+              : _aiState.logFingerprint,
+          canDiagnose: false,
+          cachedResult: result,
+        );
+      });
+      widget.onToast(
+        result.fromCache
+            ? '已加载本次日志的 AI 诊断记录'
+            : 'AI 诊断完成（${(result.elapsedMs / 1000).toStringAsFixed(1)} 秒）',
+      );
+    } catch (e) {
+      if (mounted) {
+        widget.onToast('AI 诊断失败：${formatRpcError(e)}');
+      }
+    } finally {
+      if (mounted) setState(() => _aiRunning = false);
+    }
+  }
+
+  Future<void> _disableSuspectMod(AiDiagnosisSuspect suspect) async {
+    if (suspect.folderPath.isEmpty) return;
+    LauncherApi.instance.haptic('confirm');
+    try {
+      await LauncherApi.instance.mods.toggleMod(suspect.folderPath, false);
+      final name = suspect.matchedModName.isNotEmpty ? suspect.matchedModName : suspect.modName;
+      widget.onToast('已禁用「$name」，重启游戏生效');
+      if (mounted && _aiResult != null) {
+        setState(() {
+          _aiResult = _aiResult!.copyWithDisabled(suspect.folderPath);
+        });
+      }
+      await widget.onRefreshParent();
+      await _refreshLogs();
+    } catch (e) {
+      widget.onToast('禁用失败：${formatRpcError(e)}');
     }
   }
 
@@ -129,19 +206,18 @@ class _LogsSubPageState extends State<_LogsSubPage> {
         );
       default:
         return (
-          fg: cs.onSurface,
+          fg: cs.onSurface.withValues(alpha: 0.90),
           bg: null,
-          weight: FontWeight.w500,
+          weight: FontWeight.w400,
         );
     }
   }
 
-  Widget _buildAiCard({
+  Widget _buildQuickAiButton({
     required ColorScheme cs,
     required bool isDark,
     required String assetPath,
     required String title,
-    required String subtitle,
     required VoidCallback onTap,
   }) {
     final fill = cs.surfaceContainerHigh;
@@ -150,26 +226,26 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     return Material(
       color: fill,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: border, width: 0.9),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 13),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 44,
-                height: 44,
-                padding: const EdgeInsets.all(7),
+                width: 28,
+                height: 28,
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: isDark
                       ? cs.onSurface.withValues(alpha: 0.86)
                       : cs.surfaceContainerHighest.withValues(alpha: 0.62),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(9),
                 ),
                 child: Image.asset(
                   assetPath,
@@ -177,28 +253,24 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   filterQuality: FilterQuality.medium,
                 ),
               ),
-              const SizedBox(height: 9),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                    ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: cs.onSurface,
                   ),
-                  const SizedBox(width: 3),
-                  Icon(Icons.north_east_rounded, size: 14, color: cs.onSurfaceVariant),
-                ],
+                ),
               ),
-              const SizedBox(height: 3),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.arrow_outward_rounded,
+                size: 14,
+                color: cs.onSurfaceVariant,
               ),
             ],
           ),
@@ -207,16 +279,315 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     );
   }
 
+  Widget _buildOverviewCard(ColorScheme cs, LauncherSemanticColors semantic) {
+    final hasErrors = _errorCount > 0;
+    final statusIcon = hasErrors
+        ? Icons.error_outline_rounded
+        : (_warnCount > 0 ? Icons.warning_amber_rounded : Icons.check_circle_outline_rounded);
+    final statusColor = hasErrors
+        ? cs.error
+        : (_warnCount > 0 ? semantic.warning : semantic.success);
+    final statusText = _loading
+        ? '正在读取最近一次运行记录...'
+        : hasErrors
+            ? '检测到 $_errorCount 条错误，$_warnCount 条提醒'
+            : (_totalLines > 5 ? '上次玩游戏没有发现模组报错' : '暂无最近一次运行日志');
+
+    return GlassSurfaceCard(
+      borderRadius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      tintColor: hasErrors
+          ? cs.errorContainer.withValues(alpha: 0.35)
+          : (_totalLines > 5 && _warnCount == 0 ? cs.primaryContainer.withValues(alpha: 0.55) : null),
+      child: Row(
+        children: [
+          Icon(statusIcon, size: 20, color: statusColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  statusText,
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: cs.onSurface),
+                ),
+                if (_totalLines > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      '共 $_totalLines 行日志 · 支持一键 AI 排错或复制全文',
+                      style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: '复制脱敏日志',
+            onPressed: _copyReport,
+            icon: const Icon(Icons.copy_rounded, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiCardSection(ColorScheme cs, bool isDark, LauncherSemanticColors semantic) {
+    final hasKey = _aiState.config.hasApiKey;
+    final hasCached = _aiResult != null && !_aiState.canDiagnose;
+    final canRunNow = hasKey && _aiState.canDiagnose && !_aiRunning;
+
+    String buttonLabel;
+    if (_aiRunning) {
+      buttonLabel = '正在分析脱敏日志...';
+    } else if (!hasKey) {
+      buttonLabel = '未配置 API（前往 设置 → AI 日志排错）';
+    } else if (!_aiState.hasLog) {
+      buttonLabel = '暂无可分析日志';
+    } else if (hasCached) {
+      buttonLabel = '本次日志已诊断 · 下次日志更新后可再次分析';
+    } else {
+      buttonLabel = '一键 AI 诊断';
+    }
+
+    return GlassSurfaceCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, size: 17, color: cs.primary),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'AI 智能排错',
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (hasKey)
+                _Pill(
+                  label: hasCached ? '已缓存' : _aiState.config.model,
+                  bg: hasCached ? semantic.successContainer : cs.primaryContainer,
+                  fg: hasCached ? semantic.success : cs.onPrimaryContainer,
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: canRunNow ? _runAiApiDiagnosis : null,
+              icon: _aiRunning
+                  ? SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: cs.onPrimary,
+                      ),
+                    )
+                  : Icon(
+                      hasCached ? Icons.check_circle_outline_rounded : Icons.bolt_rounded,
+                      size: 17,
+                    ),
+              label: Text(
+                buttonLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ),
+          if (_aiResult != null) ...[
+            const SizedBox(height: 12),
+            _buildAiResultPanel(cs, _aiResult!, semantic),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _buildQuickAiButton(
+                  cs: cs,
+                  isDark: isDark,
+                  assetPath: 'assets/icons/doubao.png',
+                  title: '豆包',
+                  onTap: () => _openAiDiagnosis('doubao', '豆包'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _buildQuickAiButton(
+                  cs: cs,
+                  isDark: isDark,
+                  assetPath: 'assets/icons/deepseek.png',
+                  title: 'DeepSeek',
+                  onTap: () => _openAiDiagnosis('deepseek', 'DeepSeek'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiResultPanel(
+    ColorScheme cs,
+    AiDiagnosisResult result,
+    LauncherSemanticColors semantic,
+  ) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.psychology_alt_rounded, size: 17, color: cs.primary),
+              const SizedBox(width: 6),
+              const Expanded(
+                child: Text(
+                  'AI 诊断结论',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (result.model.isNotEmpty)
+                _Pill(
+                  label: result.model,
+                  bg: cs.surfaceContainerHighest,
+                  fg: cs.onSurfaceVariant,
+                ),
+              if (!result.fromCache && result.elapsedMs > 0) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '${(result.elapsedMs / 1000).toStringAsFixed(1)}s',
+                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ],
+          ),
+          if (result.summary.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              result.summary,
+              style: TextStyle(fontSize: 12.8, height: 1.5, color: cs.onSurface),
+            ),
+          ],
+          if (result.suspects.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              '可疑模组（${result.suspects.length}）',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: semantic.warning),
+            ),
+            const SizedBox(height: 6),
+            for (final suspect in result.suspects) ...[
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      suspect.matchedModName.isNotEmpty
+                          ? suspect.matchedModName
+                          : suspect.modName,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
+                    if (suspect.reason.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        suspect.reason,
+                        style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant, height: 1.45),
+                      ),
+                    ],
+                    if (suspect.action.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '建议：${suspect.action}',
+                        style: TextStyle(fontSize: 12.2, color: cs.primary, height: 1.4),
+                      ),
+                    ],
+                    if (suspect.folderPath.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            ),
+                            onPressed: () => widget.onViewMod(suspect.folderPath),
+                            icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                            label: const Text('定位模组', style: TextStyle(fontSize: 12)),
+                          ),
+                          if (suspect.enabled)
+                            FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              ),
+                              onPressed: () => _disableSuspectMod(suspect),
+                              icon: const Icon(Icons.block_rounded, size: 15),
+                              label: const Text('禁用此模组', style: TextStyle(fontSize: 12)),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+          if (result.steps.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              '建议操作步骤',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 4),
+            for (var i = 0; i < result.steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(
+                  '${i + 1}. ${result.steps[i]}',
+                  style: TextStyle(fontSize: 12.3, height: 1.45, color: cs.onSurface),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final semantic = LauncherSemanticColors.of(context);
     final hPad = Responsive.hPad(context);
 
     return AmbientGlassBackdrop(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          scrolledUnderElevation: 0,
           title: const Text('运行日志与排错', style: TextStyle(fontWeight: FontWeight.w700)),
           actions: [
             HeaderActionButton(
@@ -231,67 +602,22 @@ class _LogsSubPageState extends State<_LogsSubPage> {
           maxWidth: 920,
           child: ListView(
             physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 36),
+            padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 36),
             children: [
-              // 1. One-tap AI Diagnosis (Doubao & DeepSeek only)
-              GlassSurfaceCard(
-                borderRadius: 24,
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.auto_awesome_rounded, size: 17, color: cs.primary),
-                        const SizedBox(width: 6),
-                        const Text(
-                          '让 AI 帮你看报错',
-                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '点下面任意一个，会自动复制报错并打开网页，粘贴发给它就能看懂怎么修。',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.45),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildAiCard(
-                            cs: cs,
-                            isDark: isDark,
-                            assetPath: 'assets/icons/doubao.png',
-                            title: '豆包',
-                            subtitle: '答得快 · 好上手',
-                            onTap: () => _openAiDiagnosis('doubao', '豆包'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _buildAiCard(
-                            cs: cs,
-                            isDark: isDark,
-                            assetPath: 'assets/icons/deepseek.png',
-                            title: 'DeepSeek',
-                            subtitle: '擅长查复杂问题',
-                            onTap: () => _openAiDiagnosis('deepseek', 'DeepSeek'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              // 1. Compact Log Health Summary
+              _buildOverviewCard(cs, semantic),
+              const SizedBox(height: 12),
+
+              // 2. AI Smart Diagnosis (BYOK cached + Native Doubao / DeepSeek)
+              _buildAiCardSection(cs, isDark, semantic),
               const SizedBox(height: 14),
 
-              // 2. Local Chinese Error Translation Cards
+              // 3. Local Chinese Error Translation Cards
               if (_issues.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.only(left: 4, bottom: 8),
                   child: Text(
-                    '常见问题提示（发现 ${_issues.length} 项）',
+                    '本地快速诊断（发现 ${_issues.length} 项）',
                     style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
                   ),
                 ),
@@ -369,85 +695,60 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
-              ] else if (!_loading && _errorCount == 0 && _totalLines > 5) ...[
-                GlassSurfaceCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  tintColor: cs.primaryContainer,
-                  child: Row(
-                    children: [
-                      Icon(Icons.check_circle_outline_rounded, size: 19, color: cs.primary),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          '上次玩游戏没有发现模组报错',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onPrimaryContainer),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
               ],
 
-              // 3. Status Summary + Copy Log + Level Filters (Minimalist, no search bar)
-              Row(
-                children: [
-                  _Pill(
-                    label: '错误 $_errorCount',
-                    bg: _errorCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
-                    fg: _errorCount > 0 ? cs.onErrorContainer : cs.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 8),
-                  _Pill(
-                    label: '提醒 $_warnCount',
-                    bg: _warnCount > 0
-                        ? LauncherSemanticColors.of(context).warningContainer
-                        : cs.surfaceContainerHighest,
-                    fg: _warnCount > 0
-                        ? LauncherSemanticColors.of(context).onWarningContainer
-                        : cs.onSurfaceVariant,
-                  ),
-                  const Spacer(),
-                  FilledButton.tonalIcon(
-                    onPressed: _copyReport,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              // 4. Filter Bar & Log Viewer
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 8),
+                child: Row(
+                  children: [
+                    Text(
+                      '日志明细',
+                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
                     ),
-                    icon: const Icon(Icons.copy_rounded, size: 15),
-                    label: const Text('复制记录', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    _Pill(
+                      label: '错误 $_errorCount',
+                      bg: _errorCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
+                      fg: _errorCount > 0 ? cs.onErrorContainer : cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    _Pill(
+                      label: '提醒 $_warnCount',
+                      bg: _warnCount > 0 ? semantic.warningContainer : cs.surfaceContainerHighest,
+                      fg: _warnCount > 0 ? semantic.onWarningContainer : cs.onSurfaceVariant,
+                    ),
+                    const Spacer(),
+                    if (_totalLines > 0)
+                      Text(
+                        '$_matchedLines/$_totalLines',
+                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                      ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 10),
-
               Wrap(
                 spacing: 8,
                 runSpacing: 6,
                 children: [
-                  for (final entry in const [
+                  for (final opt in const [
                     ('all', '全部'),
-                    ('problems', '错误和提醒'),
-                    ('error', '只看错误'),
-                    ('warn', '只看提醒'),
+                    ('error', '仅看错误'),
+                    ('warn', '仅看提醒'),
                   ])
-                    FilterChip(
-                      visualDensity: VisualDensity.compact,
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 3),
-                      label: Text(entry.$2, style: const TextStyle(fontSize: 12.5)),
-                      selected: _level == entry.$1,
+                    ChoiceChip(
+                      label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
+                      selected: _level == opt.$1,
                       onSelected: (_) {
+                        if (_level == opt.$1) return;
                         LauncherApi.instance.haptic();
-                        setState(() => _level = entry.$1);
+                        setState(() => _level = opt.$1);
                         _refreshLogs();
                       },
                     ),
                 ],
               ),
-              const SizedBox(height: 10),
-
-              // 4. Virtualized Color-coded Monospace Log Viewer
+              const SizedBox(height: 8),
               GlassSurfaceCard(
                 padding: const EdgeInsets.all(10),
                 borderRadius: 20,
@@ -456,33 +757,26 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 2, 6, 8),
-                      child: Row(
-                        children: [
-                          Text(
-                            _totalLines > 0 ? '游戏运行记录（$_matchedLines / $_totalLines 行）' : '游戏运行记录',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            '长按某一行可复制',
-                            style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
-                          ),
-                        ],
+                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                      child: Text(
+                        '长按任意一行可复制',
+                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                       ),
                     ),
-                    SizedBox(
-                      height: 420,
-                      child: _loading
-                          ? const Center(child: CircularProgressIndicator())
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 220, maxHeight: 460),
+                      child: _lines.isEmpty
+                          ? Center(
+                              child: Text(
+                                '没有匹配的日志内容',
+                                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                              ),
+                            )
                           : ListView.builder(
+                              shrinkWrap: true,
                               itemCount: _lines.length,
-                              itemBuilder: (context, idx) {
-                                final line = _lines[idx];
+                              itemBuilder: (context, i) {
+                                final line = _lines[i];
                                 final style = _styleForLevel(line.level, cs, isDark);
                                 return InkWell(
                                   borderRadius: BorderRadius.circular(6),
@@ -521,4 +815,3 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     );
   }
 }
-

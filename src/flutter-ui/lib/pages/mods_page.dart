@@ -1360,7 +1360,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin 
                 style: TextStyle(fontSize: 12.5, color: warningAccent),
               ),
             ),
-          if (compat.status == 'incompatible' && mod.enabled)
+          if ((compat.status == 'incompatible' || compat.status == 'caution') && mod.enabled)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: FilledButton.tonal(

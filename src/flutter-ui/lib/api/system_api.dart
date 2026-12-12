@@ -198,15 +198,75 @@ class SystemApi {
     return const LogAnalysisResult();
   }
 
-  Future<({int copiedLength, String openedUrl})> openAiDiagnosis(String provider) async {
+  Future<({int copiedLength, bool openedApp, String openedUrl})> openAiDiagnosis(String provider) async {
     final res = await NativeBridge.instance.call('openAiDiagnosis', {'provider': provider});
     if (res is Map) {
       return (
         copiedLength: (res['copiedLength'] as num?)?.toInt() ?? 0,
+        openedApp: res['openedApp'] == true,
         openedUrl: (res['openedUrl'] ?? '').toString(),
       );
     }
-    return (copiedLength: 0, openedUrl: '');
+    return (copiedLength: 0, openedApp: false, openedUrl: '');
+  }
+
+  Future<AiDiagnosisConfig> getAiConfig() async {
+    final res = await NativeBridge.instance.call('getAiConfig');
+    if (res is Map) {
+      return AiDiagnosisConfig.fromJson(Map<String, dynamic>.from(res));
+    }
+    return const AiDiagnosisConfig();
+  }
+
+  Future<AiDiagnosisState> getAiDiagnosisState() async {
+    final res = await NativeBridge.instance.call('getAiDiagnosisState');
+    if (res is Map) {
+      return AiDiagnosisState.fromJson(Map<String, dynamic>.from(res));
+    }
+    return const AiDiagnosisState();
+  }
+
+  Future<AiDiagnosisConfig> saveAiConfig({
+    required String preset,
+    required String baseUrl,
+    required String model,
+    String? apiKey,
+    bool clearApiKey = false,
+  }) async {
+    final payload = <String, dynamic>{
+      'preset': preset,
+      'baseUrl': baseUrl,
+      'model': model,
+      'clearApiKey': clearApiKey,
+    };
+    if (apiKey != null && apiKey.isNotEmpty) {
+      payload['apiKey'] = apiKey;
+    }
+    final res = await NativeBridge.instance.call('saveAiConfig', payload);
+    if (res is Map) {
+      return AiDiagnosisConfig.fromJson(Map<String, dynamic>.from(res));
+    }
+    return const AiDiagnosisConfig();
+  }
+
+  Future<AiDiagnosisResult> runAiDiagnosis() async {
+    final res = await NativeBridge.instance.call('runAiDiagnosis');
+    if (res is Map) {
+      return AiDiagnosisResult.fromJson(Map<String, dynamic>.from(res));
+    }
+    throw Exception('AI 诊断返回了无效结果');
+  }
+
+  Future<List<String>> fetchAiModels({required String baseUrl, String? apiKey}) async {
+    final payload = <String, dynamic>{'baseUrl': baseUrl};
+    if (apiKey != null && apiKey.isNotEmpty) {
+      payload['apiKey'] = apiKey;
+    }
+    final res = await NativeBridge.instance.call('fetchAiModels', payload);
+    if (res is Map && res['models'] is List) {
+      return (res['models'] as List).map((e) => e.toString()).where((s) => s.isNotEmpty).toList();
+    }
+    return const [];
   }
 
   Future<void> copyText(String text) async {
@@ -270,4 +330,149 @@ class SystemApi {
     if (disableCriticalMods) args['disableCriticalMods'] = true;
     await NativeBridge.instance.call('launchGame', args.isEmpty ? null : args);
   }
+}
+
+class AiDiagnosisConfig {
+  final String preset;
+  final String baseUrl;
+  final String model;
+  final bool hasApiKey;
+  final String maskedApiKey;
+
+  const AiDiagnosisConfig({
+    this.preset = 'deepseek',
+    this.baseUrl = 'https://api.deepseek.com/v1',
+    this.model = 'deepseek-chat',
+    this.hasApiKey = false,
+    this.maskedApiKey = '',
+  });
+
+  factory AiDiagnosisConfig.fromJson(Map<String, dynamic> j) => AiDiagnosisConfig(
+        preset: (j['preset'] ?? 'deepseek').toString(),
+        baseUrl: (j['baseUrl'] ?? '').toString(),
+        model: (j['model'] ?? '').toString(),
+        hasApiKey: j['hasApiKey'] == true,
+        maskedApiKey: (j['maskedApiKey'] ?? '').toString(),
+      );
+}
+
+class AiDiagnosisSuspect {
+  final String modName;
+  final String reason;
+  final String action;
+  final String folderPath;
+  final String matchedModName;
+  final bool enabled;
+
+  const AiDiagnosisSuspect({
+    required this.modName,
+    required this.reason,
+    required this.action,
+    this.folderPath = '',
+    this.matchedModName = '',
+    this.enabled = false,
+  });
+
+  factory AiDiagnosisSuspect.fromJson(Map<String, dynamic> j) => AiDiagnosisSuspect(
+        modName: (j['modName'] ?? '').toString(),
+        reason: (j['reason'] ?? '').toString(),
+        action: (j['action'] ?? '').toString(),
+        folderPath: (j['folderPath'] ?? '').toString(),
+        matchedModName: (j['matchedModName'] ?? '').toString(),
+        enabled: j['enabled'] == true,
+      );
+
+  AiDiagnosisSuspect copyWith({bool? enabled}) => AiDiagnosisSuspect(
+        modName: modName,
+        reason: reason,
+        action: action,
+        folderPath: folderPath,
+        matchedModName: matchedModName,
+        enabled: enabled ?? this.enabled,
+      );
+}
+
+class AiDiagnosisResult {
+  final bool fromCache;
+  final String logFingerprint;
+  final String diagnosedAt;
+  final String model;
+  final int elapsedMs;
+  final String summary;
+  final List<AiDiagnosisSuspect> suspects;
+  final List<String> steps;
+  final String rawText;
+
+  const AiDiagnosisResult({
+    this.fromCache = false,
+    this.logFingerprint = '',
+    this.diagnosedAt = '',
+    this.model = '',
+    this.elapsedMs = 0,
+    this.summary = '',
+    this.suspects = const [],
+    this.steps = const [],
+    this.rawText = '',
+  });
+
+  factory AiDiagnosisResult.fromJson(Map<String, dynamic> j) {
+    final rawSuspects = j['suspects'] is List ? j['suspects'] as List : const [];
+    final rawSteps = j['steps'] is List ? j['steps'] as List : const [];
+    return AiDiagnosisResult(
+      fromCache: j['fromCache'] == true,
+      logFingerprint: (j['logFingerprint'] ?? '').toString(),
+      diagnosedAt: (j['diagnosedAt'] ?? '').toString(),
+      model: (j['model'] ?? '').toString(),
+      elapsedMs: (j['elapsedMs'] as num?)?.toInt() ?? 0,
+      summary: (j['summary'] ?? '').toString(),
+      suspects: rawSuspects
+          .whereType<Map>()
+          .map((e) => AiDiagnosisSuspect.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+      steps: rawSteps.map((e) => e.toString()).where((s) => s.trim().isNotEmpty).toList(),
+      rawText: (j['rawText'] ?? '').toString(),
+    );
+  }
+
+  AiDiagnosisResult copyWithDisabled(String folderPath) => AiDiagnosisResult(
+        fromCache: fromCache,
+        logFingerprint: logFingerprint,
+        diagnosedAt: diagnosedAt,
+        model: model,
+        elapsedMs: elapsedMs,
+        summary: summary,
+        suspects: suspects
+            .map((s) => s.folderPath == folderPath ? s.copyWith(enabled: false) : s)
+            .toList(),
+        steps: steps,
+        rawText: rawText,
+      );
+}
+
+class AiDiagnosisState {
+  final AiDiagnosisConfig config;
+  final bool hasLog;
+  final String logFingerprint;
+  final bool canDiagnose;
+  final AiDiagnosisResult? cachedResult;
+
+  const AiDiagnosisState({
+    this.config = const AiDiagnosisConfig(),
+    this.hasLog = false,
+    this.logFingerprint = '',
+    this.canDiagnose = false,
+    this.cachedResult,
+  });
+
+  factory AiDiagnosisState.fromJson(Map<String, dynamic> j) => AiDiagnosisState(
+        config: j['config'] is Map
+            ? AiDiagnosisConfig.fromJson(Map<String, dynamic>.from(j['config'] as Map))
+            : const AiDiagnosisConfig(),
+        hasLog: j['hasLog'] == true,
+        logFingerprint: (j['logFingerprint'] ?? '').toString(),
+        canDiagnose: j['canDiagnose'] == true,
+        cachedResult: j['cachedResult'] is Map
+            ? AiDiagnosisResult.fromJson(Map<String, dynamic>.from(j['cachedResult'] as Map))
+            : null,
+      );
 }

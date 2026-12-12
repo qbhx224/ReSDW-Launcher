@@ -76,6 +76,39 @@ public sealed class AndroidPlatformBridge
         });
     }
 
+    public Task<bool> TryLaunchAppOrOpenUrlAsync(string packageName, string fallbackUrl)
+    {
+        var act = _host.HostActivity;
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        act.RunOnUiThread(() =>
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(packageName))
+                {
+                    var launchIntent = act.PackageManager?.GetLaunchIntentForPackage(packageName);
+                    if (launchIntent != null)
+                    {
+                        launchIntent.AddFlags(ActivityFlags.NewTask);
+                        act.StartActivity(launchIntent);
+                        tcs.TrySetResult(true);
+                        return;
+                    }
+                }
+
+                var browserIntent = new Intent(Intent.ActionView, Android.Net.Uri.Parse(fallbackUrl));
+                browserIntent.AddFlags(ActivityFlags.NewTask);
+                act.StartActivity(browserIntent);
+                tcs.TrySetResult(false);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        });
+        return tcs.Task;
+    }
+
     public bool CanRequestPackageInstalls()
     {
         if (!OperatingSystem.IsAndroidVersionAtLeast(26)) return true;

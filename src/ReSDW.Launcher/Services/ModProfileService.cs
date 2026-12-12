@@ -72,6 +72,15 @@ public static class ModProfileService
     private static bool _launchChangesPending;
     private static Action? _rollbackLaunchScreenKeyPreset;
 
+    internal static void EnsureNotLaunching()
+    {
+        lock (StoreLock)
+        {
+            if (_launchChangesPending)
+                throw new InvalidOperationException("游戏正在启动，请稍后再操作模组");
+        }
+    }
+
     public static ModProfilesStoreDto LoadStore() => LoadStore(null);
 
     internal static ModProfilesStoreDto LoadStore(Lazy<ModScanResponseDto>? modScan)

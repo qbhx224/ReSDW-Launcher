@@ -1,5 +1,5 @@
-use rayon::prelude::*;
 use serde::Serialize;
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -69,14 +69,18 @@ pub fn safe_join(root: &Path, entry_name: &str) -> Result<PathBuf, String> {
     Ok(out)
 }
 
-/// Extract all `assets/Content/*` files from Stardew Valley's split_content.apk in parallel.
+/// Stream-extract all `assets/Content/*` files from Stardew Valley's split_content.apk
+/// using a fixed-size buffer so large entries never spike process memory.
 pub fn extract_stardew_content(apk_path: &Path, assets_out_dir: &Path) -> ArchiveExtractResult {
     let run = || -> Result<usize, String> {
         let file = File::open(apk_path)
             .map_err(|e| format!("Cannot open content APK {}: {e}", apk_path.display()))?;
         let mut archive = ZipArchive::new(file).map_err(|e| format!("Invalid zip: {e}"))?;
 
-        let mut items: Vec<(PathBuf, Vec<u8>)> = Vec::with_capacity(archive.len());
+        let mut created_dirs: HashSet<PathBuf> = HashSet::new();
+        let mut copy_buf = vec![0u8; 64 * 1024];
+        let mut extracted = 0usize;
+
         for i in 0..archive.len() {
             let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
             if entry.is_dir() {
@@ -88,28 +92,34 @@ pub fn extract_stardew_content(apk_path: &Path, assets_out_dir: &Path) -> Archiv
             }
             let stripped = name.strip_prefix("assets/").unwrap_or(&name);
             let dest = safe_join(assets_out_dir, stripped)?;
-            let mut buf = Vec::with_capacity(entry.size() as usize);
-            entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-            items.push((dest, buf));
+            if let Some(parent) = dest.parent() {
+                if created_dirs.insert(parent.to_path_buf()) {
+                    fs::create_dir_all(parent)
+                        .map_err(|e| format!("mkdir failed {}: {e}", parent.display()))?;
+                }
+            }
+
+            let out_file = File::create(&dest)
+                .map_err(|e| format!("Write failed {}: {e}", dest.display()))?;
+            let mut writer = BufWriter::with_capacity(64 * 1024, out_file);
+            loop {
+                let n = entry
+                    .read(&mut copy_buf)
+                    .map_err(|e| format!("Read failed {}: {e}", name))?;
+                if n == 0 {
+                    break;
+                }
+                writer
+                    .write_all(&copy_buf[..n])
+                    .map_err(|e| format!("Write failed {}: {e}", dest.display()))?;
+            }
+            writer
+                .flush()
+                .map_err(|e| format!("Write failed {}: {e}", dest.display()))?;
+            extracted += 1;
         }
 
-        // Pre-create unique parent directories sequentially to avoid race conditions
-        let mut parents: Vec<&Path> = items
-            .iter()
-            .filter_map(|(p, _)| p.parent())
-            .collect();
-        parents.sort();
-        parents.dedup();
-        for dir in parents {
-            fs::create_dir_all(dir).map_err(|e| format!("mkdir failed {}: {e}", dir.display()))?;
-        }
-
-        // Write files concurrently across CPU cores
-        items.par_iter().try_for_each(|(dest, data)| {
-            fs::write(dest, data).map_err(|e| format!("Write failed {}: {e}", dest.display()))
-        })?;
-
-        Ok(items.len())
+        Ok(extracted)
     };
 
     match run() {
@@ -268,7 +278,7 @@ pub fn extract_archive_safe_with_progress(
                         return Ok(true);
                     }
                     let dest = safe_join(out_dir, entry.name())
-                        .map_err(|msg| sevenz_rust::Error::other(msg))?;
+                        .map_err(sevenz_rust::Error::other)?;
                     if let Some(parent) = dest.parent() {
                         fs::create_dir_all(parent)?;
                     }

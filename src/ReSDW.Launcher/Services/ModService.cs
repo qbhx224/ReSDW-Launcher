@@ -401,6 +401,7 @@ public static class ModService
 
     public static bool ToggleMod(string folderPath, bool enable)
     {
+        ModProfileService.EnsureNotLaunching();
         string? movedPath = ToggleModWithPath(folderPath, enable, allowCopyFallback: true);
         if (movedPath is null)
             return false;
@@ -434,6 +435,7 @@ public static class ModService
 
     public static bool EnableModByUniqueId(string uniqueId)
     {
+        ModProfileService.EnsureNotLaunching();
         if (string.IsNullOrWhiteSpace(uniqueId)) return false;
         var scan = ScanMods();
         var disabledMatch = scan.Mods.FirstOrDefault(m =>
@@ -448,6 +450,7 @@ public static class ModService
     /// </summary>
     public static int DeleteModsSafely(IEnumerable<string> folderPaths)
     {
+        ModProfileService.EnsureNotLaunching();
         int deleted = 0;
         var deletedModIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
@@ -527,7 +530,11 @@ public static class ModService
             onProgress?.Invoke("正在识别并安装模组…", 90, 0, 0);
 
             var stagedMods = new List<ModItemDto>();
-            ScanRoot(stageDir, enabled: true, stagedMods);
+            string rootManifest = Path.Combine(stageDir, "manifest.json");
+            if (File.Exists(rootManifest))
+                stagedMods.Add(ParseManifest(stageDir, rootManifest, enabled: true));
+            else
+                ScanRoot(stageDir, enabled: true, stagedMods);
             foreach (var mod in stagedMods.Where(m => m.Broken))
                 PathsConfig.AppendLauncherLog($"Skipped broken mod directory '{Path.GetFileName(mod.FolderPath)}': {mod.BrokenReason}");
             var validMods = stagedMods.Where(m => !m.Broken).ToList();
@@ -704,28 +711,41 @@ public static class ModService
         Directory.CreateDirectory(PathsConfig.BackupsDir);
         string zipName = $"mod_{safeName}_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
         string zipPath = Path.Combine(PathsConfig.BackupsDir, zipName);
+        string tempZipPath = Path.Combine(PathsConfig.BackupsDir, $".{zipName}.{Guid.NewGuid():N}.tmp");
 
-        using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
-        var meta = new BackupMetadataDto
+        try
         {
-            Type = "mod",
-            Name = info?.Name ?? folderName,
-            UniqueId = uniqueId,
-            FolderName = folderName,
-            GameVersion = StardewApkTool.CurrentVersionString,
-            CreatedAt = DateTime.UtcNow.ToString("O")
-        };
-        var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
-        using (var sw = new StreamWriter(metaEntry.Open()))
-            sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
+            using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
+            {
+                var meta = new BackupMetadataDto
+                {
+                    Type = "mod",
+                    Name = info?.Name ?? folderName,
+                    UniqueId = uniqueId,
+                    FolderName = folderName,
+                    GameVersion = StardewApkTool.CurrentVersionString,
+                    CreatedAt = DateTime.UtcNow.ToString("O")
+                };
+                var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
+                using (var sw = new StreamWriter(metaEntry.Open()))
+                    sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
 
-        foreach (string file in Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories))
-        {
-            string rel = Path.GetRelativePath(folderPath, file).Replace('\\', '/');
-            archive.CreateEntryFromFile(file, $"{folderName}/{rel}", CompressionLevel.Optimal);
+                foreach (string file in Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories))
+                {
+                    string rel = Path.GetRelativePath(folderPath, file).Replace('\\', '/');
+                    archive.CreateEntryFromFile(file, $"{folderName}/{rel}", CompressionLevel.Optimal);
+                }
+            }
+
+            SaveService.VerifyBackupZip(tempZipPath);
+            File.Move(tempZipPath, zipPath, overwrite: true);
+            return zipName;
         }
-
-        return zipName;
+        catch
+        {
+            AtomicFile.TryDeleteFile(tempZipPath);
+            throw;
+        }
     }
 
     public static (string zipName, int backedUpCount) BackupMods(IEnumerable<string> folderPaths)
@@ -771,31 +791,44 @@ public static class ModService
         Directory.CreateDirectory(PathsConfig.BackupsDir);
         string zipName = $"mods_batch_{validDirs.Count}_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
         string zipPath = Path.Combine(PathsConfig.BackupsDir, zipName);
+        string tempZipPath = Path.Combine(PathsConfig.BackupsDir, $".{zipName}.{Guid.NewGuid():N}.tmp");
 
-        using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create);
-        var meta = new BackupMetadataDto
+        try
         {
-            Type = "mod",
-            Name = $"批量模组备份（{validDirs.Count} 个）",
-            UniqueId = string.Empty,
-            FolderName = string.Empty,
-            GameVersion = StardewApkTool.CurrentVersionString,
-            CreatedAt = DateTime.UtcNow.ToString("O")
-        };
-        var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
-        using (var sw = new StreamWriter(metaEntry.Open()))
-            sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
-
-        foreach (var (fullPath, entryFolder, _) in validDirs)
-        {
-            foreach (string file in Directory.EnumerateFiles(fullPath, "*", SearchOption.AllDirectories))
+            using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
             {
-                string rel = Path.GetRelativePath(fullPath, file).Replace('\\', '/');
-                archive.CreateEntryFromFile(file, $"{entryFolder}/{rel}", CompressionLevel.Optimal);
-            }
-        }
+                var meta = new BackupMetadataDto
+                {
+                    Type = "mod",
+                    Name = $"批量模组备份（{validDirs.Count} 个）",
+                    UniqueId = string.Empty,
+                    FolderName = string.Empty,
+                    GameVersion = StardewApkTool.CurrentVersionString,
+                    CreatedAt = DateTime.UtcNow.ToString("O")
+                };
+                var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
+                using (var sw = new StreamWriter(metaEntry.Open()))
+                    sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
 
-        return (zipName, validDirs.Count);
+                foreach (var (fullPath, entryFolder, _) in validDirs)
+                {
+                    foreach (string file in Directory.EnumerateFiles(fullPath, "*", SearchOption.AllDirectories))
+                    {
+                        string rel = Path.GetRelativePath(fullPath, file).Replace('\\', '/');
+                        archive.CreateEntryFromFile(file, $"{entryFolder}/{rel}", CompressionLevel.Optimal);
+                    }
+                }
+            }
+
+            SaveService.VerifyBackupZip(tempZipPath);
+            File.Move(tempZipPath, zipPath, overwrite: true);
+            return (zipName, validDirs.Count);
+        }
+        catch
+        {
+            AtomicFile.TryDeleteFile(tempZipPath);
+            throw;
+        }
     }
 
     public static int RestoreModBackup(string backupFileName)

@@ -255,10 +255,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.7')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.8')),
       findsOneWidget,
     );
-    expect(find.textContaining('界面主题统一与搜索交互修复'), findsOneWidget);
+    expect(find.textContaining('自定义 AI 日志排错与体验重排'), findsOneWidget);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();

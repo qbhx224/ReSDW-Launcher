@@ -1,41 +1,28 @@
 use encoding_rs::{GB18030, UTF_16BE, UTF_16LE};
 use rayon::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
+use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct RawDependency {
-    #[serde(rename = "UniqueID", alias = "uniqueID", alias = "UniqueId")]
-    unique_id: Option<String>,
-    #[serde(alias = "isRequired")]
-    is_required: Option<bool>,
+fn get_ci<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    if let Some(v) = map.get(key) {
+        return Some(v);
+    }
+    map.iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v)
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct RawContentPackFor {
-    #[serde(rename = "UniqueID", alias = "uniqueID", alias = "UniqueId")]
-    unique_id: Option<String>,
+fn get_ci_str(map: &Map<String, Value>, key: &str) -> Option<String> {
+    get_ci(map, key).and_then(|v| v.as_str()).map(str::to_owned)
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct RawManifest {
-    name: Option<String>,
-    author: Option<String>,
-    version: Option<serde_json::Value>,
-    description: Option<String>,
-    #[serde(rename = "UniqueID", alias = "uniqueID", alias = "UniqueId")]
-    unique_id: Option<String>,
-    content_pack_for: Option<RawContentPackFor>,
-    dependencies: Option<Vec<RawDependency>>,
-    #[serde(alias = "updateKeys")]
-    update_keys: Option<Vec<String>>,
+fn get_ci_bool(map: &Map<String, Value>, key: &str) -> Option<bool> {
+    get_ci(map, key).and_then(|v| v.as_bool())
 }
 
 #[derive(Debug, Serialize)]
@@ -175,13 +162,13 @@ fn strip_json_comments(input: &str) -> String {
     cleaned
 }
 
-fn format_version(v: &Option<serde_json::Value>) -> String {
+fn format_version(v: Option<&Value>) -> String {
     match v {
-        Some(serde_json::Value::String(s)) => s.clone(),
-        Some(serde_json::Value::Object(map)) => {
-            let maj = map.get("MajorVersion").and_then(|x| x.as_i64()).unwrap_or(0);
-            let min = map.get("MinorVersion").and_then(|x| x.as_i64()).unwrap_or(0);
-            let pat = map.get("PatchVersion").and_then(|x| x.as_i64()).unwrap_or(0);
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Object(map)) => {
+            let maj = get_ci(map, "MajorVersion").and_then(|x| x.as_i64()).unwrap_or(0);
+            let min = get_ci(map, "MinorVersion").and_then(|x| x.as_i64()).unwrap_or(0);
+            let pat = get_ci(map, "PatchVersion").and_then(|x| x.as_i64()).unwrap_or(0);
             format!("{maj}.{min}.{pat}")
         }
         _ => "0.0.0".to_string(),
@@ -285,12 +272,21 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
             };
             let text = decode_manifest_bytes(&bytes);
             let cleaned = strip_json_comments(&text);
-            let parsed: RawManifest = match serde_json::from_str(&cleaned) {
-                Ok(p) => p,
+            let root_val: Value = match serde_json::from_str(&cleaned) {
+                Ok(v) => v,
                 Err(e) => return make_broken_mod(dir, &folder_name, *enabled, e.to_string()),
             };
+            let Some(root_map) = root_val.as_object() else {
+                return make_broken_mod(
+                    dir,
+                    &folder_name,
+                    *enabled,
+                    "manifest.json 根节点不是 JSON 对象".to_string(),
+                );
+            };
 
-            let Some(unique_id) = parsed.unique_id.filter(|s| !s.trim().is_empty()) else {
+            let Some(unique_id) = get_ci_str(root_map, "UniqueID").filter(|s| !s.trim().is_empty())
+            else {
                 return make_broken_mod(
                     dir,
                     &folder_name,
@@ -300,19 +296,23 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
             };
 
             let mut req_deps = Vec::new();
-            let is_content_pack = parsed.content_pack_for.is_some();
+            let content_pack_obj = get_ci(root_map, "ContentPackFor").and_then(|v| v.as_object());
+            let is_content_pack = content_pack_obj.is_some();
             let mut content_pack_for = None;
-            if let Some(id) = parsed.content_pack_for.and_then(|pack| pack.unique_id) {
+            if let Some(id) = content_pack_obj.and_then(|pack| get_ci_str(pack, "UniqueID")) {
                 let trimmed = id.trim();
                 if !trimmed.is_empty() {
                     content_pack_for = Some(trimmed.to_owned());
                     req_deps.push(id);
                 }
             }
-            if let Some(deps) = parsed.dependencies {
-                for d in deps {
-                    if d.is_required.unwrap_or(true) {
-                        if let Some(id) = d.unique_id {
+            if let Some(deps) = get_ci(root_map, "Dependencies").and_then(|v| v.as_array()) {
+                for dep in deps {
+                    let Some(dep_map) = dep.as_object() else {
+                        continue;
+                    };
+                    if get_ci_bool(dep_map, "IsRequired").unwrap_or(true) {
+                        if let Some(id) = get_ci_str(dep_map, "UniqueID") {
                             if !id.trim().is_empty() {
                                 req_deps.push(id);
                             }
@@ -321,21 +321,24 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
                 }
             }
 
-            let update_keys: Vec<String> = parsed
-                .update_keys
-                .unwrap_or_default()
-                .into_iter()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
+            let update_keys: Vec<String> = get_ci(root_map, "UpdateKeys")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
             let url = resolve_mod_url(&update_keys);
 
             ScannedMod {
                 unique_id,
-                name: parsed.name.unwrap_or(folder_name),
-                author: parsed.author.unwrap_or_else(|| "Unknown".to_string()),
-                version: format_version(&parsed.version),
-                description: parsed.description.unwrap_or_default(),
+                name: get_ci_str(root_map, "Name").unwrap_or(folder_name),
+                author: get_ci_str(root_map, "Author").unwrap_or_else(|| "Unknown".to_string()),
+                version: format_version(get_ci(root_map, "Version")),
+                description: get_ci_str(root_map, "Description").unwrap_or_default(),
                 folder_path: dir.to_string_lossy().into_owned(),
                 enabled: *enabled,
                 has_config: dir.join("config.json").is_file(),
@@ -417,11 +420,57 @@ pub fn scan_mods(mods_dir: &Path, disabled_dir: &Path) -> ModScanReport {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_manifest_bytes;
+    use super::{decode_manifest_bytes, scan_mods};
+    use std::fs;
 
     #[test]
     fn decodes_both_utf16_byte_orders() {
         assert_eq!(decode_manifest_bytes(b"\xff\xfe\x2d\x4e\x87\x65"), "中文");
         assert_eq!(decode_manifest_bytes(b"\xfe\xff\x4e\x2d\x65\x87"), "中文");
+    }
+
+    #[test]
+    fn scans_case_insensitive_manifest_fields() {
+        let base = std::env::temp_dir().join(format!("resdw-mods-test-{}", std::process::id()));
+        let mods_dir = base.join("Mods");
+        let disabled_dir = base.join("Disabled");
+        let mod_dir = mods_dir.join("ExamplePack");
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(&mod_dir).unwrap();
+        fs::write(
+            mod_dir.join("manifest.json"),
+            r#"{
+                "uniqueId": "Example.Pack",
+                "name": "Example Pack",
+                "aUtHoR": "Tester",
+                "vErSiOn": { "majorversion": 1, "MinorVERSION": 2, "Patchversion": 3 },
+                "contentpackfor": { "uniqueid": " Pathoschild.ContentPatcher " },
+                "dEpendencies": [
+                    { "uniqueId": "Example.Required", "ISREQUIRED": true },
+                    { "UNIQUEID": "Example.Optional", "isrequired": false }
+                ],
+                "updatekeys": [" Nexus:42 "]
+            }"#,
+        )
+        .unwrap();
+
+        let report = scan_mods(&mods_dir, &disabled_dir);
+        let _ = fs::remove_dir_all(&base);
+
+        assert!(report.ok);
+        assert_eq!(report.mods.len(), 1);
+        let m = &report.mods[0];
+        assert!(!m.broken, "unexpected broken: {:?}", m.broken_reason);
+        assert_eq!(m.unique_id, "Example.Pack");
+        assert_eq!(m.name, "Example Pack");
+        assert_eq!(m.author, "Tester");
+        assert_eq!(m.version, "1.2.3");
+        assert!(m.is_content_pack);
+        assert_eq!(m.content_pack_for.as_deref(), Some("Pathoschild.ContentPatcher"));
+        assert_eq!(
+            m.required_dependencies,
+            vec![" Pathoschild.ContentPatcher ", "Example.Required"]
+        );
+        assert_eq!(m.url, "https://www.nexusmods.com/stardewvalley/mods/42");
     }
 }

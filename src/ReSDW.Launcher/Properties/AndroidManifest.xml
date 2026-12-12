@@ -17,6 +17,8 @@
     <queries>
         <package android:name="com.chucklefish.stardewvalley" />
         <package android:name="com.chucklefish.stardewvalleysamsung" />
+        <package android:name="com.larus.nova" />
+        <package android:name="com.deepseek.chat" />
     </queries>
 
     <application

@@ -8,8 +8,8 @@ const String kAuthorName = '千杯寒雪';
 const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224';
 
-const String kCurrentReleaseVersion = '0.9.0-beta.7';
-const String kCurrentReleaseDate = '2026-12-09';
+const String kCurrentReleaseVersion = '0.9.0-beta.8';
+const String kCurrentReleaseDate = '2026-12-12';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -35,6 +35,29 @@ class ReleaseChangelogEntry {
 }
 
 const List<ReleaseChangelogEntry> kReleaseChangelogs = [
+  ReleaseChangelogEntry(
+    version: '0.9.0-beta.8',
+    date: '2026-12-12',
+    sectionTitle: '本版本更新内容',
+    items: [
+      ReleaseChangelogItem(
+        title: '自定义 AI 日志排错与体验重排',
+        detail: '设置页新增「AI 日志排错」，支持配置 DeepSeek、Kimi、硅基流动、智谱 GLM 或自定义 OpenAI 兼容接口并自动拉取模型列表；按日志指纹持久化缓存诊断结果省 token，日志页支持优先唤起豆包 / DeepSeek 客户端。',
+      ),
+      ReleaseChangelogItem(
+        title: '存档安全、备份原子化与启动防误触',
+        detail: '隐藏农场恢复清晨备份改为原地恢复并保留 Mod 附加文件；首次导入自动校验主存档文件并点名提示残缺项；手动存档/模组备份改为临时文件写入校验后原子落盘；启动准备期间拦截手动启停或删除模组。',
+      ),
+      ReleaseChangelogItem(
+        title: '平铺压缩包安装与低内存流式解压',
+        detail: '修复根目录直接放 manifest.json 的平铺模组压缩包无法安装的问题；Rust 扫描器改为全字段大小写无关解析，首次准备游戏资源改为 64 KiB 流式分块解压，显著降低低内存设备闪退风险。',
+      ),
+      ReleaseChangelogItem(
+        title: '界面精简与配套核心/补丁升级建议',
+        detail: '优化设置页全部二级标题单行展示，备份管理页仅保留「存档」与「模组」筛选；升级后建议同步更新 SMAPI 核心至 4.5.2.10，并在「兼容性补丁」更新「重型模组优化」2.2.1、「多人联机增强」2.0.2、「屏幕快捷键」2.2.1、「智能存档」2.0.2 与新增的「Sunberry Village 修复」1.0.0。',
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '0.9.0-beta.7',
     date: '2026-12-09',

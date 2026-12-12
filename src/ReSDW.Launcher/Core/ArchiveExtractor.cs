@@ -100,7 +100,7 @@ public static class ArchiveExtractor
 
         try
         {
-            using var archive = RarArchive.Open(archivePath);
+            using var archive = RarArchive.OpenArchive(archivePath);
             if (archive.IsMultipartVolume())
                 throw new InvalidOperationException("暂不支持分卷 RAR 压缩包（如 .part1.rar），请先合并或重新打包为单个压缩包后再导入。");
 
@@ -200,7 +200,7 @@ public static class ArchiveExtractor
     {
         try
         {
-            using var archive = RarArchive.Open(archivePath);
+            using var archive = RarArchive.OpenArchive(archivePath);
             if (archive.IsMultipartVolume())
                 throw new InvalidOperationException("暂不支持分卷 RAR 压缩包（如 .part1.rar），请先合并或重新打包为单个压缩包后再导入。");
 
@@ -220,7 +220,7 @@ public static class ArchiveExtractor
     {
         try
         {
-            using var archive = ArchiveFactory.Open(archivePath);
+            using var archive = ArchiveFactory.OpenArchive(archivePath);
             return ExtractSharpCompressArchive(archive, outDir, skipEntry, onProgress);
         }
         catch (CryptographicException ex)

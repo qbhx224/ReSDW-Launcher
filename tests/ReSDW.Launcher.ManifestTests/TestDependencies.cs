@@ -41,37 +41,7 @@ namespace ReSDW.Launcher.Core
 {
     internal static class StardewApkTool
     {
-        internal static string CurrentVersionString => throw new NotSupportedException();
+        internal static string CurrentVersionString => "1.6.15.3";
         internal static string GetLauncherVersionName() => "test";
-    }
-}
-
-namespace ReSDW.Launcher.Services
-{
-    internal sealed class BackupMetadataDto
-    {
-        public string? Type { get; init; }
-        public string? Name { get; init; }
-        public string? UniqueId { get; init; }
-        public string? FolderName { get; init; }
-        public string? GameVersion { get; init; }
-        public string? CreatedAt { get; init; }
-    }
-
-    internal static class SaveService
-    {
-        // The test ZIP represents a legacy backup without a metadata entry.
-        internal static BackupMetadataDto? ReadBackupMetadata(string zipPath) => null;
-
-        internal static string ResolveExistingSaveDir(string folderName)
-        {
-            string active = Path.Combine(Core.PathsConfig.SavesDir, folderName);
-            return Directory.Exists(active) ? active : Path.Combine(Core.PathsConfig.HiddenSavesDir, folderName);
-        }
-
-        internal static (int imported, int skipped) ImportSaveZip(
-            string zipPath,
-            bool overwriteExisting = false,
-            Action<string, int, int, int>? onProgress = null) => (0, 0);
     }
 }

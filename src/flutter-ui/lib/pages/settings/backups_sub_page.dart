@@ -19,7 +19,7 @@ class _BackupsSubPage extends StatefulWidget {
 
 class _BackupsSubPageState extends State<_BackupsSubPage> {
   List<BackupListItem>? _backups;
-  String _typeFilter = 'all'; // all | save | mod
+  String _typeFilter = 'save'; // save | mod
   bool _loading = false;
   bool _busy = false;
   int _listRequest = 0;
@@ -127,11 +127,9 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     final backups = _backups ?? const <BackupListItem>[];
     final saveCount = backups.where((b) => b.type != 'mod').length;
     final modCount = backups.where((b) => b.type == 'mod').length;
-    final filtered = backups.where((b) {
-      if (_typeFilter == 'save') return b.type != 'mod';
-      if (_typeFilter == 'mod') return b.type == 'mod';
-      return true;
-    }).toList();
+    final filtered = backups
+        .where((b) => _typeFilter == 'mod' ? b.type == 'mod' : b.type != 'mod')
+        .toList();
 
     return AmbientGlassBackdrop(
       child: Scaffold(
@@ -159,7 +157,6 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
                 child: Row(
                   children: [
                     for (final chip in [
-                      ('all', '全部 (${backups.length})'),
                       ('save', '存档 ($saveCount)'),
                       ('mod', '模组 ($modCount)'),
                     ])
