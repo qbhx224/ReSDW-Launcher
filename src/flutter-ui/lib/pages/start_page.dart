@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
+import 'remote_coop_page.dart';
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
 import '../widgets/mod_profiles_sheet.dart';
@@ -10,6 +12,8 @@ class StartPage extends StatelessWidget {
   final ModProfilesState profiles;
   final ModUpdateCheckResult? modUpdates;
   final bool checkingModUpdates;
+  final bool visible;
+  final bool remoteCoopEnabled;
   final bool launching;
   final LaunchProgress? progress;
   final VoidCallback onLaunch;
@@ -24,6 +28,8 @@ class StartPage extends StatelessWidget {
     this.profiles = const ModProfilesState(),
     this.modUpdates,
     this.checkingModUpdates = false,
+    this.visible = true,
+    this.remoteCoopEnabled = false,
     required this.launching,
     required this.progress,
     required this.onLaunch,
@@ -44,10 +50,10 @@ class StartPage extends StatelessWidget {
     final updateCount = modUpdates?.updateCount ?? 0;
     final minGameVer = (status?.minSupportedGameVersion ?? '').isNotEmpty
         ? status!.minSupportedGameVersion
-        : '最新';
+        : context.l10n.latest;
     final smapiLabel = (status?.smapiVersion ?? '').isNotEmpty
         ? 'v${status!.smapiVersion}'
-        : (status?.smapiInstalled == true ? '已安装' : '未安装');
+        : (status?.smapiInstalled == true ? context.l10n.installed : context.l10n.notInstalled);
     final topPad = MediaQuery.of(context).padding.top;
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final isTablet = Responsive.isTablet(context);
@@ -55,10 +61,10 @@ class StartPage extends StatelessWidget {
     const headerContentHeight = 82.0;
 
     final subtitle = status == null
-        ? '正在检查游戏状态...'
+        ? context.l10n.checkingGame
         : status!.gameInstalled
-            ? '星露谷 ${status!.gameVersion}${status!.smapiVersion.isNotEmpty ? ' · SMAPI ${status!.smapiVersion}' : ''}'
-            : '未检测到《星露谷物语》';
+            ? context.l10n.gameAndSmapiVersion(status!.gameVersion, status!.smapiVersion.isNotEmpty ? ' · SMAPI ${status!.smapiVersion}' : '')
+            : context.l10n.stardewValleyNotFound;
 
     final heroCard = GlassSurfaceCard(
       borderRadius: 28,
@@ -84,7 +90,7 @@ class StartPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '启动星露谷物语',
+                      context.l10n.playStardewValley,
                       style: TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w700,
@@ -94,10 +100,10 @@ class StartPage extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       status?.smapiInstalled == false
-                          ? '首次启动将自动在线下载最新 SMAPI 核心'
+                          ? context.l10n.firstSmapiDownload
                           : status?.cloneReady == true
-                              ? '游戏环境已就绪，点击下方按钮即可游玩'
-                              : '首次启动会自动准备游戏文件，请稍候片刻',
+                              ? context.l10n.readyToPlay
+                              : context.l10n.firstLaunchWait,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -121,10 +127,8 @@ class StartPage extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
+                              child: AutoMarqueeText(
                                 progress!.message,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 12, color: cs.onPrimaryContainer),
                               ),
                             ),
@@ -194,7 +198,7 @@ class StartPage extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '当前模组方案',
+                              context.l10n.activeModProfile,
                               style: TextStyle(
                                 fontSize: 10.5,
                                 color: cs.onPrimaryContainer.withValues(alpha: 0.72),
@@ -202,8 +206,8 @@ class StartPage extends StatelessWidget {
                             ),
                             Text(
                               profiles.isCustomUnsaved
-                                  ? '临时调整（未存方案）'
-                                  : (profiles.activeProfile?.name ?? '默认方案（全部模组）'),
+                                  ? context.l10n.customUnsaved
+                                  : (profiles.activeProfile?.displayName(context.l10n) ?? context.l10n.defaultAllMods),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -217,7 +221,7 @@ class StartPage extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        '切换',
+                        context.l10n.switchProfile,
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -247,11 +251,22 @@ class StartPage extends StatelessWidget {
               ),
               icon: const Icon(Icons.play_arrow_rounded, size: 22),
               label: Text(
-                launching ? '正在准备游戏...' : '开始游戏',
+                launching ? context.l10n.preparingGame : context.l10n.startGame,
                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
               ),
             ),
           ),
+          if (remoteCoopEnabled) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: RemoteCoopEntry(
+                visible: visible,
+                onLaunch: ready && !launching ? onLaunch : null,
+                onOpenSmapi: () => onNavigate(3),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -264,7 +279,7 @@ class StartPage extends StatelessWidget {
               child: StatTile(
                 icon: Icons.check_circle_outline_rounded,
                 value: '$enabledCount',
-                label: '已启用 Mod',
+                label: context.l10n.enabled,
                 containerColor: cs.primaryContainer,
                 contentColor: cs.onPrimaryContainer,
                 onTap: () => onNavigate(0, modFilter: 'enabled'),
@@ -275,7 +290,7 @@ class StartPage extends StatelessWidget {
               child: StatTile(
                 icon: Icons.inventory_2_outlined,
                 value: '$totalModCount',
-                label: '模组总数',
+                label: context.l10n.totalMods,
                 containerColor: cs.surfaceContainerHighest,
                 contentColor: cs.onSurface,
                 onTap: () => onNavigate(0, modFilter: 'all'),
@@ -290,7 +305,7 @@ class StartPage extends StatelessWidget {
               child: StatTile(
                 icon: Icons.archive_outlined,
                 value: '${status?.saveCount ?? 0}',
-                label: '存档数量',
+                label: context.l10n.saveCount,
                 containerColor: cs.tertiaryContainer,
                 contentColor: cs.onTertiaryContainer,
                 onTap: () => onNavigate(1),
@@ -301,7 +316,7 @@ class StartPage extends StatelessWidget {
               child: StatTile(
                 icon: Icons.warning_amber_rounded,
                 value: '$issueCount',
-                label: '异常提醒',
+                label: context.l10n.issueAlerts,
                 containerColor: issueCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
                 contentColor: issueCount > 0 ? cs.onErrorContainer : cs.onSurface,
                 onTap: () => onNavigate(0, modFilter: issueCount > 0 ? 'issues' : 'all'),
@@ -313,35 +328,43 @@ class StartPage extends StatelessWidget {
     );
 
     final (gameLabel, gameValueColor) = switch (status) {
-      null => ('检测中', cs.onSurfaceVariant),
-      GameStatus(gameInstalled: false) => ('未安装', cs.error),
+      null => (context.l10n.detecting, cs.onSurfaceVariant),
+      GameStatus(gameInstalled: false) => (context.l10n.notInstalled, cs.error),
       GameStatus(gameSupported: false) =>
-        (status!.unsupportedBadgeLabel, cs.error),
+        (status!.unsupportedBadgeLabel(context.l10n), cs.error),
       GameStatus(:final gameVersion, :final cloneReady) =>
         ('v$gameVersion', cloneReady ? cs.primary : cs.onSurfaceVariant),
     };
-    final environmentReady = ready && status?.smapiInstalled == true;
+    final installedOk = ready && status?.smapiInstalled == true;
+    final cloneReady = status?.cloneReady == true;
+    final (envLabel, envBg, envFg) = !installedOk
+        ? (context.l10n.setupNeeded, cs.tertiaryContainer, cs.onTertiaryContainer)
+        : cloneReady
+            ? (context.l10n.ready, cs.primaryContainer, cs.onPrimaryContainer)
+            : launching
+                ? (context.l10n.preparing, cs.secondaryContainer, cs.onSecondaryContainer)
+                : (context.l10n.needsPrep, cs.secondaryContainer, cs.onSecondaryContainer);
     final environmentCard = GlassSurfaceCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(
         children: [
           Row(
             children: [
-              const Expanded(
-                child: Text('运行环境', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              Expanded(
+                child: Text(context.l10n.gameSetup, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: environmentReady ? cs.primaryContainer : cs.tertiaryContainer,
+                  color: envBg,
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
-                  environmentReady ? '已就绪' : '待配置',
+                  envLabel,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
-                    color: environmentReady ? cs.onPrimaryContainer : cs.onTertiaryContainer,
+                    color: envFg,
                   ),
                 ),
               ),
@@ -350,7 +373,7 @@ class StartPage extends StatelessWidget {
           const SizedBox(height: 6),
           _EnvironmentStatusRow(
             icon: Icons.videogame_asset_outlined,
-            label: '游戏本体',
+            label: context.l10n.vanillaGame,
             value: gameLabel,
             valueColor: gameValueColor,
             onTap: () {
@@ -361,7 +384,7 @@ class StartPage extends StatelessWidget {
           const Divider(height: 1),
           _EnvironmentStatusRow(
             icon: Icons.memory_rounded,
-            label: 'SMAPI 核心',
+            label: context.l10n.smapiCore,
             value: smapiLabel,
             valueColor: status?.smapiInstalled == false ? cs.error : null,
             onTap: () => onNavigate(3),
@@ -369,8 +392,8 @@ class StartPage extends StatelessWidget {
           const Divider(height: 1),
           _EnvironmentStatusRow(
             icon: Icons.auto_fix_high_outlined,
-            label: '兼容性补丁',
-            value: '${status?.modFixEnabledCount ?? 0} / ${status?.modFixTotalCount ?? 0} 已开启',
+            label: context.l10n.compatibilityPatches,
+            value: context.l10n.patchesEnabled(status?.modFixEnabledCount ?? 0, status?.modFixTotalCount ?? 0),
             onTap: () => onNavigate(3),
           ),
         ],
@@ -379,13 +402,13 @@ class StartPage extends StatelessWidget {
 
     final issueBanner = issueCount > 0
         ? ErrorBanner(
-            title: '$issueCount 个模组需要处理',
+            title: context.l10n.modsToReview(issueCount),
             subtitle: issueMods.first.broken
-                ? '${issueMods.first.name}：文件损坏，无法读取'
+                ? context.l10n.brokenModDetail(issueMods.first.name)
                 : issueMods.first.missingDependencies.isNotEmpty
-                    ? '${issueMods.first.name} 缺少前置：${issueMods.first.missingDependencies.join(', ')}'
-                    : '${issueMods.first.name} 存在重复安装的同名模组',
-            actionLabel: '查看',
+                    ? context.l10n.missingModDependencies(issueMods.first.name, issueMods.first.missingDependencies.join(', '))
+                    : context.l10n.duplicateModDetail(issueMods.first.name),
+            actionLabel: context.l10n.view,
             onAction: () => onNavigate(0, modFilter: 'issues'),
           )
         : null;
@@ -393,7 +416,7 @@ class StartPage extends StatelessWidget {
     final updatesBanner = updateCount > 0
         ? GlassSurfaceCard(
             tintColor: cs.primaryContainer,
-            borderRadius: 16,
+            borderRadius: 18,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             child: Row(
               children: [
@@ -401,13 +424,14 @@ class StartPage extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '发现 $updateCount 个模组有新版本',
+                    context.l10n.modUpdateCount(updateCount),
                     style: TextStyle(color: cs.onPrimaryContainer, fontSize: 13, fontWeight: FontWeight.w700),
                   ),
                 ),
                 TextButton(
+                  style: TextButton.styleFrom(foregroundColor: cs.onPrimaryContainer),
                   onPressed: () => onNavigate(0, modFilter: 'updatable'),
-                  child: const Text('查看'),
+                  child: Text(context.l10n.view, style: TextStyle(fontWeight: FontWeight.w600)),
                 ),
               ],
             ),
@@ -440,11 +464,11 @@ class StartPage extends StatelessWidget {
                 children: [
                   if (status != null && (!status!.gameInstalled || !status!.gameSupported)) ...[
                     ErrorBanner(
-                      title: status!.gameInstalled ? status!.unsupportedTitle : '未检测到《星露谷物语》',
+                      title: status!.gameInstalled ? status!.unsupportedTitle(context.l10n) : context.l10n.stardewValleyNotFound,
                       subtitle: status!.gameInstalled
-                          ? status!.unsupportedDetail(minGameVer)
-                          : '请先安装 $minGameVer 及以上版本《星露谷物语》，再点击右侧刷新',
-                      actionLabel: '刷新',
+                          ? status!.unsupportedDetail(context.l10n, minGameVer)
+                          : context.l10n.installGameHint(minGameVer),
+                      actionLabel: context.l10n.refresh,
                       onAction: onRefresh,
                     ),
                     const SizedBox(height: 14),

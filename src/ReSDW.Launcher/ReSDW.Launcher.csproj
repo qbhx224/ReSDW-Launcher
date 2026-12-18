@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>org.qbhx.resdwlauncher</ApplicationId>
-    <ApplicationVersion>107</ApplicationVersion>
-    <ApplicationDisplayVersion>0.9.0-beta.8</ApplicationDisplayVersion>
+    <ApplicationVersion>108</ApplicationVersion>
+    <ApplicationDisplayVersion>0.9.0-beta.9</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>28</SupportedOSPlatformVersion>
     <TargetPlatformVersion>35.0</TargetPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
@@ -33,6 +33,7 @@
   </Target>
 
   <ItemGroup>
+    <EmbeddedResource Include="Localization/host_*.json" LogicalName="ReSDW.Launcher.Localization.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Assets\mod-compat-baseline.json" LogicalName="ReSDW.Launcher.mod-compat-baseline.json" />
   </ItemGroup>
 
@@ -73,7 +74,8 @@
 
   <!-- Native ARM64 libraries: Stardew/MonoGame runtime libs + Rust libresdw_core.so + Flutter Impeller libflutter.so -->
   <ItemGroup>
-    <AndroidNativeLibrary Include="ThirdParty\native\arm64-v8a\*.so" Abi="arm64-v8a" />
+    <!-- The Android SDK already includes **/*.so. Set metadata without duplicating APK entries. -->
+    <AndroidNativeLibrary Update="ThirdParty\native\arm64-v8a\*.so" Abi="arm64-v8a" />
     <AndroidNativeLibrary Include="ThirdParty\flutter\native\arm64-v8a\*.so" Abi="arm64-v8a" Condition="Exists('ThirdParty\flutter\native\arm64-v8a\libflutter.so')" />
   </ItemGroup>
 

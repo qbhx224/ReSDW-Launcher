@@ -1,6 +1,7 @@
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
 using ReSDW.Launcher.Services;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.UI.Rpc;
 
@@ -31,7 +32,7 @@ public sealed class SavesRpcHandler
             {
                 string folderName = payload["folderName"]?.ToString() ?? "";
                 var (zipPath, fileName) = SaveService.ExportSaveForShare(folderName);
-                _platform.ShareFile(zipPath, fileName, "application/zip", "分享星露谷存档");
+                _platform.ShareFile(zipPath, fileName, "application/zip", HostStrings.Get("rpc.save"));
                 resultTask = Task.FromResult<object?>(new { ok = true, fileName });
                 return true;
             }
@@ -76,8 +77,8 @@ public sealed class SavesRpcHandler
                 string fileName = payload["fileName"]?.ToString() ?? "";
                 string zipPath = PathsConfig.ResolveSafeChild(PathsConfig.BackupsDir, fileName);
                 if (!File.Exists(zipPath))
-                    throw new FileNotFoundException($"找不到备份文件: {fileName}");
-                _platform.ShareFile(zipPath, fileName, "application/zip", "分享备份文件");
+                    throw new FileNotFoundException(HostStrings.Format("save.backupMissing", fileName));
+                _platform.ShareFile(zipPath, fileName, "application/zip", HostStrings.Get("rpc.backup"));
                 resultTask = Task.FromResult<object?>(new { ok = true, fileName });
                 return true;
             }

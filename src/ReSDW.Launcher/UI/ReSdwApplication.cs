@@ -74,7 +74,8 @@ public sealed class ReSdwApplication : Application
             }
             catch (Exception ex)
             {
-                PathsConfig.AppendLauncherLog($"Flutter RPC [{method}] failed: {ex}");
+                if (!method.StartsWith("coop.", StringComparison.Ordinal))
+                    PathsConfig.AppendLauncherLog($"Flutter RPC [{method}] failed: {ex}");
                 string code = RpcException.MapErrorCode(ex);
                 host.CompleteRpc(id, ok: false, "null", ex.Message, code);
             }

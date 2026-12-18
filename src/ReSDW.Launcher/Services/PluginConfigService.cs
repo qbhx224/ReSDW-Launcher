@@ -1,6 +1,7 @@
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -27,12 +28,12 @@ public static class PluginConfigService
     public static object ReadPluginConfig(string pluginId)
     {
         string pluginDir = ModFixService.FindPluginDirectory(pluginId)
-            ?? throw new FileNotFoundException($"插件「{pluginId}」未安装");
+            ?? throw new FileNotFoundException(HostStrings.Format("patch.notInstalled", pluginId));
 
         JObject? info = TryParseJsonFile(Path.Combine(pluginDir, "info.json"));
         JObject? existing = TryParseJsonFile(Path.Combine(pluginDir, "config.json"));
 
-        string name = info?["name"]?.ToString() ?? pluginId;
+        string name = info == null ? pluginId : LocalizedMetadata.PluginText(info, pluginId, "name", pluginId);
         bool hotReload = info?["hotReload"]?.Value<bool>() ?? false;
         string configEditor = info?["configEditor"]?.ToString()?.Trim() ?? "";
 
@@ -46,6 +47,7 @@ public static class PluginConfigService
         JObject merged = new();
         foreach (var field in schema.OfType<JObject>())
         {
+            LocalizedMetadata.LocalizeSetting(field, pluginId);
             string? key = field["key"]?.ToString();
             if (!string.IsNullOrWhiteSpace(key) && field["default"] != null)
                 merged[key] = field["default"]!.DeepClone();
@@ -70,7 +72,7 @@ public static class PluginConfigService
     public static JObject WritePluginConfig(string pluginId, JObject config)
     {
         string pluginDir = ModFixService.FindPluginDirectory(pluginId)
-            ?? throw new FileNotFoundException($"插件「{pluginId}」未安装");
+            ?? throw new FileNotFoundException(HostStrings.Format("patch.notInstalled", pluginId));
 
         JObject? info = TryParseJsonFile(Path.Combine(pluginDir, "info.json"));
         JObject? existing = TryParseJsonFile(Path.Combine(pluginDir, "config.json"));
@@ -191,7 +193,7 @@ public static class PluginConfigService
     public static void DeleteQuickSaveSlot(string saveFolderName)
     {
         if (string.IsNullOrWhiteSpace(saveFolderName))
-            throw new ArgumentException("无效的存档名称");
+            throw new ArgumentException(HostStrings.Get("save.invalidName"));
         string slotDir = PathsConfig.ResolveSafeChild(QuickSavesDir, saveFolderName);
         if (Directory.Exists(slotDir))
             Directory.Delete(slotDir, recursive: true);
@@ -200,7 +202,7 @@ public static class PluginConfigService
     public static void RestoreMorningRollingBackup(string saveFolderName)
     {
         if (string.IsNullOrWhiteSpace(saveFolderName))
-            throw new ArgumentException("无效的存档名称");
+            throw new ArgumentException(HostStrings.Get("save.invalidName"));
 
         using var restoreLock = SmapiCoreManager.LockSaveRestore();
         SaveRestoreTransaction.RecoverInterrupted();
@@ -213,7 +215,7 @@ public static class PluginConfigService
         bool primaryExists = Directory.Exists(destPrimary);
         bool hiddenExists = Directory.Exists(destHidden);
         if (primaryExists && hiddenExists)
-            throw new InvalidOperationException($"检测到同名存档同时存在于可见和隐藏目录中（{saveFolderName}），已保留现场，请先处理重复存档后再恢复。");
+            throw new InvalidOperationException(HostStrings.Format("save.duplicate", saveFolderName));
 
         string targetDir = hiddenExists ? destHidden : destPrimary;
         SaveRestoreTransaction.Install(targetDir, stagedDir =>
@@ -245,7 +247,7 @@ internal static class SaveRestoreTransaction
         {
             var file = new FileInfo(Path.Combine(directory, name));
             if (!file.Exists || file.Length == 0)
-                throw new InvalidDataException($"存档缺少有效文件：{file.FullName}");
+                throw new InvalidDataException(HostStrings.Format("save.invalidFile", file.FullName));
         }
     }
 
@@ -255,7 +257,7 @@ internal static class SaveRestoreTransaction
         string folderName = Path.GetFileName(targetDir);
         string workDir = Path.Combine(Path.GetDirectoryName(targetDir)!, WorkDirectoryName);
         if (string.Equals(targetDir, workDir, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException($"无效的存档目录：{folderName}");
+            throw new InvalidDataException(HostStrings.Format("save.invalidFolder", folderName));
 
         string id = Guid.NewGuid().ToString("N");
         string stageDir = Path.Combine(workDir, StagePrefix + id);

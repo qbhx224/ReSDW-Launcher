@@ -46,7 +46,7 @@ class ModsApi {
   ]) async {
     final res = await NativeBridge.instance.call(method, payload);
     if (res is! Map<String, dynamic> || res['ok'] != true || res['updates'] is! Map) {
-      throw const FormatException('模组更新检查回包无效');
+      throw RpcResponseError((l10n) => l10n.invalidModUpdates);
     }
     return ModUpdateCheckResult.fromJson(res);
   }
@@ -60,7 +60,7 @@ class ModsApi {
       'saveFolderName': ?saveFolderName,
     });
     if (res is! Map<String, dynamic> || res['hasCritical'] is! bool || res['mods'] is! List) {
-      throw const FormatException('启动兼容性检查回包无效');
+      throw RpcResponseError((l10n) => l10n.invalidLaunchCheck);
     }
     return LaunchCompatCheckResult.fromJson(res);
   }
@@ -74,7 +74,7 @@ class ModsApi {
   Future<void> _applyCompatPlugin(String method, String pluginId) async {
     final res = await NativeBridge.instance.call(method, {'pluginId': pluginId});
     if (res is! Map || res['ok'] != true) {
-      throw const FormatException('兼容性补丁操作未确认成功');
+      throw RpcResponseError((l10n) => l10n.patchNotConfirmed);
     }
   }
 
@@ -90,7 +90,7 @@ class ModsApi {
       'folderPaths': folderPaths,
       'enable': enable,
     });
-    return requireRpcCount(res, 'count', '批量开关模组');
+    return requireRpcCount(res, 'count', (l10n) => l10n.toggleMods);
   }
 
   Future<bool> enableModById(String uniqueId) async {
@@ -100,7 +100,7 @@ class ModsApi {
 
   Future<int> deleteMods(List<String> folderPaths) async {
     final res = await NativeBridge.instance.call('deleteMods', {'folderPaths': folderPaths});
-    return requireRpcCount(res, 'deleted', '批量删除模组');
+    return requireRpcCount(res, 'deleted', (l10n) => l10n.deleteMods);
   }
 
   Future<Map<String, dynamic>> applyPendingTranslation(String pendingId, String targetUniqueId) async {
@@ -111,7 +111,7 @@ class ModsApi {
     if (res is Map && res['ok'] == true) {
       return Map<String, dynamic>.from(res);
     }
-    throw const FormatException('应用汉化失败：服务未确认操作成功');
+    throw RpcResponseError((l10n) => l10n.translationNotConfirmed);
   }
 
   Future<void> cancelPendingTranslation(String pendingId) async {
@@ -127,10 +127,10 @@ class ModsApi {
 
   Future<({String backupPath, int count})> backupMods(List<String> folderPaths) async {
     final res = await NativeBridge.instance.call('backupMods', {'folderPaths': folderPaths});
-    final count = requireRpcCount(res, 'count', '批量备份模组');
+    final count = requireRpcCount(res, 'count', (l10n) => l10n.backupMods);
     final backupPath = res['backupPath'];
     if (backupPath is! String || backupPath.trim().isEmpty) {
-      throw const FormatException('批量备份模组回包缺少有效的 backupPath');
+      throw RpcResponseError((l10n) => l10n.missingBackupPath);
     }
     return (backupPath: backupPath, count: count);
   }
@@ -144,7 +144,7 @@ class ModsApi {
     if (res is Map && res['ok'] == true && res['exists'] is bool) {
       return res['exists'] as bool;
     }
-    throw const FormatException('模组目录检查回包无效');
+    throw RpcResponseError((l10n) => l10n.invalidModFolder);
   }
 
   Future<String> readModConfig(String folderPath) async {
@@ -161,14 +161,14 @@ class ModsApi {
       parseModConfigText(String content) async {
     final res = await NativeBridge.instance.call('parseModConfigText', {'content': content});
     if (res is! Map || res['ok'] != true) {
-      throw const FormatException('配置解析回包无效');
+      throw RpcResponseError((l10n) => l10n.invalidConfig);
     }
     final fields = res['fields'];
     final normalized = res['normalized'];
     if (normalized is! String ||
         fields is! List ||
         fields.any((field) => field is! Map)) {
-      throw const FormatException('配置解析回包缺少字段或规范化文本');
+      throw RpcResponseError((l10n) => l10n.missingConfigFields);
     }
     return (
       fields: fields.map((field) => Map<String, dynamic>.from(field as Map)).toList(),
@@ -189,7 +189,7 @@ class ModsApi {
       'alias': alias,
     });
     if (res is! Map || res['ok'] != true) {
-      throw const FormatException('保存模组别名失败');
+      throw RpcResponseError((l10n) => l10n.aliasNotSaved);
     }
     return (res['alias'] ?? '').toString();
   }

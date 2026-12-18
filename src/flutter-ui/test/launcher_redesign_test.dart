@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resdw_flutter_ui/l10n/l10n.dart';
 import 'package:resdw_flutter_ui/main.dart';
 import 'package:resdw_flutter_ui/models/models.dart';
 import 'package:resdw_flutter_ui/pages/onboarding_page.dart';
@@ -12,6 +13,7 @@ import 'package:resdw_flutter_ui/widgets/launcher_update_dialog.dart';
 import 'package:resdw_flutter_ui/widgets/md3_components.dart';
 
 void main() {
+  final zh = lookupAppLocalizations(const Locale('zh'));
   testWidgets('Onboarding shows the new copy and three equal theme cards', (
     tester,
   ) async {
@@ -20,11 +22,18 @@ void main() {
     final savedModes = <String>[];
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: OnboardingPage(
           status: GameStatus.fromJson({'minSupportedGameVersion': '1.6.15.3'}),
           settings: const LauncherSettings(),
           onRefreshStatus: () async {},
-          onSaveSettings: (settings) async => savedModes.add(settings.darkMode),
+          onSaveSettings: (edit) async {
+            final saved = edit(const LauncherSettings());
+            savedModes.add(saved.darkMode);
+            return saved;
+          },
           onComplete: () async {},
         ),
       ),
@@ -60,28 +69,22 @@ void main() {
     _expectCleanCopy();
 
     const labels = ['跟随系统', '浅色', '深色'];
-    final cards = labels.map(_cardWithLabel).toList();
-    final rects = cards.map(tester.getRect).toList();
+    final segFinder = find.byType(SegmentedButton<String>);
+    expect(segFinder, findsOneWidget);
+    final segRect = tester.getRect(segFinder);
     final dataDirectory = tester.getRect(_cardWithLabel('本地数据目录'));
-    expect(rects.first.left, closeTo(dataDirectory.left, 0.01));
-    expect(rects.last.right, closeTo(dataDirectory.right, 0.01));
-    for (var i = 1; i < rects.length; i++) {
-      expect(rects[i].width, closeTo(rects.first.width, 0.01));
-      expect(rects[i].top, rects.first.top);
-      expect(rects[i].left - rects[i - 1].right, closeTo(10, 0.01));
-    }
+    expect(segRect.left, closeTo(dataDirectory.left, 0.01));
+    expect(segRect.right, closeTo(dataDirectory.right, 0.01));
     expect(find.byIcon(Icons.brightness_auto_rounded), findsOneWidget);
     expect(find.byIcon(Icons.light_mode_outlined), findsOneWidget);
     expect(find.byIcon(Icons.dark_mode_outlined), findsOneWidget);
-    expect(tester.widget<GlassSurfaceCard>(cards.first).borderColor, isNotNull);
+    expect(tester.widget<SegmentedButton<String>>(segFinder).selected, {'system'});
 
+    const modes = ['system', 'light', 'dark'];
     for (final selected in [1, 2, 0]) {
-      await tester.tap(cards[selected]);
+      await tester.tap(find.descendant(of: segFinder, matching: find.text(labels[selected])));
       await tester.pumpAndSettle();
-      for (var i = 0; i < cards.length; i++) {
-        final card = tester.widget<GlassSurfaceCard>(cards[i]);
-        expect(card.borderColor != null, i == selected);
-      }
+      expect(tester.widget<SegmentedButton<String>>(segFinder).selected, {modes[selected]});
     }
     expect(savedModes, ['light', 'dark', 'system']);
 
@@ -117,7 +120,7 @@ void main() {
       final card = _cardWithLabel('运行环境');
       for (final label in [
         '已就绪',
-        '游戏本体',
+        '原版游戏',
         'v1.6.15.3',
         'SMAPI 核心',
         'v4.5.2.2',
@@ -131,7 +134,7 @@ void main() {
       }
       _expectCleanCopy();
 
-      for (final label in ['游戏本体', 'SMAPI 核心', '兼容性补丁']) {
+      for (final label in ['原版游戏', 'SMAPI 核心', '兼容性补丁']) {
         final title = find.text(label);
         await tester.ensureVisible(title);
         await tester.pumpAndSettle();
@@ -192,7 +195,7 @@ void main() {
     ]) {
       await tester.pumpWidget(_startApp(status));
       final gameRow = find.ancestor(
-        of: find.text('游戏本体'),
+        of: find.text('原版游戏'),
         matching: find.byType(InkWell),
       );
       expect(
@@ -200,9 +203,9 @@ void main() {
         findsOneWidget,
       );
       if (status != null && status.gameInstalled && !status.gameSupported) {
-        expect(find.text(status.unsupportedTitle), findsOneWidget);
+        expect(find.text(status.unsupportedTitle(zh)), findsOneWidget);
         expect(
-          find.text(status.unsupportedDetail('1.6.15.3')),
+          find.text(status.unsupportedDetail(zh, '1.6.15.3')),
           findsOneWidget,
         );
       }
@@ -216,6 +219,9 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: SettingsPage(
             status: GameStatus.fromJson({
@@ -227,7 +233,7 @@ void main() {
             onBackupsChanged: (_) {},
             onDataRestored: () async {},
             systemTheme: null,
-            onSaveSettings: (_) async {},
+            onSaveSettings: (edit) async => edit(const LauncherSettings()),
             onRefresh: () async {},
             onToast: (_) {},
           ),
@@ -255,10 +261,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.8')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.9')),
       findsOneWidget,
     );
-    expect(find.textContaining('自定义 AI 日志排错与体验重排'), findsOneWidget);
+    expect(find.textContaining('异地联机（Beta，默认关闭）'), findsOneWidget);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
@@ -317,6 +323,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: SettingsPage(
             status: GameStatus.fromJson({
@@ -330,7 +339,7 @@ void main() {
             onBackupsChanged: (_) {},
             onDataRestored: () async {},
             systemTheme: null,
-            onSaveSettings: (_) async {},
+            onSaveSettings: (edit) async => edit(const LauncherSettings()),
             onRefresh: () async {},
             onToast: (_) {},
           ),
@@ -404,6 +413,9 @@ void main() {
     final messengerKey = GlobalKey<ScaffoldMessengerState>();
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         scaffoldMessengerKey: messengerKey,
         home: MediaQuery(
           data: const MediaQueryData(
@@ -445,13 +457,13 @@ void main() {
   });
 
   test('resolveReleaseChangelog matches active version and prefers matching online notes', () {
-    final beta2 = resolveReleaseChangelog(activeVersion: '0.9.0-beta.2');
+    final beta2 = resolveReleaseChangelog(l10n: zh, activeVersion: '0.9.0-beta.2');
     expect(beta2.version, '0.9.0-beta.2');
     expect(beta2.date, '2026-12-02');
     expect(beta2.isFallback, isFalse);
     expect(beta2.items.any((e) => e.detail.contains('SkiaSharp.dll')), isTrue);
 
-    final beta1 = resolveReleaseChangelog(activeVersion: '0.9.0-beta.1');
+    final beta1 = resolveReleaseChangelog(l10n: zh, activeVersion: '0.9.0-beta.1');
     expect(beta1.version, '0.9.0-beta.1');
     expect(beta1.date, '2026-12-01');
     expect(beta1.items.any((e) => e.title == '双进程架构与自适应界面'), isTrue);
@@ -463,6 +475,7 @@ void main() {
       'changelog': '• 在线第一条说明\n- 在线第二条说明',
     });
     final fromOnline = resolveReleaseChangelog(
+      l10n: zh,
       activeVersion: '0.9.0-beta.2',
       activeVersionCode: 101,
       onlineInfo: sameOnline,
@@ -481,6 +494,7 @@ void main() {
       'changelog': '• beta.3 新功能',
     });
     final stayBeta2 = resolveReleaseChangelog(
+      l10n: zh,
       activeVersion: '0.9.0-beta.2',
       activeVersionCode: 101,
       onlineInfo: newerOnline,
@@ -488,7 +502,7 @@ void main() {
     expect(stayBeta2.version, '0.9.0-beta.2');
     expect(stayBeta2.items.any((e) => e.detail.contains('beta.3 新功能')), isFalse);
 
-    final unknown = resolveReleaseChangelog(activeVersion: '0.9.9-beta.1');
+    final unknown = resolveReleaseChangelog(l10n: zh, activeVersion: '0.9.9-beta.1');
     expect(unknown.version, '0.9.9-beta.1');
     expect(unknown.isFallback, isTrue);
     expect(unknown.date, isEmpty);
@@ -554,7 +568,10 @@ void main() {
           viewPadding: EdgeInsets.only(bottom: 24),
         ),
         child: MaterialApp(
-          navigatorKey: navKey,
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        navigatorKey: navKey,
           home: LauncherShell(
             tabIndex: 0,
             issueCount: 0,
@@ -635,6 +652,9 @@ void main() {
   testWidgets('LauncherShell shows global import progress banner and hides when done', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: LauncherShell(
           tabIndex: 0,
           issueCount: 0,
@@ -662,6 +682,9 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: LauncherShell(
           tabIndex: 0,
           issueCount: 0,
@@ -688,7 +711,10 @@ Widget _startApp(
   void Function(int tabIndex, {String? modFilter})? onNavigate,
 }) {
   return MaterialApp(
-    home: Scaffold(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
       body: StartPage(
         status: status,
         mods: const [],

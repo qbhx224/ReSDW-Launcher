@@ -1,5 +1,6 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -20,10 +21,10 @@ public static class ActivityMemberRewriter
         resolver.AddSearchDirectory(PathsConfig.AssembliesDir);
 
         string hostAsmName = hostActivityType.Assembly.GetName().Name
-            ?? throw new InvalidOperationException("Host assembly name is null");
+            ?? throw new InvalidOperationException(HostStrings.Get("game.hostName"));
         string hostDllPath = Path.Combine(PathsConfig.AssembliesDir, hostAsmName + ".dll");
         if (!File.Exists(hostDllPath))
-            throw new FileNotFoundException($"Host assembly not extracted to AssembliesDir: {hostDllPath}", hostDllPath);
+            throw new FileNotFoundException(HostStrings.Format("game.hostAssembly", hostDllPath), hostDllPath);
 
         string origPath = stardewDllPath + ".orig";
         string newPath = stardewDllPath + ".new";
@@ -32,7 +33,7 @@ public static class ActivityMemberRewriter
         using (var hostAsm = AssemblyDefinition.ReadAssembly(hostDllPath, new ReaderParameters { AssemblyResolver = resolver }))
         {
             var hostTypeDef = hostAsm.MainModule.GetType(hostActivityType.FullName)
-                ?? throw new InvalidOperationException($"Host type {hostActivityType.FullName} not found");
+                ?? throw new InvalidOperationException(HostStrings.Format("game.hostType", hostActivityType.FullName));
 
             using var gameAsm = AssemblyDefinition.ReadAssembly(stardewDllPath, new ReaderParameters
             {
@@ -43,10 +44,10 @@ public static class ActivityMemberRewriter
             var module = gameAsm.MainModule;
 
             var mainActivity = module.Types.FirstOrDefault(t => t.FullName == "StardewValley.MainActivity")
-                ?? throw new InvalidOperationException("StardewValley.MainActivity not found in StardewValley.dll");
+                ?? throw new InvalidOperationException(HostStrings.Get("game.activity"));
 
             var instanceField = mainActivity.Fields.FirstOrDefault(f => f.Name == "instance")
-                ?? throw new InvalidOperationException("StardewValley.MainActivity.instance field not found");
+                ?? throw new InvalidOperationException(HostStrings.Get("game.instance"));
 
             // Save pristine .orig backup when input is still un-rewritten
             if (instanceField.FieldType.FullName == "StardewValley.MainActivity")
@@ -86,7 +87,7 @@ public static class ActivityMemberRewriter
                         {
                             var targetMethod = FindMethodInHierarchy(hostTypeDef, call);
                             if (targetMethod == null)
-                                throw new InvalidOperationException($"Missing host method on SMAPIActivity: {call.FullName}");
+                                throw new InvalidOperationException(HostStrings.Format("game.method", call.FullName));
 
                             ins.Operand = module.ImportReference(targetMethod);
                             rewrittenCount++;
@@ -101,7 +102,7 @@ public static class ActivityMemberRewriter
                                 var targetField = hostTypeDef.Fields.FirstOrDefault(f =>
                                     f.Name == field.Name && !f.IsStatic && f.FieldType.FullName == field.FieldType.FullName);
                                 if (targetField == null)
-                                    throw new InvalidOperationException($"Missing host field on SMAPIActivity: {field.FullName}");
+                                    throw new InvalidOperationException(HostStrings.Format("game.field", field.FullName));
 
                                 ins.Operand = module.ImportReference(targetField);
                                 rewrittenCount++;
@@ -161,13 +162,13 @@ public static class ActivityMemberRewriter
             ReadWrite = false
         });
         var ma = verifyAsm.MainModule.Types.FirstOrDefault(t => t.FullName == "StardewValley.MainActivity")
-            ?? throw new InvalidOperationException("Verification failed: StardewValley.MainActivity missing");
+            ?? throw new InvalidOperationException(HostStrings.Get("game.activity"));
         var inst = ma.Fields.FirstOrDefault(f => f.Name == "instance")
-            ?? throw new InvalidOperationException("Verification failed: StardewValley.MainActivity.instance missing");
+            ?? throw new InvalidOperationException(HostStrings.Get("game.instance"));
         if (!string.Equals(inst.FieldType.FullName, expectedHostFullName, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
-                $"Verification failed: instance field type is '{inst.FieldType.FullName}', expected '{expectedHostFullName}'");
+                HostStrings.Format("game.type", inst.FieldType.FullName, expectedHostFullName));
         }
     }
 

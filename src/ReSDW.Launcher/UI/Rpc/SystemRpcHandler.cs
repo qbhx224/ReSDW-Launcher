@@ -4,6 +4,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
 using ReSDW.Launcher.Services;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.UI.Rpc;
 
@@ -13,7 +14,7 @@ namespace ReSDW.Launcher.UI.Rpc;
 /// </summary>
 public sealed class SystemRpcHandler
 {
-    private sealed record StartupPrewarm(Task<object?> Snapshot, long StartedAt);
+    private sealed record StartupPrewarm(Task<object?> Snapshot, long StartedAt, HostLanguage Language);
 
     private static StartupPrewarm? _startupPrewarm;
     private readonly AndroidPlatformBridge _platform;
@@ -44,7 +45,14 @@ public sealed class SystemRpcHandler
             case "saveSettings":
             {
                 var settings = payload.ToObject<LauncherSettings>() ?? new LauncherSettings();
+                var previous = HostLocale.Current;
                 settings.Save();
+                HostLocale.RefreshFromSettings(settings);
+                if (HostLocale.Current != previous) InvalidateStartupPrewarm();
+                if (!settings.EnableRemoteCoop)
+                {
+                    try { RemoteCoopService.Disconnect(); } catch { }
+                }
                 resultTask = Task.FromResult<object?>(settings);
                 return true;
             }
@@ -126,7 +134,7 @@ public sealed class SystemRpcHandler
                 string url = (payload["url"]?.ToString() ?? "").Trim();
                 if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) ||
                     (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
-                    throw new ArgumentException("仅支持打开 http/https 链接");
+                    throw new ArgumentException(HostStrings.Get("rpc.url"));
                 _platform.OpenUrl(url);
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
@@ -136,7 +144,7 @@ public sealed class SystemRpcHandler
                 resultTask = Task.Run<object?>(() =>
                 {
                     var (zipPath, fileName) = DiagnosticsService.ExportDiagnosticBundleZip();
-                    _platform.ShareFile(zipPath, fileName, "application/zip", "分享测试诊断包");
+                    _platform.ShareFile(zipPath, fileName, "application/zip", HostStrings.Get("rpc.diagnostics"));
                     return new { ok = true, fileName };
                 });
                 return true;
@@ -156,7 +164,7 @@ public sealed class SystemRpcHandler
                 string updateDir = Path.GetFullPath(Path.Combine(PathsConfig.CacheDir, "apk_updates"));
                 string fullApkPath = Path.GetFullPath(apkPath);
                 if (!fullApkPath.StartsWith(updateDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                    throw new UnauthorizedAccessException("仅允许安装应用更新缓存目录内的安装包");
+                    throw new UnauthorizedAccessException(HostStrings.Get("rpc.update"));
                 if (!_platform.CanRequestPackageInstalls())
                 {
                     resultTask = Task.FromResult<object?>(new { ok = true, needsPermission = true, apkPath = fullApkPath });
@@ -206,6 +214,7 @@ public sealed class SystemRpcHandler
 
     internal static void StartStartupPrewarm()
     {
+        var language = HostLocale.Current;
         long startedAt = Stopwatch.GetTimestamp();
         var snapshot = Task.Run<object?>(async () =>
         {
@@ -219,7 +228,7 @@ public sealed class SystemRpcHandler
                 return null;
             }
         });
-        Interlocked.Exchange(ref _startupPrewarm, new StartupPrewarm(snapshot, startedAt));
+        Interlocked.Exchange(ref _startupPrewarm, new StartupPrewarm(snapshot, startedAt, language));
     }
 
     internal static void InvalidateStartupPrewarm() => Interlocked.Exchange(ref _startupPrewarm, null);
@@ -234,7 +243,7 @@ public sealed class SystemRpcHandler
         bool isLive = false;
 
         var prewarm = Volatile.Read(ref _startupPrewarm);
-        if (prewarm != null &&
+        if (prewarm != null && prewarm.Language == HostLocale.Current &&
             prewarm.Snapshot.IsCompletedSuccessfully &&
             Stopwatch.GetElapsedTime(prewarm.StartedAt) <= TimeSpan.FromSeconds(5) &&
             prewarm.Snapshot.Result != null &&
@@ -268,6 +277,9 @@ public sealed class SystemRpcHandler
             if (!File.Exists(PathsConfig.SnapshotCachePath)) return null;
             string raw = File.ReadAllText(PathsConfig.SnapshotCachePath).Trim();
             if (raw.Length < 2 || raw[0] != '{' || raw[^1] != '}') return null;
+            // The language marker is the first field, so large snapshots need no second parse.
+            if (!raw.StartsWith("{\"language\":\"" + HostLocale.Code(HostLocale.Current) + "\"", StringComparison.Ordinal))
+                return null;
             return new JRaw(raw);
         }
         catch
@@ -307,10 +319,10 @@ public sealed class SystemRpcHandler
     private static async Task<object?> GetLauncherSnapshotAsync()
     {
         var prewarm = Interlocked.Exchange(ref _startupPrewarm, null);
-        if (prewarm != null && Stopwatch.GetElapsedTime(prewarm.StartedAt) <= TimeSpan.FromSeconds(5))
+        if (prewarm != null && prewarm.Language == HostLocale.Current && Stopwatch.GetElapsedTime(prewarm.StartedAt) <= TimeSpan.FromSeconds(5))
         {
             var snapshot = await prewarm.Snapshot;
-            if (snapshot != null) return snapshot;
+            if (snapshot != null && prewarm.Language == HostLocale.Current) return snapshot;
         }
 
         return await BuildLauncherSnapshot();
@@ -318,6 +330,7 @@ public sealed class SystemRpcHandler
 
     private static async Task<object> BuildLauncherSnapshot()
     {
+        var language = HostLocale.Code(HostLocale.Current);
         var apkTask = ScanSnapshotPart("game APK", () =>
         {
             StardewApkTool.Refresh();
@@ -336,10 +349,11 @@ public sealed class SystemRpcHandler
         var modFixes = await modFixesTask;
         var saves = await savesTask;
         if (!await apkTask || mods == null || modFixes == null || saves == null)
-            throw new RpcException("SNAPSHOT_SCAN_FAILED", "读取启动器状态失败，请重试");
+            throw new RpcException("SNAPSHOT_SCAN_FAILED", HostStrings.Get("rpc.snapshot"));
 
         var snapshot = new
         {
+            language,
             status = BuildStatusObject(mods, saves, modFixes),
             mods = mods.Mods,
             compatVersion = mods.CompatVersion,
@@ -504,8 +518,8 @@ public sealed class SystemRpcHandler
             _platform.EmitImportProgress(
                 stage: "prepare",
                 message: totalFiles > 1
-                    ? $"准备导入 {totalFiles} 个压缩包，请耐心等待…"
-                    : "正在读取压缩包，请耐心等待…",
+                    ? HostStrings.Format("import.preparing", totalFiles)
+                    : HostStrings.Get("import.reading"),
                 percent: 0,
                 fileIndex: 1,
                 totalFiles: totalFiles);
@@ -538,7 +552,7 @@ public sealed class SystemRpcHandler
                     int fileIndex = i + 1;
                     var (displayName, knownSizeBytes) = QueryContentUriMeta(uri);
                     string shortName = string.IsNullOrWhiteSpace(displayName)
-                        ? $"压缩包 #{fileIndex}"
+                        ? HostStrings.Format("import.archive", fileIndex)
                         : displayName;
 
                     string ext = Path.GetExtension(shortName);
@@ -566,12 +580,12 @@ public sealed class SystemRpcHandler
 
                         EmitCopyStage(
                             knownSizeBytes > 0
-                                ? $"正在读取文件（0 / {FormatMb(knownSizeBytes)}）…"
-                                : "正在读取所选文件…",
+                                ? HostStrings.Format("import.readStart", FormatMb(knownSizeBytes))
+                                : HostStrings.Get("import.selection"),
                             2);
 
                         using (var input = _platform.HostActivity.ContentResolver?.OpenInputStream(uri)
-                            ?? throw new IOException("无法读取所选文件"))
+                            ?? throw new IOException(HostStrings.Get("import.readFailed")))
                         using (var output = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None, 131072))
                         {
                             byte[] buffer = new byte[131072];
@@ -590,8 +604,8 @@ public sealed class SystemRpcHandler
                                         ? 2 + (int)Math.Round(Math.Min(1.0, (double)copied / knownSizeBytes) * 22.0)
                                         : 12;
                                     string copyMsg = knownSizeBytes > 0
-                                        ? $"正在读取文件（{FormatMb(copied)} / {FormatMb(knownSizeBytes)}）…"
-                                        : $"正在读取文件（已读取 {FormatMb(copied)}）…";
+                                        ? HostStrings.Format("import.progress", FormatMb(copied), FormatMb(knownSizeBytes))
+                                        : HostStrings.Format("import.bytes", FormatMb(copied));
                                     EmitCopyStage(copyMsg, copyPct);
                                 }
                             }
@@ -706,42 +720,43 @@ public sealed class SystemRpcHandler
             if (modCount > 0)
             {
                 var notes = new List<string>();
-                if (modConfigPreservedCount > 0) notes.Add($"保留配置升级 {modConfigPreservedCount} 个");
-                if (modTranslationReappliedCount > 0) notes.Add($"自动套用保留汉化 {modTranslationReappliedCount} 个");
+                if (modConfigPreservedCount > 0) notes.Add(HostStrings.Format("import.kept", modConfigPreservedCount));
+                if (modTranslationReappliedCount > 0) notes.Add(HostStrings.Format("import.reapplied", modTranslationReappliedCount));
                 parts.Add(notes.Count > 0
-                    ? $"{modCount} 个模组（{string.Join("，", notes)}）"
-                    : $"{modCount} 个模组");
+                    ? HostStrings.Format("import.modsDetailed", modCount, string.Join(HostStrings.Get("import.separator"), notes))
+                    : HostStrings.Format("import.mods", modCount));
             }
             if (appliedTranslations.Count > 0)
             {
                 parts.Add(appliedTranslations.Count == 1
-                    ? $"已为{appliedTranslations[0]}应用汉化"
-                    : $"已为 {appliedTranslations.Count} 个模组应用汉化");
+                    ? HostStrings.Format("import.applied", appliedTranslations[0])
+                    : HostStrings.Format("import.appliedCount", appliedTranslations.Count));
             }
             if (saveCount > 0 || saveSkipped > 0 || saveDetails.Count > 0)
             {
                 var saveNotes = new List<string>();
-                if (saveSkipped > 0) saveNotes.Add($"跳过 {saveSkipped} 个已存在");
-                if (saveDetails.Count > 0) saveNotes.Add(string.Join("；", saveDetails));
+                if (saveSkipped > 0) saveNotes.Add(HostStrings.Format("import.skipExisting", saveSkipped));
+                if (saveDetails.Count > 0) saveNotes.Add(string.Join(HostStrings.Get("import.errorSeparator"), saveDetails));
                 parts.Add(saveNotes.Count > 0
-                    ? $"{saveCount} 个存档（{string.Join("，", saveNotes)}）"
-                    : $"{saveCount} 个存档");
+                    ? HostStrings.Format("import.savesDetailed", saveCount, string.Join(HostStrings.Get("import.separator"), saveNotes))
+                    : HostStrings.Format("import.saves", saveCount));
             }
-            if (fixCount > 0) parts.Add($"{fixCount} 个兼容补丁");
+            if (fixCount > 0) parts.Add(HostStrings.Format("import.patches", fixCount));
             if (!string.IsNullOrEmpty(smapiVer)) parts.Add($"SMAPI v{smapiVer}");
-            if (profileDetails.Count > 0) parts.Add($"模组方案 {string.Join("、", profileDetails)}");
+            if (profileDetails.Count > 0) parts.Add(HostStrings.Format("import.profiles", string.Join(HostStrings.Get("import.separator"), profileDetails)));
 
             if (parts.Count > 0)
             {
                 string summaryText = appliedTranslations.Count > 0 && parts.Count == 1
                     ? parts[0]
-                    : $"{(reroutedCount > 0 ? "已智能识别并导入：" : "已导入：")}{string.Join("、", parts)}";
-                string suffix = errors.Count > 0 ? $"（另有 {errors.Count} 个文件失败）" : "";
+                    : HostStrings.Format(reroutedCount > 0 ? "import.detected" : "import.imported",
+                        string.Join(HostStrings.Get("import.separator"), parts));
+                string suffix = errors.Count > 0 ? HostStrings.Format("import.failures", errors.Count) : "";
                 _platform.EmitToast($"{summaryText}{suffix}", "IMPORT_SUCCESS");
                 _platform.EmitRefresh();
                 foreach (var imp in importedProfiles)
                 {
-                    if (imp.MissingCount > 0)
+                    if (imp.MissingCount > 0 || imp.HasExtras)
                     {
                         _platform.EmitEvent("modProfileImported", imp);
                     }
@@ -749,7 +764,7 @@ public sealed class SystemRpcHandler
             }
             else if (errors.Count > 0)
             {
-                _platform.EmitToast($"导入失败：{errors[0]}", "IMPORT_FAILED");
+                _platform.EmitToast(HostStrings.Format("import.failed", errors[0]), "IMPORT_FAILED");
             }
 
             if (rejectedXnbFiles.Count > 0)

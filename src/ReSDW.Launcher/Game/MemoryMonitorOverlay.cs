@@ -6,6 +6,7 @@ using Android.Views;
 using Android.Widget;
 using HarmonyLib;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Game;
 
@@ -127,7 +128,7 @@ public sealed class MemoryMonitorOverlay
                 _label.Click += (_, _) =>
                 {
                     TrimMemoryAsync();
-                    Toast.MakeText(_activity, "已在后台触发 GC + malloc_trim(0) 内存修剪", ToastLength.Short)?.Show();
+                    Toast.MakeText(_activity, HostStrings.Get("game.trim"), ToastLength.Short)?.Show();
                 };
 
                 var lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)

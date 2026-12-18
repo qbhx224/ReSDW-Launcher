@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -45,8 +46,8 @@ public sealed class ArchiveImportResult
 /// </summary>
 public static class ArchiveImportService
 {
-    public const string LegacyXnbRejectMessage =
-        "不支持旧版 XNB 替换类 Mod：星露谷 1.4 及以上版本已改用 Content Patcher（CP）内容包，XNB 替换文件无法在 SMAPI 模组目录生效，请改用对应的 CP 版 Mod。";
+    public static string LegacyXnbRejectMessage =>
+        HostStrings.Get("import.legacyXnb");
 
     public static bool IsStandaloneXnbFile(string filePath, string? displayFileName = null)
     {
@@ -102,8 +103,10 @@ public static class ArchiveImportService
         try
         {
             using var zip = ZipFile.OpenRead(archiveFilePath);
+            if (zip.GetEntry("resdw-profile.json") != null || zip.GetEntry("Extras/resdw-extras.json") != null)
+                return DetectedArchiveKind.ModProfile;
             var names = zip.Entries
-                .Where(e => !string.IsNullOrEmpty(e.Name))
+                .Where(e => !string.IsNullOrEmpty(e.Name) && !e.FullName.Replace('\\', '/').StartsWith("Extras/", StringComparison.OrdinalIgnoreCase))
                 .Select(e => e.FullName.Replace('\\', '/').TrimStart('/'))
                 .ToList();
 
@@ -154,6 +157,9 @@ public static class ArchiveImportService
                 out string? rarProfileJson,
                 ModProfileService.IsProfileShareJsonContent))
             {
+                if (rarPaths.Any(path => path.Equals("resdw-profile.json", StringComparison.OrdinalIgnoreCase) ||
+                    path.Equals("Extras/resdw-extras.json", StringComparison.OrdinalIgnoreCase)))
+                    return DetectedArchiveKind.ModProfile;
                 if (rarBackupType == "save") return DetectedArchiveKind.Save;
                 if (rarBackupType == "mod") return DetectedArchiveKind.Mod;
                 if (!string.IsNullOrWhiteSpace(rarProfileJson)) return DetectedArchiveKind.ModProfile;
@@ -229,14 +235,14 @@ public static class ArchiveImportService
 
     public static string GetKindDisplayName(DetectedArchiveKind kind) => kind switch
     {
-        DetectedArchiveKind.Mod => "游戏模组",
-        DetectedArchiveKind.Save => "游戏存档",
-        DetectedArchiveKind.ModFix => "兼容补丁",
-        DetectedArchiveKind.SmapiCore => "SMAPI 核心",
-        DetectedArchiveKind.ModProfile => "模组方案",
-        DetectedArchiveKind.ModTranslation => "模组汉化包",
-        DetectedArchiveKind.LegacyXnbMod => "旧版 XNB 替换包",
-        _ => "未知类型"
+        DetectedArchiveKind.Mod => HostStrings.Get("import.mod"),
+        DetectedArchiveKind.Save => HostStrings.Get("import.save"),
+        DetectedArchiveKind.ModFix => HostStrings.Get("import.patch"),
+        DetectedArchiveKind.SmapiCore => HostStrings.Get("import.core"),
+        DetectedArchiveKind.ModProfile => HostStrings.Get("import.profile"),
+        DetectedArchiveKind.ModTranslation => HostStrings.Get("import.translation"),
+        DetectedArchiveKind.LegacyXnbMod => HostStrings.Get("import.xnb"),
+        _ => HostStrings.Get("import.unknown")
     };
 
     public static DetectedArchiveKind ParseExpectedKind(string? kind) => (kind ?? "").Trim().ToLowerInvariant() switch
@@ -256,7 +262,7 @@ public static class ArchiveImportService
         string? displayFileName = null)
     {
         var expected = ParseExpectedKind(expectedKindStr);
-        onProgress?.Invoke("正在识别压缩包类型…", 26, 0, 0);
+        onProgress?.Invoke(HostStrings.Get("import.detecting"), 26, 0, 0);
         var detected = DetectArchiveKind(archiveFilePath, displayFileName);
 
         if (detected == DetectedArchiveKind.LegacyXnbMod)
@@ -270,8 +276,8 @@ public static class ArchiveImportService
         if (detected == DetectedArchiveKind.Unknown)
         {
             string hint = expected != DetectedArchiveKind.Unknown
-                ? $"未在压缩包内找到有效的{GetKindDisplayName(expected)}文件"
-                : "无法识别压缩包内容（未检测到模组、汉化包、存档、补丁或 SMAPI 核心）";
+                ? HostStrings.Format("import.missing", GetKindDisplayName(expected))
+                : HostStrings.Get("import.unrecognized");
             throw new InvalidOperationException(hint);
         }
 
@@ -291,7 +297,7 @@ public static class ArchiveImportService
                     ItemCount = imported,
                     SkippedCount = skipped,
                     Detail = invalidSaves.Count > 0
-                        ? $"已跳过缺少主文件的存档：{string.Join("、", invalidSaves)}"
+                        ? HostStrings.Format("import.skipped", string.Join(HostStrings.Get("import.separator"), invalidSaves))
                         : string.Empty
                 };
             }
@@ -307,7 +313,7 @@ public static class ArchiveImportService
             }
             case DetectedArchiveKind.SmapiCore:
             {
-                onProgress?.Invoke("正在解压并安装 SMAPI 核心…", 45, 0, 0);
+                onProgress?.Invoke(HostStrings.Get("import.coreProgress"), 45, 0, 0);
                 string ver = SmapiCoreManager.InstallSmapiCoreArchive(archiveFilePath, msg => onProgress?.Invoke(msg, 75, 0, 0));
                 return new ArchiveImportResult
                 {
@@ -319,21 +325,21 @@ public static class ArchiveImportService
             }
             case DetectedArchiveKind.ModProfile:
             {
-                onProgress?.Invoke("正在解析并导入模组方案…", 45, 0, 0);
-                var imp = ModProfileService.ImportProfileFromFile(archiveFilePath);
+                onProgress?.Invoke(HostStrings.Get("import.profileProgress"), 45, 0, 0);
+                var imp = ModProfileService.ImportProfileFromFile(archiveFilePath, onProgress);
                 string summary;
                 if (imp.InstalledBundledModCount > 0)
                 {
-                    string cfgNote = imp.ConfigPreservedCount > 0 ? $"，保留原配置 {imp.ConfigPreservedCount} 个" : "";
+                    string cfgNote = imp.ConfigPreservedCount > 0 ? HostStrings.Format("import.configs", imp.ConfigPreservedCount) : "";
                     summary = imp.MissingCount > 0
-                        ? $"「{imp.Profile.Name}」（已安装 {imp.InstalledBundledModCount} 个模组{cfgNote}，另缺 {imp.MissingCount} 个）"
-                        : $"「{imp.Profile.Name}」（已自动装齐 {imp.InstalledBundledModCount} 个模组{cfgNote}）";
+                        ? HostStrings.Format("import.partial", imp.Profile.Name, imp.InstalledBundledModCount, cfgNote, imp.MissingCount)
+                        : HostStrings.Format("import.complete", imp.Profile.Name, imp.InstalledBundledModCount, cfgNote);
                 }
                 else
                 {
                     summary = imp.MissingCount > 0
-                        ? $"「{imp.Profile.Name}」（本机已有 {imp.MatchedCount} 个，缺 {imp.MissingCount} 个未装）"
-                        : $"「{imp.Profile.Name}」（本机已装齐 {imp.MatchedCount} 个模组）";
+                        ? HostStrings.Format("import.matched", imp.Profile.Name, imp.MatchedCount, imp.MissingCount)
+                        : HostStrings.Format("import.existing", imp.Profile.Name, imp.MatchedCount);
                 }
                 return new ArchiveImportResult
                 {
@@ -347,24 +353,24 @@ public static class ArchiveImportService
             }
             case DetectedArchiveKind.ModTranslation:
             {
-                onProgress?.Invoke("正在解析并校验汉化文件…", 40, 0, 0);
+                onProgress?.Invoke(HostStrings.Get("import.validating"), 40, 0, 0);
                 var staged = ModTranslationService.StageTranslationPackage(
                     archiveFilePath,
                     displayFileName,
                     (done, total) =>
                     {
                         int pct = total > 0 ? 35 + (int)Math.Round(done * 40.0 / total) : 55;
-                        onProgress?.Invoke("正在解压汉化包…", Math.Clamp(pct, 35, 75), done, total);
+                        onProgress?.Invoke(HostStrings.Get("import.extracting"), Math.Clamp(pct, 35, 75), done, total);
                     });
 
-                onProgress?.Invoke("正在匹配已安装的模组…", 82, 0, 0);
+                onProgress?.Invoke(HostStrings.Get("import.matching"), 82, 0, 0);
                 var installedMods = ModService.ScanInstalledMods(ensureDirectories: true).Mods;
                 var (candidates, isHighConfidence) = ModTranslationService.MatchInstalledMods(staged, installedMods);
 
                 if (candidates.Count == 0)
                 {
                     staged.Dispose();
-                    throw new InvalidOperationException("请先安装对应的 Mod 本体，再导入汉化包。");
+                    throw new InvalidOperationException(HostStrings.Get("import.installFirst"));
                 }
 
                 if (isHighConfidence)
@@ -374,7 +380,7 @@ public static class ArchiveImportService
                         .Where(m => !m.Broken && m.UniqueId.Equals(top.UniqueId, StringComparison.OrdinalIgnoreCase))
                         .OrderByDescending(m => m.Enabled)
                         .First();
-                    onProgress?.Invoke($"正在为「{top.DisplayName}」应用汉化…", 92, 0, 0);
+                    onProgress?.Invoke(HostStrings.Format("import.applying", top.DisplayName), 92, 0, 0);
                     var applied = ModTranslationService.ApplyStagedTranslation(staged, targetMod);
                     return new ArchiveImportResult
                     {
@@ -404,7 +410,7 @@ public static class ArchiveImportService
             default:
             {
                 var summary = ModService.InstallModArchiveDetailed(archiveFilePath, onProgress);
-                onProgress?.Invoke("正在同步当前模组方案…", 96, 0, 0);
+                onProgress?.Invoke(HostStrings.Get("import.sync"), 96, 0, 0);
                 ModProfileService.SyncActiveProfileAfterManualToggle();
                 return new ArchiveImportResult
                 {

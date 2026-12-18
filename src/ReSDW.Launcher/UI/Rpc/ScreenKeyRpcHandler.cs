@@ -1,5 +1,6 @@
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Services;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.UI.Rpc;
 
@@ -51,7 +52,7 @@ public sealed class ScreenKeyRpcHandler
 
             case "encodeScreenKeyShareCode":
             {
-                var preset = payload["preset"] as JObject ?? throw new ArgumentException("缺少预设数据");
+                var preset = payload["preset"] as JObject ?? throw new ArgumentException(HostStrings.Get("rpc.preset"));
                 string code = ScreenKeyService.EncodePresetShareCode(preset);
                 _platform.CopyToClipboard(code);
                 resultTask = Task.FromResult<object?>(new { ok = true, code });

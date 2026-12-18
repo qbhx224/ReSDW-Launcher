@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api/launcher_api.dart';
+import 'l10n/l10n.dart';
 import 'models/models.dart';
 import 'pages/mods_page.dart';
 import 'pages/onboarding_page.dart';
@@ -14,6 +15,7 @@ import 'theme/palettes.dart';
 import 'widgets/launcher_toast.dart';
 import 'widgets/launcher_update_dialog.dart';
 import 'widgets/md3_components.dart';
+import 'widgets/mod_profiles_sheet.dart' show profileExtrasSummary;
 
 Future<BootstrapState?> _fetchInitialBootstrap() async {
   for (var attempt = 0; attempt < 2; attempt++) {
@@ -76,6 +78,11 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   final LauncherToastController _toastController = LauncherToastController();
   StreamSubscription<NativeEvent>? _eventSub;
 
+  // This state sits above MaterialApp, including during bootstrap.
+  AppLocalizations get l10n => lookupAppLocalizations(resolveLauncherLocale(
+    _settings.language, WidgetsBinding.instance.platformDispatcher.locales.firstOrNull,
+  ));
+
   GameStatus? _status;
   List<ModItem> _mods = const [];
   ModUpdateCheckResult? _modUpdates;
@@ -110,7 +117,9 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   int _pluginUpdateCount = 0;
   OnlineLauncherInfo? _launcherUpdateInfo;
   bool _launcherUpdatePromptShown = false;
-  bool _silentChecking = false;
+  int _localeRevision = 0;
+  int? _checkingLocale;
+  Future<LauncherSettings?> _pendingSave = Future.value();
 
   @override
   void initState() {
@@ -161,6 +170,12 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   @override
   void didChangePlatformBrightness() {
     if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    if (!mounted || _settings.language != 'system') return;
+    unawaited(_refreshLocalizedData());
   }
 
   Future<void> _bootstrap() async {
@@ -236,7 +251,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       final snap = await LauncherApi.instance.system.getLauncherSnapshot();
       if (!mounted || request != _primaryRequest || generation != _refreshGeneration) return;
       if (snap == null || snap.status == null) {
-        throw StateError('未收到启动器状态');
+        throw StateError(l10n.missingLauncherStatus);
       }
 
       setState(() {
@@ -256,7 +271,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       if (_status == null) {
         setState(() => _primaryLoadFailed = true);
       } else {
-        _showToast('刷新状态失败：${formatRpcError(e)}');
+        _showToast(l10n.refreshFailed(formatRpcError(e, l10n)));
       }
     }
   }
@@ -328,18 +343,20 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   }
 
   Future<void> _silentCheckUpdates() async {
-    if (_silentChecking) return;
-    _silentChecking = true;
+    final revision = _localeRevision;
+    if (_checkingLocale == revision) return;
+    _checkingLocale = revision;
     try {
       final reg = await LauncherApi.instance.smapi.fetchOnlineRegistry(forceRefresh: false);
-      if (!mounted || reg == null) return;
+      if (!mounted || revision != _localeRevision || reg == null) return;
       final smapiHasUpdate = reg.smapi != null && reg.smapi!.status == 'update_available';
       final smapiLatest = reg.smapi?.version ?? '';
       final pluginUpdates = reg.plugins.where((p) => p.installed && p.status == 'update_available').length;
       final launcherInfo = reg.launcher;
       final launcherChanged = _launcherUpdateInfo?.version != launcherInfo?.version ||
           _launcherUpdateInfo?.versionCode != launcherInfo?.versionCode ||
-          _launcherUpdateInfo?.status != launcherInfo?.status;
+          _launcherUpdateInfo?.status != launcherInfo?.status ||
+          _launcherUpdateInfo?.changelog != launcherInfo?.changelog;
       if (_smapiUpdateAvailable != smapiHasUpdate ||
           _pluginUpdateCount != pluginUpdates ||
           _latestSmapiVersion != smapiLatest ||
@@ -358,17 +375,17 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
           !_launcherUpdatePromptShown &&
           (launcherInfo.versionCode <= 0 ||
               launcherInfo.versionCode != _settings.ignoredLauncherVersionCode)) {
-        _launcherUpdatePromptShown = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final navCtx = _navKey.currentContext;
-          if (!mounted || navCtx == null) return;
+          if (!mounted || revision != _localeRevision || navCtx == null || _launcherUpdatePromptShown) return;
+          _launcherUpdatePromptShown = true;
           showLauncherUpdateDialog(
             navCtx,
             info: launcherInfo,
             allowIgnore: true,
             onIgnoreVersion: (code) async {
-              await _saveSettings(_settings.copyWith(ignoredLauncherVersionCode: code));
-              _showToast('已忽略 v${launcherInfo.version}，可在「关于软件」随时更新');
+              if (await _saveSettings((s) => s.copyWith(ignoredLauncherVersionCode: code)) == null) return;
+              _showToast(l10n.launcherSkipped(launcherInfo.version));
             },
             onToast: _showToast,
           );
@@ -377,7 +394,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     } catch (_) {
       // Silent failure on offline / timeout — never disturb the user
     } finally {
-      _silentChecking = false;
+      if (_checkingLocale == revision) _checkingLocale = null;
     }
   }
 
@@ -397,7 +414,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
           }
         });
         if (p.error != null && p.error!.isNotEmpty) {
-          _showToast('启动失败：${p.error}');
+          _showToast(l10n.launchFailed(p.error!));
         }
         break;
       case 'importProgress':
@@ -444,17 +461,14 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
         final cs = Theme.of(ctx).colorScheme;
         return AlertDialog(
           icon: Icon(Icons.warning_amber_rounded, color: cs.error, size: 32),
-          title: const Text('不支持旧版 XNB Mod'),
+          title: Text(l10n.legacyXnbModsUnsupported),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  '检测到旧版 XNB 替换文件，已拒绝安装。\n\n'
-                  '自《星露谷物语》1.4 起，通过直接替换游戏 .xnb 文件修改内容的方式已被 Content Patcher（CP）内容包替代。'
-                  '旧版 XNB 文件既无法在 SMAPI 模组目录生效，也容易引发版本冲突或闪退。\n\n'
-                  '建议改用带有 manifest.json 的 CP（Content Patcher）版 Mod。',
+                Text(
+                  l10n.legacyXnbDetail,
                 ),
                 if (files.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -469,7 +483,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '已拦截的文件（${files.length}）：',
+                          l10n.blockedFiles(files.length),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
@@ -493,7 +507,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                           Padding(
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
-                              '…等共 ${files.length} 个文件',
+                              l10n.totalFiles(files.length),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: cs.onSurfaceVariant,
@@ -510,7 +524,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
           actions: [
             FilledButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('我知道了'),
+              child: Text(l10n.gotIt),
             ),
           ],
         );
@@ -522,7 +536,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     final navCtx = _navKey.currentContext;
     if (navCtx == null || !mounted) return;
     final pendingId = (payload['pendingId'] ?? '').toString();
-    final sourceName = (payload['sourceName'] ?? '汉化包').toString();
+    final sourceName = (payload['sourceName'] ?? l10n.translationPack).toString();
     final fileCount = (payload['fileCount'] as num?)?.toInt() ?? 1;
     final rawCandidates = (payload['candidates'] as List? ?? const [])
         .whereType<Map>()
@@ -550,10 +564,10 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     try {
       final res = await LauncherApi.instance.mods.applyPendingTranslation(pendingId, chosenUniqueId);
       final targetName = (res['targetName'] ?? chosenUniqueId).toString();
-      _showToast('已为「$targetName」应用汉化');
+      _showToast(l10n.appliedTranslationTo(targetName));
       await _refreshAll();
     } catch (e) {
-      _showToast('应用汉化失败：${formatRpcError(e)}');
+      _showToast(l10n.couldNotApplyTranslation(formatRpcError(e, l10n)));
     }
   }
 
@@ -563,13 +577,27 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     final profileMap = payload['profile'] is Map
         ? Map<String, dynamic>.from(payload['profile'] as Map)
         : const <String, dynamic>{};
-    final profileName = (profileMap['name'] ?? '导入的方案').toString();
+    final profileName = (profileMap['name'] ?? l10n.importedProfile).toString();
     final matchedCount = (payload['matchedCount'] as num?)?.toInt() ?? 0;
     final rawMissing = (payload['missingMods'] as List? ?? const [])
         .whereType<Map>()
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
-    if (rawMissing.isEmpty) return;
+    final hasExtras = payload['hasExtras'] == true;
+    if (rawMissing.isEmpty && !hasExtras) return;
+    final summary = hasExtras ? profileExtrasSummary(l10n, payload) : '';
+    if (rawMissing.isEmpty) {
+      await showDialog<void>(
+        context: navCtx,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(profileName),
+          content: Text(summary),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.ok))],
+        ),
+      );
+      return;
+    }
 
     await showModalBottomSheet<void>(
       context: navCtx,
@@ -579,7 +607,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, 2, 20, sheetBottomPadding(ctx)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -601,14 +629,14 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '方案「$profileName」缺少 ${rawMissing.length} 个模组',
+                          l10n.missingProfileMods(profileName, rawMissing.length),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '本机已有 $matchedCount 个，请补装下面这些模组（或让好友用「打包模组一起分享」）',
+                          l10n.installMissingMods(matchedCount),
                           style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                         ),
                       ],
@@ -617,8 +645,8 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                 ],
               ),
               const SizedBox(height: 12),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.42),
+              if (hasExtras) Text(summary),
+              Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
                   physics: const BouncingScrollPhysics(),
@@ -699,19 +727,19 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                           final uid = (m['uniqueId'] ?? '').toString();
                           return '${e.key + 1}. $n${v.isNotEmpty ? ' (v$v)' : ''}${uid.isNotEmpty && uid != n ? ' [$uid]' : ''}';
                         }).join('\n');
-                        final text = '方案「$profileName」缺少的模组清单：\n$lines';
+                        final text = l10n.missingModList(profileName, lines);
                         await LauncherApi.instance.system.copyText(text);
-                        _showToast('已复制缺失模组清单');
+                        _showToast(l10n.missingModsCopied);
                       },
                       icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: const Text('复制清单'),
+                      label: Text(l10n.copyList),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: const Text('知道了'),
+                      child: Text(l10n.ok),
                     ),
                   ),
                 ],
@@ -723,20 +751,37 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _saveSettings(LauncherSettings updated) async {
-    setState(() => _settings = updated);
-    try {
-      await LauncherApi.instance.system.saveSettings(updated);
-    } catch (e) {
-      _showToast('保存设置失败：${formatRpcError(e)}');
-    }
+  Future<void> _refreshLocalizedData() {
+    _localeRevision++;
+    setState(() {
+      _diag = null;
+      _launcherUpdateInfo = null;
+    });
+    return _refreshAll();
+  }
+
+  Future<LauncherSettings?> _saveSettings(SettingsEdit edit) {
+    return _pendingSave = _pendingSave.then((_) async {
+      try {
+        final updated = edit(_settings);
+        await LauncherApi.instance.system.saveSettings(updated);
+        if (!mounted) return null;
+        final languageChanged = updated.language != _settings.language;
+        setState(() => _settings = updated);
+        if (languageChanged) unawaited(_refreshLocalizedData());
+        return updated;
+      } catch (e) {
+        if (mounted) _showToast(l10n.saveSettingsFailed(formatRpcError(e, l10n)));
+        return null;
+      }
+    });
   }
 
   Future<void> _launchGame({String? profileId, String? saveFolderName}) async {
     if (_launching) return;
     setState(() {
       _launching = true;
-      _progress = const LaunchProgress(message: '正在准备启动游戏...', percent: 5);
+      _progress = LaunchProgress(message: l10n.preparingToLaunch, percent: 5);
     });
     try {
       LaunchCompatCheckResult? compat;
@@ -752,11 +797,13 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
 
       var disableCriticalMods = false;
       if (compat != null && compat.hasCritical) {
+        final dialogHostContext = _navKey.currentContext;
+        if (dialogHostContext == null || !dialogHostContext.mounted) return;
         final mods = compat.mods;
         final choice = await showDialog<bool>(
-          context: context,
+          context: dialogHostContext,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('检测到高危不兼容模组'),
+            title: Text(l10n.modsMayCrashTheGame),
             scrollable: true,
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -773,9 +820,9 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('取消')),
-              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('仍要启动')),
-              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('禁用并启动')),
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(l10n.cancel)),
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(l10n.launchAnyway)),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: Text(l10n.disableAndPlay)),
             ],
           ),
         );
@@ -801,7 +848,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
           _launching = false;
           _progress = null;
         });
-        _showToast('启动失败：${formatRpcError(e)}');
+        _showToast(l10n.launchFailed(formatRpcError(e, l10n)));
       }
     }
   }
@@ -811,13 +858,13 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       final exists = await LauncherApi.instance.mods.modDirectoryExists(path);
       if (!mounted) return;
       if (!exists) {
-        _showToast('该模组目录已不存在');
+        _showToast(l10n.modFolderNoLongerExists);
         return;
       }
       setState(() => _tabIndex = 0);
       await _modsKey.currentState?.revealMod(path);
     } catch (e) {
-      if (mounted) _showToast('查看模组失败：${formatRpcError(e)}');
+      if (mounted) _showToast(l10n.couldNotOpenMod(formatRpcError(e, l10n)));
     }
   }
 
@@ -837,7 +884,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     if (_lastBackAt == null || now.difference(_lastBackAt!) > const Duration(seconds: 2)) {
       _lastBackAt = now;
       LauncherApi.instance.haptic();
-      _showToast('再按一次返回退出');
+      _showToast(l10n.pressBackAgainToExit);
     } else {
       SystemNavigator.pop();
     }
@@ -893,12 +940,21 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     return MaterialApp(
       title: 'ReSDW Launcher',
       debugShowCheckedModeBanner: false,
+      locale: _settings.language == 'system'
+          ? null
+          : resolveLauncherLocale(_settings.language, null),
+      supportedLocales: launcherLocales,
+      // Flutter also caches the platform result while locale is overridden.
+      // Manual locales are already resolved and carry their own script.
+      localeResolutionCallback: (locale, _) =>
+          resolveLauncherLocale('system', locale),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
       navigatorKey: _navKey,
       scaffoldMessengerKey: _messengerKey,
       theme: buildMd3Theme(scheme),
       home: !_bootstrapped
           ? const AmbientGlassBackdrop(
-              child: SizedBox.expand(),
+              child: Center(child: CircularProgressIndicator()),
             )
           : !_settings.onboardingCompleted
               ? OnboardingPage(
@@ -908,7 +964,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                   onRefreshStatus: _refreshAll,
                   onSaveSettings: _saveSettings,
                   onComplete: () async {
-                    await _saveSettings(_settings.copyWith(onboardingCompleted: true));
+                    await _saveSettings((s) => s.copyWith(onboardingCompleted: true));
                   },
                 )
               : PopScope(
@@ -952,14 +1008,24 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                       if (_status == null)
                         Center(
                           child: _primaryLoadFailed
-                              ? FilledButton(
-                                  onPressed: _refreshAll,
-                                  child: const Text('重新读取启动状态'),
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                                  child: ResponsiveCenter(
+                                    maxWidth: 480,
+                                    child: ErrorBanner(
+                                      title: l10n.couldNotLoadGameStatus,
+                                      subtitle: l10n.retryStatusHint,
+                                      actionLabel: l10n.retry,
+                                      onAction: _refreshAll,
+                                    ),
+                                  ),
                                 )
-                              : const SizedBox.shrink(),
+                              : const CircularProgressIndicator(),
                         )
                       else
                         StartPage(
+                          visible: _tabIndex == 2,
+                          remoteCoopEnabled: _settings.enableRemoteCoop,
                           status: _status,
                           mods: _mods,
                           profiles: _profiles,
@@ -1066,7 +1132,7 @@ class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerS
         20,
         2,
         20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
+        sheetBottomPadding(context),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1088,13 +1154,13 @@ class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerS
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      '选择要汉化的模组',
+                    Text(
+                      context.l10n.chooseAModToTranslate,
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '「${widget.sourceName}」（${widget.fileCount} 个文件），请点选目标模组',
+                      context.l10n.chooseTranslationTarget(widget.sourceName, widget.fileCount),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
@@ -1105,15 +1171,10 @@ class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerS
             ],
           ),
           const SizedBox(height: 12),
-          TextField(
+          LauncherSearchField(
             controller: _searchCtrl,
+            hintText: context.l10n.installedModSearchHint,
             onChanged: (v) => setState(() => _query = v),
-            decoration: InputDecoration(
-              hintText: '搜索已安装的模组名称或 ID…',
-              prefixIcon: const Icon(Icons.search_rounded, size: 20),
-              isDense: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-            ),
           ),
           const SizedBox(height: 10),
           ConstrainedBox(
@@ -1123,7 +1184,7 @@ class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerS
                     padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Center(
                       child: Text(
-                        '未找到匹配的已安装模组',
+                        context.l10n.noMatchingInstalledMods,
                         style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                       ),
                     ),
@@ -1140,60 +1201,54 @@ class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerS
                       final reason = (c['reason'] ?? '').toString();
                       final score = (c['score'] as num?)?.toDouble() ?? 0.0;
                       return GlassSurfaceCard(
-                        borderRadius: 14,
-                        padding: EdgeInsets.zero,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => Navigator.pop(context, uid),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        uid,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontFamily: 'monospace',
-                                          color: cs.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
+                        borderRadius: 16,
+                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                        onTap: () => Navigator.pop(context, uid),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                                   ),
-                                ),
-                                if (score >= 0.45 && reason.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: cs.secondaryContainer,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      reason,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: cs.onSecondaryContainer,
-                                      ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    uid,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontFamily: 'monospace',
+                                      color: cs.onSurfaceVariant,
                                     ),
                                   ),
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
+                            if (score >= 0.45 && reason.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: cs.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  reason,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: cs.onSecondaryContainer,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       );
                     },
@@ -1367,14 +1422,14 @@ class _ImportProgressBanner extends StatelessWidget {
     final pct = progress.percent.clamp(0, 100);
     final determinate = pct > 0 && pct <= 100;
     final batchPrefix = progress.totalFiles > 1
-        ? '（${progress.fileIndex}/${progress.totalFiles}）'
+        ? context.l10n.batchSuffix(progress.fileIndex, progress.totalFiles)
         : '';
     final title = progress.fileName.isNotEmpty
-        ? '正在导入$batchPrefix：${progress.fileName}'
-        : '正在导入压缩包$batchPrefix';
+        ? context.l10n.importingFile(batchPrefix, progress.fileName)
+        : context.l10n.importingArchive(batchPrefix);
     final detail = progress.message.isNotEmpty
         ? progress.message
-        : '正在处理压缩包内容…';
+        : context.l10n.processingArchive;
 
     return Material(
       key: const ValueKey('import-progress-banner'),
@@ -1461,7 +1516,7 @@ class _ImportProgressBanner extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              '大型压缩包解压耗时较长，请耐心等待，期间请勿关闭启动器',
+              context.l10n.largeArchiveHint,
               style: TextStyle(
                 fontSize: 11,
                 color: cs.onSurfaceVariant.withValues(alpha: 0.85),
@@ -1473,6 +1528,14 @@ class _ImportProgressBanner extends StatelessWidget {
     );
   }
 }
+
+List<(IconData, IconData, String)> _navigationItems(AppLocalizations l10n) => [
+    (Icons.extension_outlined, Icons.extension_rounded, l10n.navMods),
+    (Icons.archive_outlined, Icons.archive_rounded, l10n.saves),
+    (Icons.play_arrow_outlined, Icons.play_arrow_rounded, l10n.play),
+    (Icons.memory_outlined, Icons.memory_rounded, 'SMAPI'),
+    (Icons.tune_outlined, Icons.tune_rounded, l10n.settings),
+  ];
 
 class _ClassicCapsuleBar extends StatelessWidget {
   final int selectedIndex;
@@ -1491,16 +1554,9 @@ class _ClassicCapsuleBar extends StatelessWidget {
     required this.onSelected,
   });
 
-  static const _items = [
-    (Icons.extension_outlined, Icons.extension_rounded, 'Mod'),
-    (Icons.archive_outlined, Icons.archive_rounded, '存档'),
-    (Icons.play_arrow_outlined, Icons.play_arrow_rounded, '启动'),
-    (Icons.memory_outlined, Icons.memory_rounded, 'SMAPI'),
-    (Icons.tune_outlined, Icons.tune_rounded, '设置'),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final items = _navigationItems(context.l10n);
     final cs = Theme.of(context).colorScheme;
 
     return Padding(
@@ -1525,7 +1581,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
         ),
         child: LayoutBuilder(
               builder: (context, constraints) {
-                final slotWidth = constraints.maxWidth / _items.length;
+                final slotWidth = constraints.maxWidth / items.length;
                 return Stack(
                   children: [
                     // Smooth horizontal sliding MD3 capsule indicator
@@ -1545,7 +1601,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
                     ),
                     Row(
                       children: [
-                        for (var i = 0; i < _items.length; i++)
+                        for (var i = 0; i < items.length; i++)
                           Expanded(
                             child: InkWell(
                               borderRadius: BorderRadius.circular(26),
@@ -1562,7 +1618,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
                                             count: issueCount,
                                             maxCount: 99,
                                             child: Icon(
-                                              i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                                              i == selectedIndex ? items[i].$2 : items[i].$1,
                                               size: 21,
                                               color: i == selectedIndex
                                                   ? cs.onPrimaryContainer
@@ -1574,7 +1630,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
                                             ? Badge(
                                                 smallSize: 7,
                                                 child: Icon(
-                                                  i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                                                  i == selectedIndex ? items[i].$2 : items[i].$1,
                                                   size: 21,
                                                   color: i == selectedIndex
                                                       ? cs.onPrimaryContainer
@@ -1582,7 +1638,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
                                                 ),
                                               )
                                             : Icon(
-                                                i == selectedIndex ? _items[i].$2 : _items[i].$1,
+                                                i == selectedIndex ? items[i].$2 : items[i].$1,
                                                 size: 21,
                                                 color: i == selectedIndex
                                                     ? cs.onPrimaryContainer
@@ -1599,7 +1655,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
                                           ? cs.onPrimaryContainer
                                           : cs.onSurfaceVariant,
                                     ),
-                                    child: Text(_items[i].$3),
+                                    child: Text(items[i].$3, maxLines: 1, overflow: TextOverflow.ellipsis),
                                   ),
                                 ],
                               ),
@@ -1632,27 +1688,23 @@ class _AdaptiveSideRail extends StatelessWidget {
     required this.onSelected,
   });
 
-  static const _items = [
-    (Icons.extension_outlined, Icons.extension_rounded, 'Mod'),
-    (Icons.archive_outlined, Icons.archive_rounded, '存档'),
-    (Icons.play_arrow_outlined, Icons.play_arrow_rounded, '启动'),
-    (Icons.memory_outlined, Icons.memory_rounded, 'SMAPI'),
-    (Icons.tune_outlined, Icons.tune_rounded, '设置'),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final items = _navigationItems(context.l10n);
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final pad = MediaQuery.of(context).padding;
+    final availHeight = MediaQuery.sizeOf(context).height - pad.top - pad.bottom;
+    final compact = availHeight < 440;
+    final outerVPad = compact ? 8.0 : 16.0;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(pad.left + 14, pad.top + 16, 6, pad.bottom + 16),
+      padding: EdgeInsets.fromLTRB(pad.left + 14, pad.top + outerVPad, 6, pad.bottom + outerVPad),
       child: Container(
         width: 82,
         decoration: BoxDecoration(
           color: cs.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(compact ? 24 : 28),
           border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45), width: 1.0),
           boxShadow: [
             BoxShadow(
@@ -1662,36 +1714,39 @@ class _AdaptiveSideRail extends StatelessWidget {
             ),
           ],
         ),
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+        padding: EdgeInsets.symmetric(vertical: compact ? 8 : 14, horizontal: compact ? 6 : 8),
         child: Column(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Image.asset(
-                'assets/icons/app_icon.png',
-                width: 42,
-                height: 42,
-                fit: BoxFit.cover,
+            if (!compact) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(
+                  'assets/icons/app_icon.png',
+                  width: 42,
+                  height: 42,
+                  fit: BoxFit.cover,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
+            ],
             Expanded(
               child: Center(
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (var i = 0; i < _items.length; i++) ...[
+                      for (var i = 0; i < items.length; i++) ...[
                         _RailItem(
-                          icon: i == selectedIndex ? _items[i].$2 : _items[i].$1,
-                          label: _items[i].$3,
+                          icon: i == selectedIndex ? items[i].$2 : items[i].$1,
+                          label: items[i].$3,
                           selected: i == selectedIndex,
+                          compact: compact,
                           badgeCount: i == 0 ? issueCount : 0,
                           showDot: (i == 3 && hasSmapiUpdates) ||
                               (i == 4 && hasSettingsUpdates),
                           onTap: () => onSelected(i),
                         ),
-                        if (i < _items.length - 1) const SizedBox(height: 8),
+                        if (i < items.length - 1) SizedBox(height: compact ? 4 : 8),
                       ],
                     ],
                   ),
@@ -1709,6 +1764,7 @@ class _RailItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
+  final bool compact;
   final int badgeCount;
   final bool showDot;
   final VoidCallback onTap;
@@ -1717,6 +1773,7 @@ class _RailItem extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.selected,
+    required this.compact,
     required this.badgeCount,
     required this.showDot,
     required this.onTap,
@@ -1726,7 +1783,7 @@ class _RailItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final fg = selected ? cs.onPrimaryContainer : cs.onSurfaceVariant;
-    Widget iconWidget = Icon(icon, size: 22, color: fg);
+    Widget iconWidget = Icon(icon, size: compact ? 20 : 22, color: fg);
     if (badgeCount > 0) {
       iconWidget = Badge.count(count: badgeCount, maxCount: 99, child: iconWidget);
     } else if (showDot) {
@@ -1735,23 +1792,24 @@ class _RailItem extends StatelessWidget {
 
     return Material(
       color: selected ? cs.primaryContainer : Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(compact ? 16 : 18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: SizedBox(
           width: double.infinity,
-          height: 56,
+          height: compact ? 48 : 56,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               iconWidget,
-              const SizedBox(height: 3),
+              SizedBox(height: compact ? 2 : 3),
               Text(
                 label,
                 maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: compact ? 10.5 : 11,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: fg,
                 ),

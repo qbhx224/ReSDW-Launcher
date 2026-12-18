@@ -1,6 +1,7 @@
 using Android.App;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.UI.Rpc;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.UI;
 
@@ -36,13 +37,14 @@ public sealed class RpcDispatcher
 
     public Task<object?> DispatchAsync(string method, JObject payload)
     {
+        if (method.StartsWith("coop.", StringComparison.Ordinal)) return CoopRpcHandler.DispatchAsync(_platform.HostActivity, method, payload);
         if (_mods.TryDispatch(method, payload, out var modsTask)) return modsTask;
         if (_saves.TryDispatch(method, payload, out var savesTask)) return savesTask;
         if (_smapi.TryDispatch(method, payload, out var smapiTask)) return smapiTask;
         if (_screenKey.TryDispatch(method, payload, out var screenKeyTask)) return screenKeyTask;
         if (_system.TryDispatch(method, payload, out var sysTask)) return sysTask;
 
-        throw new RpcException("UNKNOWN_METHOD", $"Unknown RPC method: {method}");
+        throw new RpcException("UNKNOWN_METHOD", HostStrings.Format("rpc.unknown", method));
     }
 
     public void ImportFromContentUris(List<Android.Net.Uri> uris, string importKind) =>

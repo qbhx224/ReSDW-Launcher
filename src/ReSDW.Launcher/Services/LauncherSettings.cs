@@ -5,6 +5,15 @@ namespace ReSDW.Launcher.Services;
 
 public sealed class LauncherSettings
 {
+    private string _language = "system";
+
+    [JsonProperty("language")]
+    public string Language
+    {
+        get => _language;
+        set => _language = value is "zh_Hans" or "zh_Hant" or "en" ? value : "system";
+    }
+
     [JsonProperty("theme")]
     public string Theme { get; set; } = "bay"; // bay | lava | md3
 
@@ -37,6 +46,9 @@ public sealed class LauncherSettings
 
     [JsonProperty("ignoredLauncherVersionCode")]
     public int IgnoredLauncherVersionCode { get; set; } = 0;
+
+    [JsonProperty("enableRemoteCoop")]
+    public bool EnableRemoteCoop { get; set; } = false;
 
     public static LauncherSettings Load()
     {

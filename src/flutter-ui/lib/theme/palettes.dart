@@ -368,6 +368,10 @@ ThemeData buildMd3Theme(ColorScheme scheme) {
         borderRadius: inputBorderRadius,
         borderSide: BorderSide(color: scheme.outlineVariant),
       ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: inputBorderRadius,
+        borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45)),
+      ),
       focusedBorder: OutlineInputBorder(
         borderRadius: inputBorderRadius,
         borderSide: BorderSide(color: scheme.primary, width: 1.6),
@@ -436,6 +440,17 @@ ThemeData buildMd3Theme(ColorScheme scheme) {
     chipTheme: ChipThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       selectedColor: scheme.primaryContainer,
+      checkmarkColor: scheme.onPrimaryContainer,
+      labelStyle: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w500,
+        color: WidgetStateColor.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return scheme.onPrimaryContainer;
+          }
+          return scheme.onSurface;
+        }),
+      ),
       side: BorderSide(
         color: scheme.outlineVariant.withValues(alpha: 0.65),
         width: 1.0,

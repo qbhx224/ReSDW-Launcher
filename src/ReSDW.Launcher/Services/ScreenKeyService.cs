@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -84,7 +85,7 @@ public static class ScreenKeyService
 
     private static string RequireScreenKeyDir() =>
         ModFixService.FindPluginDirectory("ScreenKeyOverlay")
-        ?? throw new FileNotFoundException("未安装「屏幕快捷键」兼容性补丁");
+        ?? throw new FileNotFoundException(HostStrings.Get("keys.missing"));
 
     private sealed class ScreenKeyPluginMeta
     {
@@ -181,6 +182,7 @@ public static class ScreenKeyService
             config = LoadOrCreateConfig(pluginDir, meta);
             presets = LoadAllPresets(pluginDir, meta);
         }
+        LocalizePresetsForDisplay(presets);
         var discovered = DiscoverInstalledModHotkeys();
         return new
         {
@@ -286,7 +288,7 @@ public static class ScreenKeyService
         var meta = LoadScreenKeyMeta(pluginDir);
         string cleanName = (name ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(cleanName))
-            throw new ArgumentException("请输入方案名称");
+            throw new ArgumentException(HostStrings.Get("keys.name"));
 
         JArray buttons = CreateStarterButtons();
         if (!string.IsNullOrWhiteSpace(copyFromPresetId))
@@ -303,8 +305,8 @@ public static class ScreenKeyService
             ["SchemaVersion"] = 1,
             ["Id"] = newId,
             ["Name"] = cleanName,
-            ["Author"] = "玩家自定义",
-            ["Description"] = "自定义游戏内屏幕快捷键方案",
+            ["Author"] = HostStrings.Get("keys.author"),
+            ["Description"] = HostStrings.Get("keys.description"),
             ["TargetMods"] = new JArray(),
             ["Buttons"] = buttons
         };
@@ -318,6 +320,15 @@ public static class ScreenKeyService
             return saved;
         }
     }
+
+    internal static JObject? ReadProfilePreset(string? presetId) =>
+        WithInstalledScreenKey<JObject?>(null, dir =>
+            FindPresetPath(dir, presetId) is { } path && new FileInfo(path).Length <= 2 * 1024 * 1024
+                ? PluginConfigService.TryParseJsonFile(path) : null);
+
+    internal static JObject? DecodeProfilePreset(string code) =>
+        ModFixService.FindPluginDirectory("ScreenKeyOverlay") is { } dir
+            ? DecodePresetShareCode(code, LoadScreenKeyMeta(dir).ShareCodePrefix) : null;
 
     public static JObject ImportShareCode(string shareCode)
     {
@@ -352,7 +363,7 @@ public static class ScreenKeyService
             var meta = LoadScreenKeyMeta(pluginDir);
             string safeId = SanitizePresetId(presetId);
             if (string.IsNullOrEmpty(safeId) || meta.ProtectedPresetIds.Contains(safeId))
-                throw new InvalidOperationException("不能删除受保护的默认预设");
+                throw new InvalidOperationException(HostStrings.Get("keys.protected"));
 
             DeletePreset(pluginDir, meta, safeId, FindPresetPath(pluginDir, safeId));
         }
@@ -409,7 +420,7 @@ public static class ScreenKeyService
         new JObject
         {
             ["Id"] = "builtin-emote",
-            ["Label"] = "表情",
+            ["Label"] = HostStrings.Get("keys.emote"),
             ["Keys"] = new JArray("Y"),
             ["Mode"] = "Tap",
             ["OnlyWhenModLoaded"] = false,
@@ -422,7 +433,7 @@ public static class ScreenKeyService
         new JObject
         {
             ["Id"] = "builtin-smapi-cmd",
-            ["Label"] = "命令",
+            ["Label"] = HostStrings.Get("keys.command"),
             ["Keys"] = new JArray("SMAPI_COMMAND"),
             ["Mode"] = "Tap",
             ["OnlyWhenModLoaded"] = false,
@@ -556,7 +567,75 @@ public static class ScreenKeyService
         }
     }
 
-    private static string ProfilePresetDescription(string profileName) => $"与模组方案「{profileName}」自动关联";
+    private static string ProfilePresetDescription(string profileName) => HostStrings.Format("keys.linked", profileName);
+
+    internal static void LocalizePresetsForDisplay(List<JObject> presets)
+    {
+        var allLanguages = Enum.GetValues<HostLanguage>();
+        string currentDefaultName = HostStrings.Get("profile.default");
+        var defaultProfileNames = allLanguages
+            .Select(lang => HostStrings.Get(lang, "profile.default"))
+            .Concat(["默认方案", "預設方案", "Default", "Default Profile"])
+            .ToHashSet(StringComparer.Ordinal);
+        var legacyCommandLabels = allLanguages
+            .Select(lang => HostStrings.Get(lang, "keys.command"))
+            .Concat(["命令", "指令", "SMAPI 命令", "SMAPI 指令", "CMD"])
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var legacyEmoteLabels = allLanguages
+            .Select(lang => HostStrings.Get(lang, "keys.emote"))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var preset in presets)
+        {
+            string presetId = preset["Id"]?.ToString()?.Trim() ?? string.Empty;
+            string storedName = preset["Name"]?.ToString() ?? string.Empty;
+            string storedDesc = preset["Description"]?.ToString() ?? string.Empty;
+            string storedAuthor = preset["Author"]?.ToString() ?? string.Empty;
+
+            bool isDefaultProfilePreset =
+                string.Equals(presetId, DefaultProfilePresetId, StringComparison.OrdinalIgnoreCase)
+                || defaultProfileNames.Contains(storedName);
+            if (isDefaultProfilePreset)
+                preset["Name"] = currentDefaultName;
+
+            string displayName = preset["Name"]?.ToString() ?? storedName;
+
+            if (allLanguages.Any(lang => storedDesc == HostStrings.Get(lang, "keys.defaultDescription"))
+                || storedDesc.StartsWith("Includes Emote and SMAPI Command.", StringComparison.Ordinal))
+            {
+                preset["Description"] = HostStrings.Get("keys.defaultDescription");
+            }
+            else if (allLanguages.Any(lang => storedDesc == HostStrings.Get(lang, "keys.description")))
+            {
+                preset["Description"] = HostStrings.Get("keys.description");
+            }
+            else if (!string.IsNullOrEmpty(storedDesc))
+            {
+                var candidateNames = new HashSet<string>(StringComparer.Ordinal) { displayName, storedName };
+                if (isDefaultProfilePreset)
+                {
+                    foreach (string name in defaultProfileNames)
+                        candidateNames.Add(name);
+                }
+                if (allLanguages.Any(lang => candidateNames.Any(name => storedDesc == HostStrings.Format(lang, "keys.linked", name))))
+                    preset["Description"] = ProfilePresetDescription(displayName);
+            }
+
+            if (allLanguages.Any(lang => storedAuthor == HostStrings.Get(lang, "keys.author")))
+                preset["Author"] = HostStrings.Get("keys.author");
+
+            if (preset["Buttons"] is not JArray buttons) continue;
+            foreach (var button in buttons.OfType<JObject>())
+            {
+                string btnId = button["Id"]?.ToString() ?? string.Empty;
+                string label = button["Label"]?.ToString()?.Trim() ?? string.Empty;
+                if (btnId == "builtin-emote" && (label.Length == 0 || legacyEmoteLabels.Contains(label)))
+                    button["Label"] = HostStrings.Get("keys.emote");
+                else if (btnId == "builtin-smapi-cmd" && (label.Length == 0 || legacyCommandLabels.Contains(label)))
+                    button["Label"] = HostStrings.Get("keys.command");
+            }
+        }
+    }
 
     private static string? FindPresetPath(string pluginDir, string? presetId)
     {
@@ -622,7 +701,7 @@ public static class ScreenKeyService
         string prefix = expectedPrefix ?? DefaultSharePrefix;
         string trimmed = (shareCode ?? string.Empty).Trim();
         if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            throw new FormatException($"分享码格式不正确，应以 {prefix} 开头");
+            throw new FormatException(HostStrings.Format("keys.prefix", prefix));
 
         string payload = trimmed[prefix.Length..].Trim()
             .Replace('-', '+')
@@ -630,18 +709,25 @@ public static class ScreenKeyService
         int mod = payload.Length % 4;
         if (mod == 2) payload += "==";
         else if (mod == 3) payload += "=";
-        else if (mod == 1) throw new FormatException("分享码长度无效");
+        else if (mod == 1) throw new FormatException(HostStrings.Get("keys.length"));
 
         byte[] compressed = Convert.FromBase64String(payload);
         using var input = new MemoryStream(compressed);
         using var deflate = new DeflateStream(input, CompressionMode.Decompress);
         using var output = new MemoryStream();
-        deflate.CopyTo(output);
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = deflate.Read(buffer)) > 0)
+        {
+            if (output.Length + read > 2 * 1024 * 1024)
+                throw new FormatException(HostStrings.Get("keys.length"));
+            output.Write(buffer, 0, read);
+        }
 
         string json = Encoding.UTF8.GetString(output.ToArray());
         var obj = JObject.Parse(json);
         if (obj["Buttons"] is not JArray)
-            throw new FormatException("分享码中缺少有效的按键列表");
+            throw new FormatException(HostStrings.Get("keys.invalid"));
         return obj;
     }
 
@@ -932,7 +1018,7 @@ public static class ScreenKeyService
     private static string FormatFieldDisplayName(string fieldName)
     {
         string leaf = LeafSegment(fieldName).Trim();
-        if (string.IsNullOrEmpty(leaf)) return "快捷键";
+        if (string.IsNullOrEmpty(leaf)) return HostStrings.Get("keys.shortcut");
         string cleaned = Regex.Replace(leaf, "(Keybind|Keybinds|Hotkey|Hotkeys|Key|Keys|Button)$", "", RegexOptions.IgnoreCase).Trim('_', '-', ' ');
         if (string.IsNullOrEmpty(cleaned)) cleaned = leaf;
         cleaned = Regex.Replace(cleaned, "([a-z0-9])([A-Z])", "$1 $2");
@@ -944,7 +1030,7 @@ public static class ScreenKeyService
     {
         string clean = (displayName ?? "").Trim();
         if (string.IsNullOrEmpty(clean))
-            return keys.Length > 0 ? keys[0] : "键";
+            return keys.Length > 0 ? keys[0] : HostStrings.Get("keys.key");
         bool hasCjk = clean.Any(ch => ch >= 0x4E00 && ch <= 0x9FFF);
         if (hasCjk)
             return clean.Length <= 3 ? clean : clean[..2];

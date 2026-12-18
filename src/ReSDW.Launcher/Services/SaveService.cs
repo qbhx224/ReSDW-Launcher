@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml.Linq;
 using Newtonsoft.Json;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -57,7 +58,7 @@ public static class SaveService
         if (Directory.Exists(primary)) return primary;
         string hidden = PathsConfig.ResolveSafeChild(PathsConfig.HiddenSavesDir, folderName);
         if (Directory.Exists(hidden)) return hidden;
-        throw new DirectoryNotFoundException($"存档目录不存在: {folderName}");
+        throw new DirectoryNotFoundException(HostStrings.Format("save.noFolder", folderName));
     }
 
     public static List<SaveItemDto> ListSaves()
@@ -190,14 +191,14 @@ public static class SaveService
         using var zip = ZipFile.OpenRead(zipPath);
         var meta = zip.GetEntry("resdw-backup.json");
         if (meta is null || meta.Length == 0)
-            throw new InvalidDataException("备份压缩包校验失败：缺少有效的元数据文件");
+            throw new InvalidDataException(HostStrings.Get("save.metadata"));
 
         if (!string.IsNullOrWhiteSpace(saveFolderName))
         {
             var infoEntry = zip.GetEntry($"{saveFolderName}/SaveGameInfo");
             var mainEntry = zip.GetEntry($"{saveFolderName}/{saveFolderName}");
             if (infoEntry is null || infoEntry.Length == 0 || mainEntry is null || mainEntry.Length == 0)
-                throw new InvalidDataException($"备份压缩包校验失败：存档 {saveFolderName} 缺少主文件或 SaveGameInfo");
+                throw new InvalidDataException(HostStrings.Format("save.incomplete", saveFolderName));
         }
     }
 
@@ -347,11 +348,11 @@ public static class SaveService
     {
         string zipPath = PathsConfig.ResolveSafeChild(PathsConfig.BackupsDir, backupFileName);
         if (!File.Exists(zipPath))
-            throw new FileNotFoundException($"找不到备份文件: {backupFileName}");
+            throw new FileNotFoundException(HostStrings.Format("save.backupMissing", backupFileName));
 
         var meta = ReadBackupMetadata(zipPath);
         if (meta != null && !string.Equals(meta.Type, "save", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"该备份类型为 '{meta.Type}'，不能作为存档恢复");
+            throw new InvalidOperationException(HostStrings.Format("save.wrongType", meta.Type));
 
         // Explicit restore allows overwriting target save cleanly via staging + backup rollback
         return ImportSaveZipInternal(zipPath, overwriteExisting: true).imported;
@@ -389,7 +390,7 @@ public static class SaveService
         try
         {
             // Support .zip, .7z, and .rar archives cleanly via staging extraction
-            onProgress?.Invoke("正在解压存档压缩包…", 30, 0, 0);
+            onProgress?.Invoke(HostStrings.Get("save.extracting"), 30, 0, 0);
             ArchiveExtractor.ExtractSafe(
                 zipPath,
                 stageDir,
@@ -398,11 +399,11 @@ public static class SaveService
                 {
                     int pct = total > 0 ? 30 + (int)Math.Round(done * 58.0 / total) : 55;
                     string msg = total > 0
-                        ? $"正在解压存档文件（{done} / {total}）…"
-                        : $"正在解压存档文件（已解压 {done} 个）…";
+                        ? HostStrings.Format("save.progress", done, total)
+                        : HostStrings.Format("save.extracted", done);
                     onProgress?.Invoke(msg, Math.Clamp(pct, 30, 88), done, total);
                 });
-            onProgress?.Invoke("正在写入存档目录…", 92, 0, 0);
+            onProgress?.Invoke(HostStrings.Get("save.writing"), 92, 0, 0);
 
             // Recursively locate every actual save folder (containing SaveGameInfo),
             // stripping any number of outer wrapper directories (e.g. "好友存档/FarmA_123/SaveGameInfo")
@@ -444,7 +445,7 @@ public static class SaveService
                 }
 
                 if (primaryExists && hiddenExists)
-                    throw new InvalidOperationException($"检测到同名存档同时存在于可见和隐藏目录中（{folderName}），已保留现场，请先处理重复存档后再恢复。");
+                    throw new InvalidOperationException(HostStrings.Format("save.duplicate", folderName));
 
                 string targetDir = hiddenExists && !primaryExists
                     ? destHidden
@@ -461,7 +462,7 @@ public static class SaveService
             }
 
             if (imported == 0 && skipped == 0 && invalidSaves.Count > 0)
-                throw new InvalidDataException($"以下存档缺少主存档文件或 SaveGameInfo，无法导入：{string.Join("、", invalidSaves)}");
+                throw new InvalidDataException(HostStrings.Format("save.cannotImport", string.Join(HostStrings.Get("import.separator"), invalidSaves)));
 
             if (importedFolders.Count > 0)
                 ModProfileService.MarkSavesAsKnown(importedFolders);
@@ -563,10 +564,10 @@ public static class SaveService
     public static void DeleteSave(string folderName)
     {
         if (string.IsNullOrWhiteSpace(folderName))
-            throw new ArgumentException("无效的存档名称");
+            throw new ArgumentException(HostStrings.Get("save.invalidName"));
         string saveDir = ResolveExistingSaveDir(folderName);
         if (!File.Exists(Path.Combine(saveDir, "SaveGameInfo")))
-            throw new InvalidOperationException($"拒绝删除不含 SaveGameInfo 的目录: {folderName}");
+            throw new InvalidOperationException(HostStrings.Format("save.unsafeDelete", folderName));
 
         Directory.Delete(saveDir, recursive: true);
         ModProfileService.RemoveSaveTracking(folderName);
@@ -575,10 +576,10 @@ public static class SaveService
     public static void DeleteBackup(string backupFileName)
     {
         if (string.IsNullOrWhiteSpace(backupFileName))
-            throw new ArgumentException("无效的备份文件名");
+            throw new ArgumentException(HostStrings.Get("save.invalidBackup"));
         string zipPath = PathsConfig.ResolveSafeChild(PathsConfig.BackupsDir, backupFileName);
         if (!File.Exists(zipPath))
-            throw new FileNotFoundException($"找不到备份文件: {backupFileName}");
+            throw new FileNotFoundException(HostStrings.Format("save.backupMissing", backupFileName));
         File.Delete(zipPath);
     }
 }

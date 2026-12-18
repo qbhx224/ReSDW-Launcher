@@ -45,7 +45,7 @@ void main() {
     await tester.pumpWidget(
       ReSdwApp(
         initialBootstrap: BootstrapState.fromJson({
-          'settings': {'onboardingCompleted': true},
+          'settings': {'onboardingCompleted': true, 'language': 'zh_Hans'},
           'snapshot': {
             'status': {
               'gameInstalled': true,

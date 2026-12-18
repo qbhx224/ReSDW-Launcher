@@ -46,21 +46,16 @@ class ModProfilesApi {
     });
   }
 
-  Future<({int modCount, int totalBytes})> getShareInfo(String profileId) async {
+  Future<ProfileBundleInfo> getShareInfo(String profileId) async {
     final info = await NativeBridge.instance.call('getModProfileShareInfo', {'profileId': profileId});
-    if (info is Map) {
-      return (
-        modCount: (info['modCount'] as num?)?.toInt() ?? 0,
-        totalBytes: (info['totalBytes'] as num?)?.toInt() ?? 0,
-      );
-    }
-    return (modCount: 0, totalBytes: 0);
+    return ProfileBundleInfo(info as Map);
   }
 
-  Future<String> exportAndShare(String profileId, {required bool includeMods}) async {
+  Future<String> exportAndShare(String profileId, {required bool includeMods, Map<String, dynamic>? options}) async {
     final res = await NativeBridge.instance.call('exportAndShareModProfile', {
       'profileId': profileId,
       'includeMods': includeMods,
+      'options': ?options,
     });
     return res is Map ? (res['fileName'] ?? '').toString() : '';
   }
@@ -79,4 +74,17 @@ class ModProfilesApi {
       'profileId': profileId,
     });
   }
+}
+
+class ProfileBundleInfo {
+  ProfileBundleInfo(Map info)
+      : modCount = info['modCount'] ?? 0,
+        totalBytes = info['totalBytes'] ?? 0,
+        presetBytes = info['presetBytes'] ?? 0,
+        pluginBytes = info['pluginBytes'] ?? 0,
+        pluginCount = info['pluginCount'] ?? 0,
+        saves = {for (final item in info['saves'] ?? []) item['folderName'] as String: item['bytes'] as int};
+
+  final int modCount, totalBytes, presetBytes, pluginBytes, pluginCount;
+  final Map<String, int> saves;
 }

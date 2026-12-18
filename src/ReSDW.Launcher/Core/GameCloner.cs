@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using ReSDW.Launcher.Game;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -17,7 +18,7 @@ public sealed class ClonerState
 /// </summary>
 public static class GameCloner
 {
-    private const string GameRunningMessage = "游戏正在后台运行，请先退出游戏后再修复或准备游戏文件";
+    private static string GameRunningMessage => HostStrings.Get("game.running");
 
     public static bool IsCloneUpToDate()
     {
@@ -59,7 +60,7 @@ public static class GameCloner
         StardewApkTool.Refresh();
 
         if (!StardewApkTool.IsInstalled)
-            throw new InvalidOperationException("未检测到《星露谷物语》，请先安装游戏本体");
+            throw new InvalidOperationException(HostStrings.Get("game.notInstalled"));
         if (!StardewApkTool.IsGameVersionSupported)
             throw new InvalidOperationException(StardewApkTool.BuildUnsupportedMessage());
 
@@ -67,16 +68,16 @@ public static class GameCloner
         if (needsClone)
         {
             PathsConfig.AppendLauncherLog($"GameCloner: begin clone (game={StardewApkTool.CurrentVersionString}, {StardewApkTool.BuildDiagnosticLine()})");
-            onProgress?.Invoke("正在提取游戏 Content 资源...", 25);
+            onProgress?.Invoke(HostStrings.Get("game.content"), 25);
             GameAssetManager.VerifyAndExtractAssets(m => onProgress?.Invoke(m, 35));
 
             PathsConfig.AppendLauncherLog("GameCloner: extracting XABA assemblies...");
-            onProgress?.Invoke("正在提取并合并 XABA 托管程序集...", 55);
+            onProgress?.Invoke(HostStrings.Get("game.xaba"), 55);
             SmapiCoreManager.QuarantineStrayFileAtDirectory(PathsConfig.AssembliesDir);
             GameAssemblyManager.ExtractAllAssemblies(m => onProgress?.Invoke(m, 65));
 
             PathsConfig.AppendLauncherLog("GameCloner: applying Mono.Cecil host rewrite...");
-            onProgress?.Invoke("正在应用 Mono.Cecil 宿主契约 IL 重写...", 78);
+            onProgress?.Invoke(HostStrings.Get("game.rewrite"), 78);
             ActivityMemberRewriter.RewriteStardewAssembly(PathsConfig.StardewDllPath, typeof(SMAPIActivity));
 
             var state = new ClonerState
@@ -91,8 +92,8 @@ public static class GameCloner
             PathsConfig.AppendLauncherLog("GameCloner: clone state saved");
         }
 
-        onProgress?.Invoke("正在检查 SMAPI 模组核心...", 88);
+        onProgress?.Invoke(HostStrings.Get("game.checkCore"), 88);
         SmapiCoreManager.EnsureInstalled(m => onProgress?.Invoke(m, 92));
-        onProgress?.Invoke("启动环境已就绪", 100);
+        onProgress?.Invoke(HostStrings.Get("game.ready"), 100);
     }
 }

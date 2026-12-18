@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../utils/formatters.dart';
 import 'md3_components.dart';
@@ -44,7 +45,7 @@ class _ModProfilesSheet extends StatefulWidget {
   State<_ModProfilesSheet> createState() => _ModProfilesSheetState();
 }
 
-class _ModProfilesSheetState extends State<_ModProfilesSheet> {
+class _ModProfilesSheetState extends State<_ModProfilesSheet> with LocalizedState<_ModProfilesSheet> {
   late ModProfilesState _state;
   StreamSubscription<NativeEvent>? _eventSub;
   bool _busy = false;
@@ -80,48 +81,52 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     LauncherApi.instance.haptic('confirm');
     try {
       final res = await LauncherApi.instance.profiles.applyProfile(p.id);
-      widget.onToast('已切换到「${p.name}」（开启 ${res.enabledCount} 个模组）');
+      widget.onToast(l10n.switchedProfile(p.displayName(l10n), res.enabledCount));
       await _reloadState();
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      widget.onToast('切换失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotSwitch(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _createNew() async {
-    final ctrl = TextEditingController();
+    String draft = '';
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('新建模组方案'),
+        title: Text(l10n.newModProfile),
         content: TextField(
-          controller: ctrl,
           autofocus: true,
           maxLength: 24,
-          decoration: const InputDecoration(
-            hintText: '例如：只开 CJB / 大型扩展',
-            helperText: '会记住现在开启的模组，以后一键切换',
+          textInputAction: TextInputAction.done,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          onChanged: (v) => draft = v,
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+          decoration: InputDecoration(
+            labelText: l10n.profileName,
+            hintText: l10n.profileNameHint,
+            helperText: l10n.createProfileHint,
+            isDense: true,
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('保存')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, draft.trim()), child: Text(l10n.save)),
         ],
       ),
     );
-    ctrl.dispose();
     if (name == null || name.isEmpty) return;
 
     setState(() => _busy = true);
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.profiles.createProfile(name);
-      widget.onToast('已保存方案「$name」');
+      widget.onToast(l10n.savedProfile(name));
       await _reloadState();
     } catch (e) {
-      widget.onToast('保存失败：${formatRpcError(e)}');
+      widget.onToast(l10n.saveFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -133,7 +138,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     try {
       await LauncherApi.instance.profiles.pickAndImport();
     } catch (e) {
-      widget.onToast('无法打开文件选择器：${formatRpcError(e)}');
+      widget.onToast(l10n.cannotOpenFilePicker(formatRpcError(e, l10n)));
     }
   }
 
@@ -141,36 +146,31 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     if (_busy) return;
     LauncherApi.instance.haptic();
 
-    int packModCount = p.enabledModIds.length;
-    int packBytes = 0;
+    setState(() => _busy = true);
     try {
       final info = await LauncherApi.instance.profiles.getShareInfo(p.id);
-      packModCount = info.modCount;
-      packBytes = info.totalBytes;
-    } catch (_) {}
-
-    if (!mounted) return;
-    final packSize = formatBytes(packBytes, showBytes: false, kbDecimals: 0);
-    final mode = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (ctx) {
-        final cs = Theme.of(ctx).colorScheme;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('分享「${p.name}」', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text(
-                '可以直接把模组打成整合包发给好友，或者只发轻量的方案清单。',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 14),
-              if (packModCount > 0) ...[
+      if (!mounted) return;
+      final packModCount = info.modCount;
+      final packSize = formatBytes(info.totalBytes, showBytes: false, kbDecimals: 0);
+      final mode = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        useSafeArea: true,
+        builder: (ctx) {
+          final cs = Theme.of(ctx).colorScheme;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, 2, 20, sheetBottomPadding(ctx)),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                Text(l10n.shareProfileTitle(p.displayName(l10n)), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.shareProfileHint,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                const SizedBox(height: 14),
                 GlassSurfaceCard(
                   borderRadius: 18,
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -192,13 +192,13 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              '打包模组一起分享（推荐）',
+                            Text(
+                              l10n.bundleExport,
                               style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              '包含 $packModCount 个模组 · 约 $packSize，好友导入一键装齐',
+                              l10n.profileBundleSize(packModCount, packSize),
                               style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                             ),
                           ],
@@ -209,59 +209,64 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                   ),
                 ),
                 const SizedBox(height: 10),
-              ],
-              GlassSurfaceCard(
-                borderRadius: 18,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                onTap: () => Navigator.pop(ctx, 'manifest'),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: cs.secondaryContainer,
-                        borderRadius: BorderRadius.circular(12),
+                GlassSurfaceCard(
+                  borderRadius: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  onTap: () => Navigator.pop(ctx, 'manifest'),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: cs.secondaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(Icons.description_outlined, color: cs.onSecondaryContainer, size: 22),
                       ),
-                      child: Icon(Icons.description_outlined, color: cs.onSecondaryContainer, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            '仅分享方案清单',
-                            style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '轻量文件，只记录模组列表与版本，好友缺模组时自动提醒',
-                            style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-                          ),
-                        ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.profileListOnly,
+                              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              l10n.profileListHint,
+                              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-                  ],
+                      Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          );
+        },
+      );
+      if (!mounted || mode == null) return;
+      Map<String, dynamic>? options;
+      if (mode == 'bundle') {
+        options = await showModalBottomSheet<Map<String, dynamic>>(
+          context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
+          showDragHandle: true,
+          builder: (_) => ProfileBundleSheet(info: info),
         );
-      },
-    );
-    if (mode == null) return;
-
-    setState(() => _busy = true);
-    LauncherApi.instance.haptic('confirm');
-    if (mode == 'bundle') {
-      widget.onToast('正在打包 $packModCount 个模组，请稍候...');
-    }
-    try {
-      await LauncherApi.instance.profiles.exportAndShare(p.id, includeMods: mode == 'bundle');
+        if (!mounted || options == null) return;
+        widget.onToast(l10n.packingMods(packModCount));
+      }
+      LauncherApi.instance.haptic('confirm');
+      await LauncherApi.instance.profiles.exportAndShare(p.id, includeMods: mode == 'bundle', options: options);
     } catch (e) {
-      widget.onToast('分享失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotShareBackup(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -272,23 +277,24 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     LauncherApi.instance.haptic();
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 24),
+          padding: EdgeInsets.fromLTRB(20, 2, 20, sheetBottomPadding(ctx)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '「${p.name}」缺少 ${missingIds.length} 个模组',
+                l10n.profileMissingCount(p.displayName(l10n), missingIds.length),
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
-                '以下模组尚未安装到手机，补装后切换此方案会自动启用。',
+                l10n.missingProfileModsHint,
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
@@ -373,18 +379,18 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                           final v = hint?.version ?? '';
                           return '${e.key + 1}. $n${v.isNotEmpty ? ' (v$v)' : ''}${uid != n ? ' [$uid]' : ''}';
                         }).join('\n');
-                        await LauncherApi.instance.system.copyText('方案「${p.name}」缺少的模组清单：\n$lines');
-                        widget.onToast('已复制缺失模组清单');
+                        await LauncherApi.instance.system.copyText(l10n.missingModList(p.displayName(l10n), lines));
+                        widget.onToast(l10n.missingModsCopied);
                       },
                       icon: const Icon(Icons.copy_rounded, size: 16),
-                      label: const Text('复制清单'),
+                      label: Text(l10n.copyList),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: FilledButton(
                       onPressed: () => Navigator.pop(ctx),
-                      child: const Text('知道了'),
+                      child: Text(l10n.ok),
                     ),
                   ),
                 ],
@@ -402,10 +408,10 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.profiles.snapshotProfile(p.id);
-      widget.onToast('已用当前开启的模组更新「${p.name}」');
+      widget.onToast(l10n.updatedWithEnabledMods(p.displayName(l10n)));
       await _reloadState();
     } catch (e) {
-      widget.onToast('更新失败：${formatRpcError(e)}');
+      widget.onToast(l10n.updateFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -436,10 +442,10 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.profiles.deleteProfile(p.id);
-      widget.onToast('已删除方案「${p.name}」');
+      widget.onToast(l10n.deletedProfile(p.displayName(l10n)));
       await _reloadState();
     } catch (e) {
-      widget.onToast('删除失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotDelete(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -450,7 +456,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 2, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      padding: EdgeInsets.fromLTRB(20, 2, 20, sheetBottomPadding(context)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -458,21 +464,11 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
           Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '模组方案 (${_state.profiles.length})',
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _state.profiles.length > 3
-                          ? '上下滑动查看全部方案，可分享或导入'
-                          : '不同存档可搭配不同模组，不额外占空间',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ],
+                child: Text(
+                  l10n.modProfiles(_state.profiles.length),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(width: 6),
@@ -484,7 +480,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(Icons.file_download_outlined, size: 16),
-                label: const Text('导入', style: TextStyle(fontSize: 12.5)),
+                label: Text(l10n.importCodeAction, style: TextStyle(fontSize: 12.5)),
               ),
               const SizedBox(width: 6),
               FilledButton.tonalIcon(
@@ -495,9 +491,16 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
                 icon: const Icon(Icons.add_rounded, size: 16),
-                label: const Text('新建', style: TextStyle(fontSize: 12.5)),
+                label: Text(l10n.createNew, style: TextStyle(fontSize: 12.5)),
               ),
             ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _state.profiles.length > 3
+                ? l10n.profileScrollHint
+                : l10n.profilesHint,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 12),
           if (_state.isCustomUnsaved) ...[
@@ -512,7 +515,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '当前为临时调整，点「新建」存成新方案，或点方案右侧菜单更新',
+                      l10n.temporaryProfileHint,
                       style: TextStyle(fontSize: 11.8, color: cs.onPrimaryContainer),
                     ),
                   ),
@@ -521,11 +524,11 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
             ),
             const SizedBox(height: 10),
           ],
-          // Fixed-height scrollable container: fits 3 cards neatly; 4+ cards scroll smoothly upward
-          SizedBox(
-            height: 236,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 280),
             child: ListView.separated(
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+              shrinkWrap: true,
+              physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 6),
               itemCount: _state.profiles.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -540,6 +543,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                     ? const <String>[]
                     : p.enabledModIds.where((id) => !installedLower.contains(id.toLowerCase())).toList();
                 return GlassSurfaceCard(
+                  borderRadius: 18,
                   padding: const EdgeInsets.fromLTRB(14, 11, 6, 11),
                   borderColor: active ? cs.primary : null,
                   borderWidth: active ? 1.8 : 1.0,
@@ -547,10 +551,10 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                   child: Row(
                     children: [
                       Icon(
-                        p.id == 'vanilla'
-                            ? Icons.spa_outlined
-                            : active
-                                ? Icons.check_circle_rounded
+                        active
+                            ? Icons.check_circle_rounded
+                            : p.id == 'vanilla'
+                                ? Icons.spa_outlined
                                 : Icons.layers_outlined,
                         size: 20,
                         color: active ? cs.primary : cs.onSurfaceVariant,
@@ -561,7 +565,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              p.name,
+                              p.displayName(l10n),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
@@ -569,12 +573,12 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                             const SizedBox(height: 2),
                             Text(
                               p.id == 'vanilla'
-                                  ? '关掉全部模组，玩纯原版${active ? ' · 当前使用' : ''}'
+                                  ? l10n.profileVanilla(active ? l10n.currentProfileSuffix : '')
                                   : p.id == 'default'
-                                      ? '开启全部 ${p.enabledModIds.length} 个模组${active ? ' · 当前使用' : ''}'
+                                      ? l10n.profileAllMods(p.enabledModIds.length, active ? l10n.currentProfileSuffix : '')
                                       : missingIds.isNotEmpty
-                                          ? '开启 ${p.enabledModIds.length - missingIds.length} 个 · 缺 ${missingIds.length} 个未装${active ? ' · 当前使用' : ''}'
-                                          : '开启 ${p.enabledModIds.length} 个模组${active ? ' · 当前使用' : ''}',
+                                          ? l10n.profileMissingMods(p.enabledModIds.length - missingIds.length, missingIds.length, active ? l10n.currentProfileSuffix : '')
+                                          : l10n.profileEnabledMods(p.enabledModIds.length, active ? l10n.currentProfileSuffix : ''),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -589,13 +593,13 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                         IconButton(
                           onPressed: _busy ? null : () => _shareProfile(p),
                           icon: Icon(Icons.ios_share_rounded, size: 18, color: cs.onSurfaceVariant),
-                          tooltip: '分享方案',
+                          tooltip: l10n.shareProfile,
                           visualDensity: VisualDensity.compact,
                         )
                       else if (!p.builtin)
                         PopupMenuButton<String>(
                           enabled: !_busy,
-                          tooltip: '更多操作',
+                          tooltip: l10n.moreActions,
                           icon: Icon(Icons.more_vert_rounded, size: 20, color: cs.onSurfaceVariant),
                           onSelected: (action) {
                             switch (action) {
@@ -624,37 +628,37 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                                   children: [
                                     Icon(Icons.warning_amber_rounded, size: 18, color: cs.error),
                                     const SizedBox(width: 10),
-                                    Text('查看缺失模组 (${missingIds.length})', style: TextStyle(color: cs.error)),
+                                    Text(l10n.viewMissingMods(missingIds.length), style: TextStyle(color: cs.error)),
                                   ],
                                 ),
                               ),
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'edit',
                               child: Row(
                                 children: [
                                   Icon(Icons.edit_outlined, size: 18),
                                   SizedBox(width: 10),
-                                  Text('修改方案'),
+                                  Text(l10n.editProfile),
                                 ],
                               ),
                             ),
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'snapshot',
                               child: Row(
                                 children: [
                                   Icon(Icons.sync_rounded, size: 18),
                                   SizedBox(width: 10),
-                                  Text('用当前模组更新'),
+                                  Text(l10n.useEnabledMods),
                                 ],
                               ),
                             ),
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'share',
                               child: Row(
                                 children: [
                                   Icon(Icons.ios_share_rounded, size: 18),
                                   SizedBox(width: 10),
-                                  Text('分享方案'),
+                                  Text(l10n.shareProfile),
                                 ],
                               ),
                             ),
@@ -664,7 +668,7 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> {
                                 children: [
                                   Icon(Icons.delete_outline_rounded, size: 18, color: cs.error),
                                   const SizedBox(width: 10),
-                                  Text('删除方案', style: TextStyle(color: cs.error)),
+                                  Text(l10n.deleteProfile, style: TextStyle(color: cs.error)),
                                 ],
                               ),
                             ),
@@ -699,7 +703,7 @@ class _EditModProfileSheet extends StatefulWidget {
   State<_EditModProfileSheet> createState() => _EditModProfileSheetState();
 }
 
-class _EditModProfileSheetState extends State<_EditModProfileSheet> {
+class _EditModProfileSheetState extends State<_EditModProfileSheet> with LocalizedState<_EditModProfileSheet> {
   late final TextEditingController _nameCtrl;
   late final Set<String> _selectedIds;
   late final List<ModItem> _validMods;
@@ -725,7 +729,7 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      widget.onToast('方案名称不能为空');
+      widget.onToast(l10n.enterAProfileName);
       return;
     }
     setState(() => _saving = true);
@@ -752,10 +756,10 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
         name: name,
         enabledModIds: resultIds,
       );
-      widget.onToast('已保存「$name」（共 ${resultIds.length} 个模组）');
+      widget.onToast(l10n.savedProfileCount(name, resultIds.length));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      widget.onToast('保存失败：${formatRpcError(e)}');
+      widget.onToast(l10n.saveFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -767,28 +771,29 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
     final selectedLocalCount = _validMods.where(_isSelected).length;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 2, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      padding: EdgeInsets.fromLTRB(20, 2, 20, sheetBottomPadding(context)),
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.68,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('修改模组方案', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            Text(l10n.editModProfile, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             TextField(
               controller: _nameCtrl,
               maxLength: 24,
+              textInputAction: TextInputAction.done,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               decoration: InputDecoration(
-                labelText: '方案名称',
+                labelText: l10n.profileName,
                 isDense: true,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
             ),
             const SizedBox(height: 4),
             Row(
               children: [
                 Text(
-                  '已选 $selectedLocalCount / ${_validMods.length} 个模组',
+                  l10n.selectedMods(selectedLocalCount, _validMods.length),
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
                 ),
                 const Spacer(),
@@ -805,7 +810,7 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
                     visualDensity: VisualDensity.compact,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                   ),
-                  child: const Text('用当前开启的', style: TextStyle(fontSize: 12)),
+                  child: Text(l10n.useActive, style: TextStyle(fontSize: 12)),
                 ),
                 TextButton(
                   onPressed: () {
@@ -825,7 +830,7 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                   ),
                   child: Text(
-                    selectedLocalCount == _validMods.length ? '全不选' : '全选',
+                    selectedLocalCount == _validMods.length ? l10n.clearAll : l10n.selectAll,
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
@@ -836,7 +841,7 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
               child: _validMods.isEmpty
                   ? Center(
                       child: Text(
-                        '还没有安装模组',
+                        l10n.noModsInstalled,
                         style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                       ),
                     )
@@ -883,17 +888,106 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('取消')),
+                TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: Text(l10n.cancel)),
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: _saving ? null : _save,
-                  child: Text(_saving ? '保存中...' : '保存修改'),
+                  child: Text(_saving ? l10n.saving : l10n.saveChanges),
                 ),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+String profileExtrasSummary(AppLocalizations l10n, Map<String, dynamic> payload) {
+  return [
+    l10n.bundleSummary(
+      payload['importedSaveCount'] ?? 0,
+      payload['mergedPluginCount'] ?? 0,
+      payload['skippedSaveCount'] ?? 0,
+    ),
+    if (payload['importedScreenKeyPreset'] == true)
+      l10n.bundleKeysAdded
+    else if (payload['hasScreenKeyPreset'] == true)
+      l10n.bundleKeysSkipped,
+  ].join(' ');
+}
+
+class ProfileBundleSheet extends StatefulWidget {
+  const ProfileBundleSheet({super.key, required this.info});
+  final ProfileBundleInfo info;
+
+  @override
+  State<ProfileBundleSheet> createState() => _ProfileBundleSheetState();
+}
+
+class _ProfileBundleSheetState extends State<ProfileBundleSheet> {
+  final selected = <String>{};
+  bool keys = false;
+  bool plugins = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final info = widget.info;
+    final l = context.l10n;
+    final total = info.totalBytes + (keys ? info.presetBytes : 0) +
+        (plugins ? info.pluginBytes : 0) +
+        selected.fold<int>(0, (sum, name) => sum + info.saves[name]!);
+    return SafeArea(
+      top: false,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: ListView(shrinkWrap: true, children: [
+          CheckboxListTile(
+            value: true, onChanged: null,
+            title: Text(l.bundleRequired), subtitle: Text(l.bundlePrivacy),
+          ),
+          ExpansionTile(
+            enabled: info.saves.isNotEmpty,
+            leading: const Icon(Icons.save_outlined),
+            title: Text('${l.bundleSaves} (${selected.length}/${info.saves.length})'),
+            children: [
+              for (final entry in info.saves.entries)
+                CheckboxListTile(
+                  title: Text(entry.key), subtitle: Text(formatBytes(entry.value)),
+                  value: selected.contains(entry.key),
+                  onChanged: (v) => setState(() {
+                    if (v == true) {
+                      selected.add(entry.key);
+                    } else {
+                      selected.remove(entry.key);
+                    }
+                  }),
+                ),
+            ],
+          ),
+          CheckboxListTile(
+            title: Text(l.bundleKeys), value: keys,
+            onChanged: info.presetBytes == 0 ? null : (v) => setState(() => keys = v!),
+          ),
+          CheckboxListTile(
+            title: Text(l.bundlePlugins(info.pluginCount)), value: plugins,
+            onChanged: info.pluginCount == 0 ? null : (v) => setState(() => plugins = v!),
+          ),
+        ])),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            Expanded(child: Text(l.profileBundleSize(info.modCount, formatBytes(total)))),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, <String, dynamic>{
+                'saveFolders': selected.toList(),
+                'includeScreenKeyPreset': keys,
+                'includePluginConfigs': plugins,
+              }),
+              child: Text(l.bundleExport),
+            ),
+          ]),
+        ),
+      ]),
     );
   }
 }

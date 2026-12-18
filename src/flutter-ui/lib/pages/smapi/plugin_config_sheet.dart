@@ -21,7 +21,7 @@ class _PluginConfigSheet extends StatefulWidget {
   State<_PluginConfigSheet> createState() => _PluginConfigSheetState();
 }
 
-class _PluginConfigSheetState extends State<_PluginConfigSheet> {
+class _PluginConfigSheetState extends State<_PluginConfigSheet> with LocalizedState<_PluginConfigSheet> {
   late Map<String, dynamic> _cfg;
   final Map<String, TextEditingController> _textCtrls = {};
   bool _saving = false;
@@ -71,7 +71,7 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
       widget.onSaved();
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      widget.onError('保存失败：${formatRpcError(e)}');
+      widget.onError(l10n.saveFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -88,10 +88,13 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
       final val = _cfg[key] is bool ? _cfg[key] as bool : fallback;
       return SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: Text(title),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
         subtitle: subtitle.isNotEmpty ? Text(subtitle) : null,
         value: val,
-        onChanged: (v) => setState(() => _cfg[key] = v),
+        onChanged: (v) {
+          LauncherApi.instance.haptic();
+          setState(() => _cfg[key] = v);
+        },
       );
     }
 
@@ -148,10 +151,13 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: TextField(
           controller: _textCtrls[key],
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          textInputAction: TextInputAction.done,
           keyboardType: TextInputType.numberWithOptions(decimal: type != 'int'),
           decoration: InputDecoration(
             labelText: title,
             helperText: subtitle.isNotEmpty ? subtitle : null,
+            isDense: true,
           ),
         ),
       );
@@ -180,13 +186,16 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              runSpacing: 8,
+              runSpacing: 6,
               children: [
                 for (final o in opts)
                   ChoiceChip(
                     label: Text(o.label),
                     selected: cur == o.value,
-                    onSelected: (_) => setState(() => _cfg[key] = o.value),
+                    onSelected: (_) {
+                      LauncherApi.instance.haptic();
+                      setState(() => _cfg[key] = o.value);
+                    },
                   ),
               ],
             ),
@@ -200,9 +209,12 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: TextField(
         controller: _textCtrls[key],
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+        textInputAction: TextInputAction.done,
         decoration: InputDecoration(
           labelText: title,
           helperText: subtitle.isNotEmpty ? subtitle : null,
+          isDense: true,
         ),
       ),
     );
@@ -211,10 +223,10 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final displayName = widget.plugin.name.isNotEmpty ? widget.plugin.name : widget.plugin.id;
+    final displayName = l10n.patchName(widget.plugin.id, widget.plugin.name);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      padding: EdgeInsets.fromLTRB(20, 0, 20, sheetBottomPadding(context)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -223,20 +235,20 @@ class _PluginConfigSheetState extends State<_PluginConfigSheet> {
             Text(displayName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
             Text(
-              widget.hotReload ? '保存后切回游戏即生效' : '保存后下次启动游戏生效',
+              widget.hotReload ? l10n.patchHotReloadHint : l10n.appliesAtNextLaunch,
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
             for (final field in widget.schema) _buildField(field, cs),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: 8,
               children: [
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-                const SizedBox(width: 8),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
                 FilledButton(
                   onPressed: _saving ? null : _save,
-                  child: Text(_saving ? '保存中...' : '保存设置'),
+                  child: Text(_saving ? l10n.saving : l10n.saveSettings),
                 ),
               ],
             ),

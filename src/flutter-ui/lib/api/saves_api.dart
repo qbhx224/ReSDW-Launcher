@@ -46,7 +46,7 @@ class SavesApi {
       'fileName': fileName,
       'type': type,
     });
-    return requireRpcCount(res, 'restoredCount', '恢复备份');
+    return requireRpcCount(res, 'restoredCount', (l10n) => l10n.restoreBackup);
   }
 
   Future<String> shareBackup(String fileName) async {

@@ -3,6 +3,7 @@ using System.Text;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -48,28 +49,31 @@ public sealed class LaunchCompatCheckResultDto
 public static class ModCompatService
 {
     private const string BaselineResource = "ReSDW.Launcher.mod-compat-baseline.json";
-    private static readonly Dictionary<string, string> KnownPluginNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> KnownPluginKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["SpaceCoreFix"] = "太空核心修复（SpaceCore）",
-        ["SveFix"] = "星露谷扩展修复（SVE）",
-        ["FarmTypeManagerFix"] = "刷怪与采集修复（FTM）",
-        ["HarvestWithScytheFix"] = "镰刀收割修复（Harvest With Scythe）",
-        ["GenericConfigMenuModFix"] = "模组设置菜单修复（GMCM）",
-        ["FashionSenseModFix"] = "时尚装扮界面修复（Fashion Sense）",
-        ["UnlockableBundlesModFix"] = "自定义献祭包修复（Unlockable Bundles）",
-        ["CjbItemSpawnerFix"] = "CJB 物品生成手机适配",
-        ["LookupAnythingFix"] = "LookupAnything 手机适配",
-        ["MobileModUiFix"] = "Mod 界面触控与键盘适配",
-        ["MenuAutoFit"] = "模组界面自动缩放",
-        ["ScreenKeyOverlay"] = "屏幕快捷键",
-        ["HeavyModPerfFix"] = "重型模组优化",
-        ["MobileCoopEnhancer"] = "多人联机增强",
-        ["SmartSaveBackup"] = "智能存档",
-        ["TitleExitButton"] = "主界面退出按钮",
-        ["MobilePhoneFix"] = "手机模组适配",
-        ["SelphModsFix"] = "额外机器与动物配置修复",
-        ["SunberryVillageFix"] = "Sunberry Village 修复"
+        ["SpaceCoreFix"] = "plugin.SpaceCoreFix",
+        ["SveFix"] = "plugin.SveFix",
+        ["FarmTypeManagerFix"] = "plugin.FarmTypeManagerFix",
+        ["HarvestWithScytheFix"] = "plugin.HarvestWithScytheFix",
+        ["GenericConfigMenuModFix"] = "plugin.GenericConfigMenuModFix",
+        ["FashionSenseModFix"] = "plugin.FashionSenseModFix",
+        ["UnlockableBundlesModFix"] = "plugin.UnlockableBundlesModFix",
+        ["CjbItemSpawnerFix"] = "plugin.CjbItemSpawnerFix",
+        ["LookupAnythingFix"] = "plugin.LookupAnythingFix",
+        ["MobileModUiFix"] = "plugin.MobileModUiFix",
+        ["MenuAutoFit"] = "plugin.MenuAutoFit",
+        ["ScreenKeyOverlay"] = "plugin.ScreenKeyOverlay",
+        ["HeavyModPerfFix"] = "plugin.HeavyModPerfFix",
+        ["MobileCoopEnhancer"] = "plugin.MobileCoopEnhancer",
+        ["SmartSaveBackup"] = "plugin.SmartSaveBackup",
+        ["TitleExitButton"] = "plugin.TitleExitButton",
+        ["MobilePhoneFix"] = "plugin.MobilePhoneFix",
+        ["SelphModsFix"] = "plugin.SelphModsFix",
+        ["SunberryVillageFix"] = "plugin.SunberryVillageFix"
     };
+    internal static string PluginName(string id) =>
+        KnownPluginKeys.TryGetValue(id, out string? key) ? HostStrings.Get(key) : id;
+
     private static readonly object CatalogLock = new();
     private static readonly System.Text.RegularExpressions.Regex CalendarVersionPattern =
         new(@"^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -157,9 +161,9 @@ public static class ModCompatService
                     UniqueId = match.Mod.UniqueId,
                     Name = match.Mod.Name,
                     FolderPath = match.Mod.FolderPath,
-                    Title = match.Rule.Title ?? "",
-                    Reason = match.Rule.Reason ?? "",
-                    Suggestion = match.Rule.Suggestion ?? ""
+                    Title = match.Rule.Title,
+                    Reason = match.Rule.Reason,
+                    Suggestion = match.Rule.Suggestion
                 })
                 .ToList()
         };
@@ -184,16 +188,16 @@ public static class ModCompatService
     {
         scan ??= ModService.ScanMods();
         var report = new StringBuilder();
-        report.AppendLine($"兼容性清单版本 {scan.CompatVersion}");
+        report.AppendLine(HostStrings.Format("compat.version", scan.CompatVersion));
         report.AppendLine();
 
-        WriteGroup("不兼容模组", mod => mod.Compat?.Status == "incompatible", mod => mod.Compat!.Reason);
-        WriteGroup("缺少或未启用兼容性补丁",
+        WriteGroup(HostStrings.Get("compat.incompatible"), mod => mod.Compat?.Status == "incompatible", mod => mod.Compat!.Reason);
+        WriteGroup(HostStrings.Get("compat.patches"),
             mod => mod.Compat?.Status == "needs_patch",
-            mod => string.Join("、", mod.Compat!.Plugins.Where(plugin => !plugin.Enabled).Select(plugin =>
-                $"{plugin.PluginId}（{(plugin.Installed ? "未启用" : "未安装")}）")));
-        WriteGroup("需要升级 SMAPI", mod => mod.Compat?.SmapiTooOld == true,
-            mod => $"至少需要 {mod.Compat!.MinSmapiVersion}");
+            mod => string.Join(HostStrings.Get("import.separator"), mod.Compat!.Plugins.Where(plugin => !plugin.Enabled).Select(plugin =>
+                $"{plugin.PluginId} ({HostStrings.Get(plugin.Installed ? "compat.inactive" : "compat.missing")})")));
+        WriteGroup(HostStrings.Get("compat.upgrade"), mod => mod.Compat?.SmapiTooOld == true,
+            mod => HostStrings.Format("compat.minimum", mod.Compat!.MinSmapiVersion));
         return report.ToString();
 
         void WriteGroup(string title, Func<ModItemDto, bool> matches, Func<ModItemDto, string> details)
@@ -201,9 +205,9 @@ public static class ModCompatService
             report.AppendLine(title);
             var mods = scan.Mods.Where(matches).ToList();
             if (mods.Count == 0)
-                report.AppendLine("  无");
+                report.AppendLine(HostStrings.Get("compat.none"));
             foreach (var mod in mods)
-                report.AppendLine($"- {mod.Name} ({mod.UniqueId}) v{mod.Version} · {(mod.Enabled ? "已启用" : "已禁用")} · {details(mod)}");
+                report.AppendLine($"- {mod.Name} ({mod.UniqueId}) v{mod.Version} · {HostStrings.Get(mod.Enabled ? "compat.enabled" : "compat.disabled")} · {details(mod)}");
             report.AppendLine();
         }
     }
@@ -213,7 +217,7 @@ public static class ModCompatService
     {
         string status = rule.Status;
         string severity = rule.Severity;
-        string title = rule.Title ?? "";
+        string title = rule.Title;
         string? minSmapi = string.IsNullOrWhiteSpace(rule.MinSmapiVersion) ? null : rule.MinSmapiVersion.Trim();
         bool smapiTooOld = false;
         bool needsAction = status != "verified";
@@ -238,7 +242,7 @@ public static class ModCompatService
                 bool installed = installedPlugins.Value.TryGetValue(id, out var plugin);
                 string displayName = !string.IsNullOrWhiteSpace(plugin?.Name)
                     ? plugin.Name
-                    : (KnownPluginNames.TryGetValue(id, out string? knownName) ? knownName : id);
+                    : PluginName(id);
                 plugins.Add(new ModCompatPluginActionDto
                 {
                     PluginId = id,
@@ -256,13 +260,13 @@ public static class ModCompatService
             else if (smapiTooOld)
             {
                 status = "needs_smapi";
-                title = "需升级 SMAPI";
+                title = HostStrings.Get("compat.update");
                 needsAction = true;
             }
             else
             {
                 status = "ready";
-                title = "已满足手机端兼容要求";
+                title = HostStrings.Get("compat.ready");
                 needsAction = false;
             }
         }
@@ -270,8 +274,8 @@ public static class ModCompatService
             severity = "warn";
 
         bool hasIssue = mod.Enabled && needsAction;
-        string reason = rule.Reason ?? "";
-        string suggestion = status == "ready" ? "" : rule.Suggestion ?? "";
+        string reason = rule.Reason;
+        string suggestion = status == "ready" ? "" : rule.Suggestion;
         string? testedMaxVersion = GetTestedMaxVersion(rule);
         bool untestedVersion = testedMaxVersion is not null && CompareVersions(mod.Version, testedMaxVersion) > 0;
 
@@ -279,18 +283,18 @@ public static class ModCompatService
         {
             status = "untested_version";
             hasIssue = false;
-            title = "新版本尚未实测适配";
-            reason = $"已实测版本上限为 v{testedMaxVersion}，当前安装的是 v{mod.Version}。";
+            title = HostStrings.Get("compat.untested");
+            reason = HostStrings.Format("compat.versions", testedMaxVersion, mod.Version);
             if (plugins.Count > 0)
-                reason += $"配套兼容性补丁（{string.Join("、", plugins.Select(p => p.PluginName))}）已开启，但新版尚未完成手机端验证。";
-            suggestion = "如遇界面异常或闪退，建议先回退至已验证版本，或等待兼容性补丁更新。";
+                reason += HostStrings.Format("compat.pending", string.Join(HostStrings.Get("import.separator"), plugins.Select(p => p.PluginName)));
+            suggestion = HostStrings.Get("compat.rollback");
         }
         else if (status == "ready")
         {
             if (plugins.Count > 0)
-                reason = $"已开启配套兼容性补丁（{string.Join("、", plugins.Select(p => p.PluginName))}），可放心使用。";
+                reason = HostStrings.Format("compat.active", string.Join(HostStrings.Get("import.separator"), plugins.Select(p => p.PluginName)));
             else if (minSmapi is not null)
-                reason = $"当前 SMAPI 核心已满足版本要求（≥ {minSmapi}），可放心使用。";
+                reason = HostStrings.Format("compat.satisfied", minSmapi);
         }
         return new ModCompatEvaluationDto
         {
@@ -453,6 +457,7 @@ public static class ModCompatService
                     || rule.Status is not ("incompatible" or "needs_patch" or "caution" or "verified")
                     || rule.Severity is not ("critical" or "warn" or "info"))
                     return null;
+                rule.Metadata = obj;
                 rules.Add(rule);
             }
 
@@ -497,8 +502,29 @@ public static class ModCompatService
         public string? TestedMaxVersion { get; set; }
         public string[]? RecommendedPlugins { get; set; }
         public string[]? ConflictsWithPlugins { get; set; }
-        public string? Title { get; set; }
-        public string? Reason { get; set; }
-        public string? Suggestion { get; set; }
+        [JsonIgnore] public JObject Metadata { get; set; } = new();
+        [JsonIgnore] public string Title => Text("title");
+        [JsonIgnore] public string Reason => Text("reason");
+        [JsonIgnore] public string Suggestion => Text("suggestion");
+
+        private string Text(string field)
+        {
+            // Supply translations only for the two known baseline warnings. New remote
+            // rules and explicit translations must retain their own descriptions.
+            string? key = null;
+            if (Status == "caution" && ConflictsWithPlugins is ["HeavyModPerfFix"]
+                && ModId is "ZeroXPatch.TextureCachePurge" or "ZeroXPatch.StardewStabilizer"
+                && Metadata["title"]?.ToString() == HostStrings.Get(HostLanguage.ZhHans, "compat.conflict"))
+            {
+                key = field switch
+                {
+                    "title" => "compat.conflict",
+                    "reason" => ModId == "ZeroXPatch.TextureCachePurge" ? "compat.textures" : "compat.memory",
+                    _ => "compat.disableConflict"
+                };
+            }
+            key ??= HostStrings.RuleKey(field, Metadata[field]?.ToString() ?? "");
+            return LocalizedMetadata.Text(Metadata, field, defaultKey: key);
+        }
     }
 }

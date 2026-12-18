@@ -42,6 +42,17 @@ namespace ReSDW.Launcher.Core
     internal static class StardewApkTool
     {
         internal static string CurrentVersionString => "1.6.15.3";
+        internal static long GetLauncherVersionCode() => 1;
         internal static string GetLauncherVersionName() => "test";
+    }
+}
+
+namespace ReSDW.Launcher.Services
+{
+    // Android log collection is outside the desktop test harness.
+    internal static class DiagnosticsService
+    {
+        internal static string BuildAiLogFingerprintSource() => "";
+        internal static string BuildAiApiLogPayload(int maxChars) => "";
     }
 }

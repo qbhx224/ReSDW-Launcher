@@ -1,5 +1,16 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
+import '../l10n/l10n.dart';
+
+/// Unified bottom padding for modal bottom sheets, honoring both the soft keyboard
+/// inset and system navigation bar inset.
+double sheetBottomPadding(BuildContext context, {double extra = 20}) {
+  final insetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+  final navBottom = MediaQuery.paddingOf(context).bottom;
+  return math.max(insetsBottom, navBottom) + extra;
+}
 
 /// Shared responsive layout helpers for Phone / Foldable / Tablet adaptation.
 class Responsive {
@@ -341,7 +352,7 @@ class ScreenHeader extends StatelessWidget {
               onRefresh!();
             },
             icon: Icon(Icons.refresh_rounded, color: cs.onSurfaceVariant),
-            tooltip: '刷新',
+            tooltip: context.l10n.refresh,
           ),
       ],
     );
@@ -605,7 +616,7 @@ class EmptyStateCard extends StatelessWidget {
               color: cs.primaryContainer,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: Icon(icon, size: 30, color: cs.primary),
+            child: Icon(icon, size: 30, color: cs.onPrimaryContainer),
           ),
           const SizedBox(height: 14),
           Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
@@ -652,6 +663,424 @@ class InfoLine extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Unified section heading used across primary pages and secondary sub-pages.
+class SectionHeader extends StatelessWidget {
+  final String title;
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.padding = const EdgeInsets.only(left: 4, bottom: 8),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// Unified scaffold for all secondary sub-pages with consistent AppBar, responsive
+/// horizontal margins, bottom system-bar safe area, and optional pull-to-refresh.
+class SubPageScaffold extends StatelessWidget {
+  final String title;
+  final List<Widget>? actions;
+  final Widget child;
+  final double maxWidth;
+  final bool scrollable;
+  final Future<void> Function()? onRefresh;
+  final EdgeInsetsGeometry? padding;
+
+  const SubPageScaffold({
+    super.key,
+    required this.title,
+    this.actions,
+    required this.child,
+    this.maxWidth = 860,
+    this.scrollable = true,
+    this.onRefresh,
+    this.padding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hPad = Responsive.hPad(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final effectivePadding = padding ?? EdgeInsets.fromLTRB(hPad, 8, hPad, 32 + bottomInset);
+
+    Widget body = scrollable
+        ? SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+            padding: effectivePadding,
+            child: child,
+          )
+        : child;
+
+    if (onRefresh != null) {
+      body = RefreshIndicator(
+        onRefresh: onRefresh!,
+        child: body,
+      );
+    }
+
+    return AmbientGlassBackdrop(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          title: AutoMarqueeText(
+            title,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          ),
+          actions: actions,
+        ),
+        body: ResponsiveCenter(
+          maxWidth: maxWidth,
+          child: body,
+        ),
+      ),
+    );
+  }
+}
+
+/// Unified hub navigation tile used across Settings and SMAPI hub pages.
+class HubNavigationTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconBg;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final bool showBadge;
+  final VoidCallback onTap;
+
+  const HubNavigationTile({
+    super.key,
+    required this.icon,
+    required this.iconBg,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    this.showBadge = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GlassSurfaceCard(
+      borderRadius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      onTap: () {
+        LauncherApi.instance.haptic();
+        onTap();
+      },
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Icon(icon, size: 20, color: iconColor),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          if (showBadge) ...[
+            const SizedBox(width: 8),
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: cs.error,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_right_rounded, size: 20, color: cs.onSurfaceVariant),
+        ],
+      ),
+    );
+  }
+}
+
+/// Unified search input with built-in tap-outside unfocus and clear button.
+class LauncherSearchField extends StatelessWidget {
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String> onChanged;
+  final VoidCallback? onCleared;
+  final FocusNode? focusNode;
+
+  const LauncherSearchField({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    required this.onChanged,
+    this.onCleared,
+    this.focusNode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        return TextField(
+          controller: controller,
+          focusNode: focusNode,
+          textInputAction: TextInputAction.search,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            hintText: hintText,
+            prefixIcon: Icon(Icons.search_rounded, size: 20, color: cs.onSurfaceVariant),
+            suffixIcon: value.text.isNotEmpty
+                ? IconButton(
+                    icon: Icon(Icons.close_rounded, size: 18, color: cs.onSurfaceVariant),
+                    tooltip: context.l10n.clearSearch,
+                    onPressed: () {
+                      controller.clear();
+                      onChanged('');
+                      onCleared?.call();
+                    },
+                  )
+                : null,
+            isDense: true,
+            filled: true,
+            fillColor: cs.surfaceContainerHighest.withValues(alpha: 0.45),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Unified MD3 dropdown selector for launcher display language.
+class LauncherLanguageDropdown extends StatelessWidget {
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  const LauncherLanguageDropdown({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final options = context.l10n.languageOptions;
+    final selected = options.containsKey(value) ? value : 'system';
+
+    return GlassSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      child: Row(
+        children: [
+          Icon(Icons.language_rounded, size: 20, color: cs.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: selected,
+                isExpanded: true,
+                borderRadius: BorderRadius.circular(16),
+                dropdownColor: cs.surfaceContainerHigh,
+                icon: Icon(Icons.keyboard_arrow_down_rounded, color: cs.onSurfaceVariant),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: cs.onSurface,
+                ),
+                items: [
+                  for (final entry in options.entries)
+                    DropdownMenuItem<String>(
+                      value: entry.key,
+                      child: Text(
+                        entry.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (next) {
+                  if (next == null || next == selected) return;
+                  LauncherApi.instance.haptic();
+                  onChanged(next);
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Single-line text that stays static when it fits and gently scrolls back and forth when wider than available space.
+class AutoMarqueeText extends StatefulWidget {
+  final String text;
+  final TextStyle? style;
+
+  const AutoMarqueeText(this.text, {super.key, this.style});
+
+  @override
+  State<AutoMarqueeText> createState() => _AutoMarqueeTextState();
+}
+
+class _AutoMarqueeTextState extends State<AutoMarqueeText> {
+  final ScrollController _controller = ScrollController();
+  Timer? _timer;
+  bool _overflowing = false;
+  bool _scrollingForward = true;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant AutoMarqueeText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text || oldWidget.style != widget.style) {
+      _resetScroll();
+    }
+  }
+
+  void _resetScroll() {
+    _timer?.cancel();
+    _scrollingForward = true;
+    if (_controller.hasClients) {
+      _controller.jumpTo(0);
+    }
+  }
+
+  void _scheduleNext(bool overflow) {
+    if (!overflow) {
+      if (_overflowing) {
+        _overflowing = false;
+        _resetScroll();
+      }
+      return;
+    }
+    if (_overflowing && _timer != null) return;
+    _overflowing = true;
+    _timer?.cancel();
+    _timer = Timer(const Duration(milliseconds: 1600), _tick);
+  }
+
+  Future<void> _tick() async {
+    if (!mounted || !_overflowing || !_controller.hasClients) return;
+    final maxExtent = _controller.position.maxScrollExtent;
+    if (maxExtent <= 2) return;
+    final target = _scrollingForward ? maxExtent : 0.0;
+    final distance = (target - _controller.offset).abs();
+    final durationMs = ((distance / 36.0) * 1000).round().clamp(600, 8000);
+    try {
+      await _controller.animateTo(
+        target,
+        duration: Duration(milliseconds: durationMs),
+        curve: Curves.linear,
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted || !_overflowing) return;
+    _scrollingForward = !_scrollingForward;
+    _timer = Timer(Duration(milliseconds: _scrollingForward ? 2000 : 1400), _tick);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveStyle = DefaultTextStyle.of(context).style.merge(widget.style);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!constraints.hasBoundedWidth || disableAnimations) {
+          _scheduleNext(false);
+          return Text(
+            widget.text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: widget.style,
+          );
+        }
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: effectiveStyle),
+          maxLines: 1,
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        final overflow = painter.width > constraints.maxWidth + 2;
+        if (!overflow) {
+          _scheduleNext(false);
+          return Text(
+            widget.text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: widget.style,
+          );
+        }
+        _scheduleNext(true);
+        return SingleChildScrollView(
+          controller: _controller,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Text(
+            widget.text,
+            maxLines: 1,
+            softWrap: false,
+            style: widget.style,
+          ),
+        );
+      },
     );
   }
 }

@@ -4,6 +4,7 @@ using Android.Widget;
 using Newtonsoft.Json;
 using ReSDW.Launcher.Game;
 using ReSDW.Launcher.UI.Rpc;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.UI;
 
@@ -133,7 +134,7 @@ public sealed class AndroidPlatformBridge
     public void InstallApk(string apkPath)
     {
         if (!File.Exists(apkPath))
-            throw new FileNotFoundException("找不到已下载的安装包文件", apkPath);
+            throw new FileNotFoundException(HostStrings.Get("platform.missingApk"), apkPath);
 
         var act = _host.HostActivity;
         act.RunOnUiThread(() =>
@@ -157,7 +158,7 @@ public sealed class AndroidPlatformBridge
             try
             {
                 if (act.IsFinishing || act.IsDestroyed)
-                    throw new InvalidOperationException("启动器页面已关闭，请重新打开后启动游戏");
+                    throw new InvalidOperationException(HostStrings.Get("platform.closed"));
                 using var intent = new Intent(act, typeof(SMAPIActivity));
                 intent.PutExtra("mods-path", modsPath);
                 intent.AddFlags(ActivityFlags.NewTask);

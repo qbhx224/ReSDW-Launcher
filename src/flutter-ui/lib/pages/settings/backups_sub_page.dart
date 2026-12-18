@@ -17,7 +17,7 @@ class _BackupsSubPage extends StatefulWidget {
   State<_BackupsSubPage> createState() => _BackupsSubPageState();
 }
 
-class _BackupsSubPageState extends State<_BackupsSubPage> {
+class _BackupsSubPageState extends State<_BackupsSubPage> with LocalizedState<_BackupsSubPage> {
   List<BackupListItem>? _backups;
   String _typeFilter = 'save'; // save | mod
   bool _loading = false;
@@ -54,11 +54,11 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('恢复备份'),
-        content: Text('将把「${bk.name}」（${bk.type == 'mod' ? '模组' : '存档'}）恢复到当前列表中，是否继续？'),
+        title: Text(l10n.restoreBackup),
+        content: Text(l10n.restoreBackupDetail(bk.name, bk.type == 'mod' ? l10n.modType : l10n.saveType)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('立即恢复')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.restoreNow)),
         ],
       ),
     );
@@ -67,10 +67,10 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     LauncherApi.instance.haptic('confirm');
     try {
       final n = await LauncherApi.instance.saves.restoreBackup(bk.fileName, bk.type);
-      widget.onToast('已恢复 $n 项内容');
+      widget.onToast(l10n.restoredItem(n));
       await widget.onDataRestored();
     } catch (e) {
-      widget.onToast('恢复失败：${formatRpcError(e)}');
+      widget.onToast(l10n.restoreFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -82,7 +82,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     try {
       await LauncherApi.instance.saves.shareBackup(bk.fileName);
     } catch (e) {
-      widget.onToast('分享失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotShareBackup(formatRpcError(e, l10n)));
     }
   }
 
@@ -92,17 +92,17 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除备份'),
-        content: Text('将永久删除备份「${bk.name}」($size)，删除后无法恢复。'),
+        title: Text(l10n.deleteBackup),
+        content: Text(l10n.deleteBackupDetail(bk.name, size)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(ctx).colorScheme.error,
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('永久删除'),
+            child: Text(l10n.deleteForever),
           ),
         ],
       ),
@@ -112,10 +112,10 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.saves.deleteBackup(bk.fileName);
-      widget.onToast('已删除备份 ${bk.name}');
+      widget.onToast(l10n.deletedBackup(bk.name));
       await _reload();
     } catch (e) {
-      widget.onToast('删除失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotDelete(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -131,55 +131,45 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
         .where((b) => _typeFilter == 'mod' ? b.type == 'mod' : b.type != 'mod')
         .toList();
 
-    return AmbientGlassBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('备份管理', style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        body: _backups == null ? Center(
+    if (_backups == null) {
+      return SubPageScaffold(
+        title: l10n.backups,
+        scrollable: false,
+        child: Center(
           child: _loading
               ? const CircularProgressIndicator()
               : FilledButton(
                   onPressed: _reload,
-                  child: const Text('重新读取备份'),
+                  child: Text(l10n.reloadBackups),
                 ),
-        ) : ResponsiveCenter(
-          maxWidth: 820,
-          child: RefreshIndicator(
-            onRefresh: _reload,
-            child: ListView(
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-            children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final chip in [
-                      ('save', '存档 ($saveCount)'),
-                      ('mod', '模组 ($modCount)'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: Text(chip.$2),
-                          selected: _typeFilter == chip.$1,
-                          onSelected: (_) {
-                            LauncherApi.instance.haptic();
-                            setState(() => _typeFilter = chip.$1);
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
+        ),
+      );
+    }
+
+    return SubPageScaffold(
+      title: l10n.backups,
+      onRefresh: _reload,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: 'save', label: Text(l10n.saveBackups(saveCount), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ButtonSegment(value: 'mod', label: Text(l10n.modBackups(modCount), maxLines: 1, overflow: TextOverflow.ellipsis)),
+            ],
+            selected: {_typeFilter},
+            onSelectionChanged: (sel) {
+              LauncherApi.instance.haptic();
+              setState(() => _typeFilter = sel.first);
+            },
+          ),
+          const SizedBox(height: 12),
               if (filtered.isEmpty)
-                const EmptyStateCard(
+                EmptyStateCard(
                   icon: Icons.backup_outlined,
-                  title: '还没有备份记录',
-                  subtitle: '在「Mod 管理」或「存档管理」里点击备份后，文件都会保存在这里，随时可以恢复。',
+                  title: l10n.noBackupsYet,
+                  subtitle: l10n.noBackupsHint,
                 )
               else
                 for (final bk in filtered) ...[
@@ -199,7 +189,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
                                 borderRadius: BorderRadius.circular(7),
                               ),
                               child: Text(
-                                bk.type == 'mod' ? '模组' : '存档',
+                                bk.type == 'mod' ? l10n.mods : l10n.saves,
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
@@ -238,7 +228,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                 ),
                                 icon: const Icon(Icons.restore_rounded, size: 16),
-                                label: const Text('恢复', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                label: Text(l10n.restore, maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -249,7 +239,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                 ),
                                 icon: const Icon(Icons.ios_share_rounded, size: 16),
-                                label: const Text('分享', maxLines: 1, overflow: TextOverflow.ellipsis),
+                                label: Text(l10n.share, maxLines: 1, overflow: TextOverflow.ellipsis),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -272,9 +262,6 @@ class _BackupsSubPageState extends State<_BackupsSubPage> {
                 ],
             ],
           ),
-          ),
-        ),
-      ),
-    );
+        );
   }
 }

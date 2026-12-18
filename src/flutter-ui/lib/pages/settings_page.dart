@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../theme/palettes.dart';
 import '../utils/formatters.dart';
@@ -22,7 +23,7 @@ class SettingsPage extends StatelessWidget {
   final SystemThemeData? systemTheme;
   final OnlineLauncherInfo? launcherUpdateInfo;
   final ValueChanged<OnlineLauncherInfo?>? onLauncherUpdateChecked;
-  final Future<void> Function(LauncherSettings updated) onSaveSettings;
+  final SaveSettings onSaveSettings;
   final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
 
@@ -42,38 +43,38 @@ class SettingsPage extends StatelessWidget {
     required this.onToast,
   });
 
-  String get _themeName {
+  String _themeName(AppLocalizations l10n) {
     switch (settings.theme) {
       case 'bay':
-        return '蔚蓝海湾';
+        return l10n.azureBay;
       case 'lava':
-        return '熔岩晚霞';
+        return l10n.lavaSunset;
       default:
-        return systemTheme?.supported == true ? '跟随壁纸配色' : '林间晨雾';
+        return systemTheme?.supported == true ? l10n.wallpaperColors : l10n.forestMist;
     }
   }
 
-  String get _darkModeName {
+  String _darkModeName(AppLocalizations l10n) {
     switch (settings.darkMode) {
       case 'light':
-        return '浅色';
+        return l10n.light;
       case 'dark':
-        return '深色';
+        return l10n.dark;
       default:
-        return '跟随系统';
+        return l10n.systemDefault;
     }
   }
 
-  String get _mirrorName {
+  String _mirrorName(AppLocalizations l10n) {
     switch (settings.downloadMirror) {
       case 'cnb':
-        return '国内直连 (CNB)';
+        return l10n.chinaCnb;
       case 'r2':
-        return '官方加速 (R2)';
+        return l10n.fastMirrorR2;
       case 'github':
-        return 'GitHub 官方';
+        return l10n.github;
       default:
-        return '自动选择（推荐）';
+        return l10n.automaticRecommended;
     }
   }
 
@@ -98,14 +99,15 @@ class SettingsPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-            _SettingsHubTile(
+            HubNavigationTile(
               icon: Icons.palette_outlined,
               iconBg: cs.primaryContainer,
-              iconFg: cs.onPrimaryContainer,
-              title: '外观与主题',
-              subtitle: '$_darkModeName · $_themeName',
+              iconColor: cs.onPrimaryContainer,
+              title: context.l10n.appearance,
+              subtitle: settings.language == 'system'
+                  ? '${_darkModeName(context.l10n)} · ${_themeName(context.l10n)}'
+                  : '${_darkModeName(context.l10n)} · ${_themeName(context.l10n)} · ${context.l10n.languageOptions[settings.language] ?? context.l10n.systemDefault}',
               onTap: () {
-                LauncherApi.instance.haptic();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => _AppearanceSubPage(
@@ -119,18 +121,17 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
-            _SettingsHubTile(
+            HubNavigationTile(
               icon: Icons.backup_outlined,
               iconBg: cs.tertiaryContainer,
-              iconFg: cs.onTertiaryContainer,
-              title: '备份管理',
+              iconColor: cs.onTertiaryContainer,
+              title: context.l10n.backups,
               subtitle: backupCount == null
-                  ? '管理存档与模组备份'
+                  ? context.l10n.manageSaveAndModBackups
                   : backupCount == 0
-                      ? '暂无备份 · 管理存档与模组备份'
-                      : '共 $backupCount 份备份 · 恢复或删除',
+                      ? context.l10n.backupsEmptySubtitle
+                      : context.l10n.backupCount(backupCount),
               onTap: () {
-                LauncherApi.instance.haptic();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => _BackupsSubPage(
@@ -145,14 +146,13 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
-            _SettingsHubTile(
+            HubNavigationTile(
               icon: Icons.cloud_download_outlined,
               iconBg: cs.primaryContainer,
-              iconFg: cs.onPrimaryContainer,
-              title: '下载线路与测速',
-              subtitle: '$_mirrorName · 线路测速与切换',
+              iconColor: cs.onPrimaryContainer,
+              title: context.l10n.downloadSources,
+              subtitle: context.l10n.mirrorSubtitle(_mirrorName(context.l10n)),
               onTap: () {
-                LauncherApi.instance.haptic();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => _MirrorSubPage(
@@ -166,27 +166,88 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
-            _SettingsHubTile(
+            HubNavigationTile(
               icon: Icons.auto_awesome_rounded,
               iconBg: cs.tertiaryContainer,
-              iconFg: cs.onTertiaryContainer,
-              title: 'AI 日志排错',
-              subtitle: '配置 API 接口与模型参数',
+              iconColor: cs.onTertiaryContainer,
+              title: context.l10n.aiLogAnalysis,
+              subtitle: context.l10n.setUpYourApiAndModel,
               onTap: () {
-                LauncherApi.instance.haptic();
                 showAiConfigSheet(context: context, onToast: onToast);
               },
             ),
             const SizedBox(height: 10),
 
-            _SettingsHubTile(
+            GlassSurfaceCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: settings.enableRemoteCoop
+                          ? cs.primaryContainer
+                          : cs.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.public_rounded,
+                      size: 20,
+                      color: settings.enableRemoteCoop
+                          ? cs.onPrimaryContainer
+                          : cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.l10n.coopFeatureTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          context.l10n.coopFeatureSubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Semantics(
+                    label: context.l10n.coopFeatureTitle,
+                    child: Switch(
+                      value: settings.enableRemoteCoop,
+                      onChanged: (v) {
+                        onSaveSettings((s) => s.copyWith(enableRemoteCoop: v));
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            HubNavigationTile(
               icon: Icons.folder_outlined,
               iconBg: cs.secondaryContainer,
-              iconFg: cs.onSecondaryContainer,
-              title: '存储与清理',
-              subtitle: '空间占用、缓存清理与文件修复',
+              iconColor: cs.onSecondaryContainer,
+              title: context.l10n.storageAndCleanup,
+              subtitle: context.l10n.storageSubtitle,
               onTap: () {
-                LauncherApi.instance.haptic();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => _StorageSubPage(
@@ -200,21 +261,20 @@ class SettingsPage extends StatelessWidget {
             ),
             const SizedBox(height: 10),
 
-            _SettingsHubTile(
+            HubNavigationTile(
               icon: Icons.info_outline_rounded,
               iconBg: launcherUpdateInfo?.hasUpdate == true
                   ? cs.primaryContainer
                   : cs.surfaceContainerHighest,
-              iconFg: launcherUpdateInfo?.hasUpdate == true
+              iconColor: launcherUpdateInfo?.hasUpdate == true
                   ? cs.onPrimaryContainer
                   : cs.onSurface,
-              title: '关于软件',
+              title: context.l10n.about,
               subtitle: launcherUpdateInfo?.hasUpdate == true
-                  ? '新版本 v${launcherUpdateInfo!.version} · 点击更新'
-                  : '${(status?.launcherVersion ?? '').isNotEmpty ? 'v${status!.launcherVersion} · ' : ''}检查更新与更新日志',
-              showBadgeDot: launcherUpdateInfo?.hasUpdate == true,
+                  ? context.l10n.launcherUpdateHint(launcherUpdateInfo!.version)
+                  : context.l10n.aboutSubtitle((status?.launcherVersion ?? '').isNotEmpty ? 'v${status!.launcherVersion} · ' : ''),
+              showBadge: launcherUpdateInfo?.hasUpdate == true,
               onTap: () {
-                LauncherApi.instance.haptic();
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => _AboutSubPage(
@@ -236,12 +296,12 @@ class SettingsPage extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          child: const PinnedBlurHeader(
+          child: PinnedBlurHeader(
             child: ResponsiveCenter(
               maxWidth: 760,
               child: ScreenHeader(
-                title: '设置',
-                subtitle: '界面外观、备份管理、下载线路与空间清理',
+                title: context.l10n.settings,
+                subtitle: context.l10n.settingsSubtitle,
               ),
             ),
           ),
@@ -250,64 +310,3 @@ class SettingsPage extends StatelessWidget {
     );
   }
 }
-
-class _SettingsHubTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconBg;
-  final Color iconFg;
-  final String title;
-  final String subtitle;
-  final bool showBadgeDot;
-  final VoidCallback onTap;
-
-  const _SettingsHubTile({
-    required this.icon,
-    required this.iconBg,
-    required this.iconFg,
-    required this.title,
-    required this.subtitle,
-    this.showBadgeDot = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final iconBox = Container(
-      width: 42,
-      height: 42,
-      decoration: BoxDecoration(
-        color: iconBg,
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Icon(icon, color: iconFg, size: 22),
-    );
-    return GlassSurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      onTap: onTap,
-      child: Row(
-        children: [
-          showBadgeDot ? Badge(smallSize: 8, child: iconBox) : iconBox,
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-          Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-        ],
-      ),
-    );
-  }
-}
-

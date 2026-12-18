@@ -1,5 +1,6 @@
 using ReSDW.Launcher.Core;
 using ReSDW.Launcher.UI;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -10,7 +11,7 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
     public async Task<object?> LaunchAsync(string? profileId, string? saveFolderName, bool disableCriticalMods = false)
     {
         if (!LaunchGate.Wait(0))
-            throw new InvalidOperationException("正在准备启动游戏，请稍后");
+            throw new InvalidOperationException(HostStrings.Get("launch.busy"));
 
         try
         {
@@ -24,10 +25,10 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
                     !GameCloner.IsCloneUpToDate() || disableCriticalMods ||
                     ModProfileService.HasPendingLaunchChanges(profileId, saveFolderName))
                 {
-                    throw new InvalidOperationException("游戏仍在后台运行，请先退出游戏后再切换方案或重新启动");
+                    throw new InvalidOperationException(HostStrings.Get("launch.running"));
                 }
 
-                const string message = "游戏正在运行，已为你切回游戏";
+                string message = HostStrings.Get("launch.resume");
                 await platform.LaunchSmapiGameAsync(PathsConfig.ModsDir);
                 platform.ShowToast(message);
                 platform.EmitProgress("launch", message, 100, done: true);
@@ -50,7 +51,7 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
                 {
                     int failed = RollbackMoves(moves);
                     if (failed > 0)
-                        throw new IOException($"启动失败，有 {failed} 个目录未能恢复，请查看启动器日志。{ex.Message}", ex);
+                        throw new IOException(HostStrings.Format("launch.restoreFailed", failed, ex.Message), ex);
                     throw;
                 }
 
@@ -61,7 +62,7 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
                 catch (Exception ex)
                 {
                     PathsConfig.AppendLauncherLog($"Game started but profile state could not be saved: {ex}");
-                    throw new IOException("游戏已启动，但保存模组方案状态失败", ex);
+                    throw new IOException(HostStrings.Get("launch.profileFailed"), ex);
                 }
             }
             finally
@@ -70,8 +71,8 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
             }
 
             if (applied.ProfileName != null)
-                platform.EmitToast($"已切换至「{applied.ProfileName}」（{applied.EnabledCount} 个模组）", "PROFILE_SWITCHED");
-            platform.EmitProgress("launch", "正在启动星露谷物语...", 100, done: true);
+                platform.EmitToast(HostStrings.Format("launch.switched", applied.ProfileName, applied.EnabledCount), "PROFILE_SWITCHED");
+            platform.EmitProgress("launch", HostStrings.Get("launch.launching"), 100, done: true);
             platform.EmitRefresh();
             return new { ok = true };
         }
@@ -85,10 +86,10 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
     {
         if (LauncherSettings.Load().EnableLaunchPreflight)
         {
-            platform.EmitProgress("preflight", "正在检查模组状态...", 15);
+            platform.EmitProgress("preflight", HostStrings.Get("launch.checking"), 15);
             var scan = ModService.ScanMods();
             if (scan.DuplicateIds.Count > 0)
-                platform.EmitToast($"提示：发现 {scan.DuplicateIds.Count} 组重复安装的模组，建议前往模组页清理", "MOD_DUPLICATES_WARNING");
+                platform.EmitToast(HostStrings.Format("launch.duplicates", scan.DuplicateIds.Count), "MOD_DUPLICATES_WARNING");
         }
 
         bool installed = SmapiCoreManager.IsInstalled;
@@ -96,8 +97,8 @@ internal sealed class GameLaunchService(AndroidPlatformBridge platform)
         if (!SmapiCoreManager.IsVersionSupported(version))
         {
             string message = installed
-                ? $"检测到旧版 SMAPI ({version})，正在更新兼容版本..."
-                : "未检测到 SMAPI，正在在线下载最新版...";
+                ? HostStrings.Format("launch.updating", version)
+                : HostStrings.Get("launch.installing");
             platform.EmitProgress("smapi", message, 20);
             await OnlineRegistryService.InstallOnlineSmapiAsync((msg, pct) =>
                 platform.EmitProgress("smapi", msg, 20 + (int)(pct * 0.3)));

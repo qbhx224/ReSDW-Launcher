@@ -1,5 +1,6 @@
 using System.Reflection;
 using Android.App;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -11,15 +12,15 @@ public static class GameAssemblyManager
 
         string gameApk = StardewApkTool.Arm64ApkPath
             ?? StardewApkTool.BaseApkPath
-            ?? throw new InvalidOperationException("未找到《星露谷物语》安装包");
+            ?? throw new InvalidOperationException(HostStrings.Get("game.packageMissing"));
 
-        onProgress?.Invoke("正在提取游戏程序集...");
+        onProgress?.Invoke(HostStrings.Get("game.assemblies"));
         int gameCount = ExtractApkAssemblies(gameApk, PathsConfig.AssembliesDir);
 
         string launcherApk = Application.Context.ApplicationInfo?.PublicSourceDir
-            ?? throw new InvalidOperationException("无法读取启动器自身 APK 路径");
+            ?? throw new InvalidOperationException(HostStrings.Get("game.launcherPath"));
 
-        onProgress?.Invoke("正在合并启动器运行时程序集...");
+        onProgress?.Invoke(HostStrings.Get("game.merge"));
         int launcherCount = ExtractApkAssemblies(launcherApk, PathsConfig.AssembliesDir);
 
         // Clean legacy lib directory if present
@@ -46,7 +47,7 @@ public static class GameAssemblyManager
     {
         string path = Path.Combine(PathsConfig.AssembliesDir, dllFileName);
         if (!File.Exists(path))
-            throw new FileNotFoundException($"Missing game assembly: {path}", path);
+            throw new FileNotFoundException(HostStrings.Format("game.missingAssembly", path), path);
         return Assembly.LoadFrom(path);
     }
 }

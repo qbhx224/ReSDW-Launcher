@@ -17,7 +17,7 @@ class _LogsSubPage extends StatefulWidget {
   State<_LogsSubPage> createState() => _LogsSubPageState();
 }
 
-class _LogsSubPageState extends State<_LogsSubPage> {
+class _LogsSubPageState extends State<_LogsSubPage> with LocalizedState<_LogsSubPage> {
   DiagnosticsSnapshot? _diag;
   String _level = 'all';
   List<LogLine> _lines = const [];
@@ -36,7 +36,6 @@ class _LogsSubPageState extends State<_LogsSubPage> {
   void initState() {
     super.initState();
     _diag = widget.initialDiag;
-    _lines = const [LogLine(text: '正在读取 SMAPI 日志...', level: 'info')];
     _errorCount = widget.initialDiag?.errorCount ?? 0;
     _warnCount = widget.initialDiag?.warnCount ?? 0;
     _refreshLogs();
@@ -66,7 +65,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
         }
       });
     } catch (e) {
-      widget.onToast('读取日志失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotReadLog(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -77,11 +76,11 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.mods.toggleMod(issue.folderPath, false);
-      widget.onToast('已禁用「${issue.modName}」，重启游戏生效');
+      widget.onToast(l10n.modDisabledRestart(issue.modName));
       await widget.onRefreshParent();
       await _refreshLogs();
     } catch (e) {
-      widget.onToast('禁用失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotDisable(formatRpcError(e, l10n)));
     }
   }
 
@@ -91,22 +90,22 @@ class _LogsSubPageState extends State<_LogsSubPage> {
       final res = await LauncherApi.instance.system.openAiDiagnosis(provider);
       widget.onToast(
         res.openedApp
-            ? '已复制报错内容并打开 $label，直接粘贴发送即可'
-            : '已复制报错内容，打开 $label 后直接粘贴发送即可',
+            ? l10n.errorCopiedAndOpened(label)
+            : l10n.errorCopied(label),
       );
     } catch (e) {
-      widget.onToast('打开 $label 失败：${formatRpcError(e)}');
+      widget.onToast(l10n.failedToOpen(label, formatRpcError(e, l10n)));
     }
   }
 
   Future<void> _runAiApiDiagnosis() async {
     if (_aiRunning) return;
     if (!_aiState.config.hasApiKey) {
-      widget.onToast('请先前往「设置 → AI 日志排错」配置 API Key');
+      widget.onToast(l10n.aiKeyRequired);
       return;
     }
     if (!_aiState.canDiagnose) {
-      widget.onToast('本次日志已诊断并保存，下次日志更新后可再次诊断');
+      widget.onToast(l10n.analysisSaved);
       return;
     }
 
@@ -129,12 +128,12 @@ class _LogsSubPageState extends State<_LogsSubPage> {
       });
       widget.onToast(
         result.fromCache
-            ? '已加载本次日志的 AI 诊断记录'
-            : 'AI 诊断完成（${(result.elapsedMs / 1000).toStringAsFixed(1)} 秒）',
+            ? l10n.loadedSavedAiAnalysis
+            : l10n.aiAnalysisTime((result.elapsedMs / 1000).toStringAsFixed(1)),
       );
     } catch (e) {
       if (mounted) {
-        widget.onToast('AI 诊断失败：${formatRpcError(e)}');
+        widget.onToast(l10n.aiAnalysisFailed(formatRpcError(e, l10n)));
       }
     } finally {
       if (mounted) setState(() => _aiRunning = false);
@@ -147,7 +146,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     try {
       await LauncherApi.instance.mods.toggleMod(suspect.folderPath, false);
       final name = suspect.matchedModName.isNotEmpty ? suspect.matchedModName : suspect.modName;
-      widget.onToast('已禁用「$name」，重启游戏生效');
+      widget.onToast(l10n.modDisabledRestart(name));
       if (mounted && _aiResult != null) {
         setState(() {
           _aiResult = _aiResult!.copyWithDisabled(suspect.folderPath);
@@ -156,7 +155,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
       await widget.onRefreshParent();
       await _refreshLogs();
     } catch (e) {
-      widget.onToast('禁用失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotDisable(formatRpcError(e, l10n)));
     }
   }
 
@@ -165,9 +164,9 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     final report = _diag?.redactedReport ?? _lines.map((l) => l.text).join('\n');
     try {
       await LauncherApi.instance.system.copyText(report);
-      widget.onToast('已复制运行记录');
+      widget.onToast(l10n.logCopied);
     } catch (e) {
-      widget.onToast('复制失败：${formatRpcError(e)}');
+      widget.onToast(l10n.copyFailed(formatRpcError(e, l10n)));
     }
   }
 
@@ -175,7 +174,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     LauncherApi.instance.haptic();
     try {
       await LauncherApi.instance.system.copyText(line);
-      widget.onToast('已复制这一行');
+      widget.onToast(l10n.lineCopied);
     } catch (_) {}
   }
 
@@ -288,17 +287,17 @@ class _LogsSubPageState extends State<_LogsSubPage> {
         ? cs.error
         : (_warnCount > 0 ? semantic.warning : semantic.success);
     final statusText = _loading
-        ? '正在读取最近一次运行记录...'
+        ? l10n.readingLastSession
         : hasErrors
-            ? '检测到 $_errorCount 条错误，$_warnCount 条提醒'
-            : (_totalLines > 5 ? '上次玩游戏没有发现模组报错' : '暂无最近一次运行日志');
+            ? l10n.logCounts(_errorCount, _warnCount)
+            : (_totalLines > 5 ? l10n.noModErrorsLastSession : l10n.noRecentLog);
 
     return GlassSurfaceCard(
-      borderRadius: 20,
+      borderRadius: 22,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       tintColor: hasErrors
           ? cs.errorContainer.withValues(alpha: 0.35)
-          : (_totalLines > 5 && _warnCount == 0 ? cs.primaryContainer.withValues(alpha: 0.55) : null),
+          : (_totalLines > 5 && _warnCount == 0 ? semantic.successContainer.withValues(alpha: 0.55) : null),
       child: Row(
         children: [
           Icon(statusIcon, size: 20, color: statusColor),
@@ -315,7 +314,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      '共 $_totalLines 行日志 · 支持一键 AI 排错或复制全文',
+                      l10n.logLineCount(_totalLines),
                       style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                     ),
                   ),
@@ -323,7 +322,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
             ),
           ),
           IconButton(
-            tooltip: '复制脱敏日志',
+            tooltip: l10n.copyRedactedLog,
             onPressed: _copyReport,
             icon: const Icon(Icons.copy_rounded, size: 18),
           ),
@@ -339,15 +338,15 @@ class _LogsSubPageState extends State<_LogsSubPage> {
 
     String buttonLabel;
     if (_aiRunning) {
-      buttonLabel = '正在分析脱敏日志...';
+      buttonLabel = l10n.analyzingRedactedLog;
     } else if (!hasKey) {
-      buttonLabel = '未配置 API（前往 设置 → AI 日志排错）';
+      buttonLabel = l10n.aiSetupRequired;
     } else if (!_aiState.hasLog) {
-      buttonLabel = '暂无可分析日志';
+      buttonLabel = l10n.noLogToAnalyze;
     } else if (hasCached) {
-      buttonLabel = '本次日志已诊断 · 下次日志更新后可再次分析';
+      buttonLabel = l10n.logAlreadyAnalyzed;
     } else {
-      buttonLabel = '一键 AI 诊断';
+      buttonLabel = l10n.analyzeWithAi;
     }
 
     return GlassSurfaceCard(
@@ -360,17 +359,19 @@ class _LogsSubPageState extends State<_LogsSubPage> {
             children: [
               Icon(Icons.auto_awesome_rounded, size: 17, color: cs.primary),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'AI 智能排错',
+                  l10n.aiTroubleshooting,
                   style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
                 ),
               ),
               if (hasKey)
-                _Pill(
-                  label: hasCached ? '已缓存' : _aiState.config.model,
-                  bg: hasCached ? semantic.successContainer : cs.primaryContainer,
-                  fg: hasCached ? semantic.success : cs.onPrimaryContainer,
+                Flexible(
+                  child: _Pill(
+                    label: hasCached ? l10n.cached : _aiState.config.model,
+                    bg: hasCached ? semantic.successContainer : cs.primaryContainer,
+                    fg: hasCached ? semantic.onSuccessContainer : cs.onPrimaryContainer,
+                  ),
                 ),
             ],
           ),
@@ -380,13 +381,10 @@ class _LogsSubPageState extends State<_LogsSubPage> {
             child: FilledButton.icon(
               onPressed: canRunNow ? _runAiApiDiagnosis : null,
               icon: _aiRunning
-                  ? SizedBox(
+                  ? const SizedBox(
                       width: 15,
                       height: 15,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: cs.onPrimary,
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : Icon(
                       hasCached ? Icons.check_circle_outline_rounded : Icons.bolt_rounded,
@@ -412,8 +410,8 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                   cs: cs,
                   isDark: isDark,
                   assetPath: 'assets/icons/doubao.png',
-                  title: '豆包',
-                  onTap: () => _openAiDiagnosis('doubao', '豆包'),
+                  title: l10n.doubao,
+                  onTap: () => _openAiDiagnosis('doubao', l10n.doubao),
                 ),
               ),
               const SizedBox(width: 10),
@@ -453,9 +451,9 @@ class _LogsSubPageState extends State<_LogsSubPage> {
             children: [
               Icon(Icons.psychology_alt_rounded, size: 17, color: cs.primary),
               const SizedBox(width: 6),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'AI 诊断结论',
+                  l10n.aiFindings,
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -484,7 +482,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
           if (result.suspects.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
-              '可疑模组（${result.suspects.length}）',
+              l10n.suspectedMods(result.suspects.length),
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: semantic.warning),
             ),
             const SizedBox(height: 6),
@@ -516,7 +514,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                     if (suspect.action.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       Text(
-                        '建议：${suspect.action}',
+                        l10n.suggestion(suspect.action),
                         style: TextStyle(fontSize: 12.2, color: cs.primary, height: 1.4),
                       ),
                     ],
@@ -533,7 +531,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                             ),
                             onPressed: () => widget.onViewMod(suspect.folderPath),
                             icon: const Icon(Icons.open_in_new_rounded, size: 15),
-                            label: const Text('定位模组', style: TextStyle(fontSize: 12)),
+                            label: Text(l10n.findMod, style: TextStyle(fontSize: 12)),
                           ),
                           if (suspect.enabled)
                             FilledButton.tonalIcon(
@@ -543,7 +541,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                               ),
                               onPressed: () => _disableSuspectMod(suspect),
                               icon: const Icon(Icons.block_rounded, size: 15),
-                              label: const Text('禁用此模组', style: TextStyle(fontSize: 12)),
+                              label: Text(l10n.disableMod, style: TextStyle(fontSize: 12)),
                             ),
                         ],
                       ),
@@ -556,7 +554,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
           if (result.steps.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
-              '建议操作步骤',
+              l10n.recommendedSteps,
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 4),
@@ -579,70 +577,47 @@ class _LogsSubPageState extends State<_LogsSubPage> {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final semantic = LauncherSemanticColors.of(context);
-    final hPad = Responsive.hPad(context);
 
-    return AmbientGlassBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          title: const Text('运行日志与排错', style: TextStyle(fontWeight: FontWeight.w700)),
-          actions: [
-            HeaderActionButton(
-              icon: Icons.refresh_rounded,
-              tooltip: '刷新记录',
-              onPressed: _loading ? null : _refreshLogs,
-            ),
-            const SizedBox(width: 14),
-          ],
-        ),
-        body: ResponsiveCenter(
-          maxWidth: 920,
-          child: ListView(
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: EdgeInsets.fromLTRB(hPad, 6, hPad, 36),
-            children: [
-              // 1. Compact Log Health Summary
-              _buildOverviewCard(cs, semantic),
-              const SizedBox(height: 12),
+    return SubPageScaffold(
+      title: l10n.logsAndTroubleshooting,
+      maxWidth: 920,
+      onRefresh: _refreshLogs,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. Compact Log Health Summary
+          _buildOverviewCard(cs, semantic),
+          const SizedBox(height: 12),
 
-              // 2. AI Smart Diagnosis (BYOK cached + Native Doubao / DeepSeek)
-              _buildAiCardSection(cs, isDark, semantic),
-              const SizedBox(height: 14),
+          // 2. AI Smart Diagnosis (BYOK cached + Native Doubao / DeepSeek)
+          _buildAiCardSection(cs, isDark, semantic),
+          const SizedBox(height: 14),
 
-              // 3. Local Chinese Error Translation Cards
-              if (_issues.isNotEmpty) ...[
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 8),
-                  child: Text(
-                    '本地快速诊断（发现 ${_issues.length} 项）',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
-                  ),
-                ),
-                ResponsiveTwoColumn(
-                  gap: 8,
-                  columnGap: 12,
-                  children: [
-                    for (final issue in _issues)
-                      GlassSurfaceCard(
-                        padding: const EdgeInsets.all(14),
-                        tintColor: issue.severity == 'error'
-                            ? cs.errorContainer.withValues(alpha: 0.55)
-                            : null,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+          // 3. Local Chinese Error Translation Cards
+          if (_issues.isNotEmpty) ...[
+            SectionHeader(title: l10n.localChecks(_issues.length)),
+            ResponsiveTwoColumn(
+              gap: 8,
+              columnGap: 12,
+              children: [
+                for (final issue in _issues)
+                  GlassSurfaceCard(
+                    padding: const EdgeInsets.all(14),
+                    tintColor: issue.severity == 'error'
+                        ? cs.errorContainer.withValues(alpha: 0.55)
+                        : null,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  issue.severity == 'error'
-                                      ? Icons.error_outline_rounded
-                                      : Icons.warning_amber_rounded,
-                                  size: 18,
-                                  color: issue.severity == 'error' ? cs.error : cs.primary,
-                                ),
+                            Icon(
+                              issue.severity == 'error'
+                                  ? Icons.error_outline_rounded
+                                  : Icons.warning_amber_rounded,
+                              size: 18,
+                              color: issue.severity == 'error' ? cs.error : semantic.warning,
+                            ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
@@ -660,7 +635,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                             if (issue.suggestion.isNotEmpty) ...[
                               const SizedBox(height: 4),
                               Text(
-                                '怎么解决：${issue.suggestion}',
+                                l10n.howToFix(issue.suggestion),
                                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.4),
                               ),
                             ],
@@ -678,12 +653,12 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                                         widget.onViewMod(issue.folderPath);
                                       },
                                       icon: const Icon(Icons.extension_outlined, size: 16),
-                                      label: const Text('查看模组'),
+                                      label: Text(l10n.viewMod),
                                     ),
                                     if (issue.canDisableMod)
                                       FilledButton.tonal(
                                         onPressed: () => _disableFaultyMod(issue),
-                                        child: const Text('关掉它'),
+                                        child: Text(l10n.disableFaultyMod),
                                       ),
                                   ],
                                 ),
@@ -698,60 +673,58 @@ class _LogsSubPageState extends State<_LogsSubPage> {
               ],
 
               // 4. Filter Bar & Log Viewer
-              Padding(
-                padding: const EdgeInsets.only(left: 4, bottom: 8),
-                child: Row(
-                  children: [
-                    Text(
-                      '日志明细',
-                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant),
+              SectionHeader(
+                title: l10n.logDetails,
+                trailing: Flexible(
+                  flex: 2,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _Pill(
+                          label: l10n.errorCount(_errorCount),
+                          bg: _errorCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
+                          fg: _errorCount > 0 ? cs.onErrorContainer : cs.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        _Pill(
+                          label: l10n.warningCount(_warnCount),
+                          bg: _warnCount > 0 ? semantic.warningContainer : cs.surfaceContainerHighest,
+                          fg: _warnCount > 0 ? semantic.onWarningContainer : cs.onSurfaceVariant,
+                        ),
+                        if (_totalLines > 0) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            '$_matchedLines/$_totalLines',
+                            style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    _Pill(
-                      label: '错误 $_errorCount',
-                      bg: _errorCount > 0 ? cs.errorContainer : cs.surfaceContainerHighest,
-                      fg: _errorCount > 0 ? cs.onErrorContainer : cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    _Pill(
-                      label: '提醒 $_warnCount',
-                      bg: _warnCount > 0 ? semantic.warningContainer : cs.surfaceContainerHighest,
-                      fg: _warnCount > 0 ? semantic.onWarningContainer : cs.onSurfaceVariant,
-                    ),
-                    const Spacer(),
-                    if (_totalLines > 0)
-                      Text(
-                        '$_matchedLines/$_totalLines',
-                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-                      ),
-                  ],
+                  ),
                 ),
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final opt in const [
-                    ('all', '全部'),
-                    ('error', '仅看错误'),
-                    ('warn', '仅看提醒'),
-                  ])
-                    ChoiceChip(
-                      label: Text(opt.$2, style: const TextStyle(fontSize: 12)),
-                      selected: _level == opt.$1,
-                      onSelected: (_) {
-                        if (_level == opt.$1) return;
-                        LauncherApi.instance.haptic();
-                        setState(() => _level = opt.$1);
-                        _refreshLogs();
-                      },
-                    ),
+              SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: 'all', label: Text(l10n.all, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ButtonSegment(value: 'error', label: Text(l10n.errors, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ButtonSegment(value: 'warn', label: Text(l10n.warnings, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ],
+                selected: {_level},
+                onSelectionChanged: (sel) {
+                  final next = sel.first;
+                  if (_level == next) return;
+                  LauncherApi.instance.haptic();
+                  setState(() => _level = next);
+                  _refreshLogs();
+                },
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               GlassSurfaceCard(
                 padding: const EdgeInsets.all(10),
-                borderRadius: 20,
+                borderRadius: 22,
                 tintColor: cs.surfaceContainerLowest,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -759,7 +732,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
                       child: Text(
-                        '长按任意一行可复制',
+                        l10n.holdALineToCopy,
                         style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                       ),
                     ),
@@ -768,7 +741,7 @@ class _LogsSubPageState extends State<_LogsSubPage> {
                       child: _lines.isEmpty
                           ? Center(
                               child: Text(
-                                '没有匹配的日志内容',
+                                _loading ? l10n.readingSmapiLog : l10n.noMatchingLogEntries,
                                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                               ),
                             )
@@ -810,8 +783,6 @@ class _LogsSubPageState extends State<_LogsSubPage> {
               ),
             ],
           ),
-        ),
-      ),
-    );
+        );
   }
 }

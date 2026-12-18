@@ -1,0 +1,2797 @@
+{
+  "@@locale": "zh",
+  "invalidModUpdates": "模组更新检查回包无效",
+  "invalidLaunchCheck": "启动兼容性检查回包无效",
+  "patchNotConfirmed": "兼容性补丁操作未确认成功",
+  "toggleMods": "批量开关模组",
+  "deleteMods": "批量删除模组",
+  "translationNotConfirmed": "应用汉化失败：服务未确认操作成功",
+  "backupMods": "批量备份模组",
+  "missingBackupPath": "批量备份模组回包缺少有效的 backupPath",
+  "invalidModFolder": "模组目录检查回包无效",
+  "invalidConfig": "配置解析回包无效",
+  "missingConfigFields": "配置解析回包缺少字段或规范化文本",
+  "aliasNotSaved": "保存模组别名失败",
+  "restoreBackup": "恢复备份",
+  "invalidAiDiagnosis": "AI 诊断返回了无效结果",
+  "invalidUpdateResponse": "启动器更新响应格式异常",
+  "invalidInstallerResponse": "安装包调起响应格式异常",
+  "rpcNotConfirmed": "{action}回包无效：服务未确认操作成功",
+  "@rpcNotConfirmed": {
+    "placeholders": {
+      "action": {
+        "type": "Object"
+      }
+    }
+  },
+  "rpcInvalidCount": "{action}回包无效：{field} 必须是非负整数",
+  "@rpcInvalidCount": {
+    "placeholders": {
+      "action": {
+        "type": "Object"
+      },
+      "field": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingLauncherStatus": "未收到启动器状态",
+  "refreshFailed": "刷新状态失败：{error}",
+  "@refreshFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "launcherSkipped": "已忽略 v{version}，可在「关于软件」随时更新",
+  "@launcherSkipped": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "launchFailed": "启动失败：{error}",
+  "@launchFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "legacyXnbModsUnsupported": "不支持旧版 XNB Mod",
+  "legacyXnbDetail": "检测到旧版 XNB 替换文件，已拒绝安装。\n\n自《星露谷物语》1.4 起，通过直接替换游戏 .xnb 文件修改内容的方式已被 Content Patcher（CP）内容包替代。旧版 XNB 文件既无法在 SMAPI 模组目录生效，也容易引发版本冲突或闪退。\n\n建议改用带有 manifest.json 的 CP（Content Patcher）版 Mod。",
+  "blockedFiles": "已拦截的文件（{count}）：",
+  "@blockedFiles": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "totalFiles": "…等共 {count} 个文件",
+  "@totalFiles": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "gotIt": "我知道了",
+  "translationPack": "汉化包",
+  "appliedTranslationTo": "已为「{targetName}」应用汉化",
+  "@appliedTranslationTo": {
+    "placeholders": {
+      "targetName": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotApplyTranslation": "应用汉化失败：{error}",
+  "@couldNotApplyTranslation": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "importedProfile": "导入的方案",
+  "missingProfileMods": "方案「{profileName}」缺少 {count} 个模组",
+  "@missingProfileMods": {
+    "placeholders": {
+      "profileName": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "installMissingMods": "本机已有 {matchedCount} 个，请补装下面这些模组（或让好友用「打包模组一起分享」）",
+  "@installMissingMods": {
+    "placeholders": {
+      "matchedCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingModList": "方案「{profileName}」缺少的模组清单：\n{lines}",
+  "@missingModList": {
+    "placeholders": {
+      "profileName": {
+        "type": "Object"
+      },
+      "lines": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingModsCopied": "已复制缺失模组清单",
+  "copyList": "复制清单",
+  "ok": "知道了",
+  "saveSettingsFailed": "保存设置失败：{error}",
+  "@saveSettingsFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "preparingToLaunch": "正在准备启动游戏...",
+  "modsMayCrashTheGame": "检测到高危不兼容模组",
+  "cancel": "取消",
+  "launchAnyway": "仍要启动",
+  "disableAndPlay": "禁用并启动",
+  "modFolderNoLongerExists": "该模组目录已不存在",
+  "couldNotOpenMod": "查看模组失败：{error}",
+  "@couldNotOpenMod": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "pressBackAgainToExit": "再按一次返回退出",
+  "couldNotLoadGameStatus": "未能读取启动环境状态",
+  "retryStatusHint": "请检查存储权限或点击重试重新加载",
+  "retry": "重试",
+  "chooseAModToTranslate": "选择要汉化的模组",
+  "chooseTranslationTarget": "「{sourceName}」（{fileCount} 个文件），请点选目标模组",
+  "@chooseTranslationTarget": {
+    "placeholders": {
+      "sourceName": {
+        "type": "Object"
+      },
+      "fileCount": {
+        "type": "int"
+      }
+    }
+  },
+  "installedModSearchHint": "搜索已安装的模组名称或 ID…",
+  "noMatchingInstalledMods": "未找到匹配的已安装模组",
+  "importingFile": "正在导入{batchPrefix}：{fileName}",
+  "@importingFile": {
+    "placeholders": {
+      "batchPrefix": {
+        "type": "Object"
+      },
+      "fileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "importingArchive": "正在导入压缩包{batchPrefix}",
+  "@importingArchive": {
+    "placeholders": {
+      "batchPrefix": {
+        "type": "Object"
+      }
+    }
+  },
+  "processingArchive": "正在处理压缩包内容…",
+  "largeArchiveHint": "大型压缩包解压耗时较长，请耐心等待，期间请勿关闭启动器",
+  "navMods": "Mod",
+  "saves": "存档",
+  "play": "启动",
+  "settings": "设置",
+  "game32BitTitle": "游戏安装包为 32 位版本",
+  "missing64BitGamePackage": "游戏安装包缺少 64 位分包",
+  "missingGameAssets": "游戏安装包缺少资源分包",
+  "deviceLacks64BitSupport": "当前设备不支持 64 位运行",
+  "cannotReadGamePackage": "无法读取游戏安装包",
+  "unsupportedGameVersion": "当前游戏版本不支持启动",
+  "game32BitDetail": "检测到版本{verText} 为 32 位（armeabi-v7a）包，请重新安装 64 位（arm64-v8a）完整安装包",
+  "@game32BitDetail": {
+    "placeholders": {
+      "verText": {
+        "type": "Object"
+      }
+    }
+  },
+  "gameMissingArmDetail": "检测到版本{verText}，但缺少 64 位（arm64-v8a）分包，请使用分包安装器完整安装 APKS / XAPK",
+  "@gameMissingArmDetail": {
+    "placeholders": {
+      "verText": {
+        "type": "Object"
+      }
+    }
+  },
+  "gameMissingContentDetail": "检测到版本{verText}，但缺少游戏资源分包（Content），请重新完整安装游戏本体",
+  "@gameMissingContentDetail": {
+    "placeholders": {
+      "verText": {
+        "type": "Object"
+      }
+    }
+  },
+  "device32BitDetail": "需要 64 位（arm64-v8a）安卓设备才能启动 SMAPI",
+  "gameUnreadableDetail": "检测到版本{verText}，但未能读取游戏分包内容，请重新安装游戏本体后刷新",
+  "@gameUnreadableDetail": {
+    "placeholders": {
+      "verText": {
+        "type": "Object"
+      }
+    }
+  },
+  "gameVersionDetail": "检测到版本 {gameVersion}，请更新至 {minVer} 及以上",
+  "@gameVersionDetail": {
+    "placeholders": {
+      "gameVersion": {
+        "type": "Object"
+      },
+      "minVer": {
+        "type": "Object"
+      }
+    }
+  },
+  "game32BitBadge": "v{gameVersion} · 仅 32 位",
+  "@game32BitBadge": {
+    "placeholders": {
+      "gameVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "gameMissingArmBadge": "v{gameVersion} · 缺 64 位分包",
+  "@gameMissingArmBadge": {
+    "placeholders": {
+      "gameVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "gameMissingContentBadge": "v{gameVersion} · 缺资源分包",
+  "@gameMissingContentBadge": {
+    "placeholders": {
+      "gameVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "game32BitDevice": "设备非 64 位",
+  "gameUnreadableBadge": "v{gameVersion} · 无法读取",
+  "@gameUnreadableBadge": {
+    "placeholders": {
+      "gameVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "gameUpdateBadge": "v{gameVersion} · 需更新",
+  "@gameUpdateBadge": {
+    "placeholders": {
+      "gameVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "morning": "上午",
+  "afternoon": "下午",
+  "evening": "晚上",
+  "lateNight": "凌晨",
+  "invalidFieldNumber": "「{key}」请输入有效数字",
+  "@invalidFieldNumber": {
+    "placeholders": {
+      "key": {
+        "type": "Object"
+      }
+    }
+  },
+  "noEditableFields": "这份配置没有可编辑的顶层字段，请使用代码视图",
+  "configurationCannotBeEmpty": "配置内容不能为空",
+  "saveFailed": "保存失败：{message}",
+  "@saveFailed": {
+    "placeholders": {
+      "message": {
+        "type": "Object"
+      }
+    }
+  },
+  "modSettingsSafeSave": "模组配置（保存时自动防损坏）",
+  "codeView": "代码视图",
+  "formView": "常规视图",
+  "enterAValidNumber": "请输入有效数字",
+  "working": "处理中...",
+  "saveConfig": "保存配置",
+  "manageMods": "Mod 管理",
+  "switchModProfile": "切换模组方案",
+  "importModArchives": "导入 Mod 压缩包",
+  "justNow": "刚刚",
+  "minutesAgo": "{inMinutes} 分钟前",
+  "@minutesAgo": {
+    "placeholders": {
+      "inMinutes": {
+        "type": "Object"
+      }
+    }
+  },
+  "hoursAgo": "{inHours} 小时前",
+  "@hoursAgo": {
+    "placeholders": {
+      "inHours": {
+        "type": "Object"
+      }
+    }
+  },
+  "monthDay": "{month}月{day}日",
+  "@monthDay": {
+    "placeholders": {
+      "month": {
+        "type": "Object"
+      },
+      "day": {
+        "type": "Object"
+      }
+    }
+  },
+  "modUpdateCount": "发现 {count} 个模组有新版本",
+  "@modUpdateCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "lastChecked": "上次检查 {lastChecked}",
+  "@lastChecked": {
+    "placeholders": {
+      "lastChecked": {
+        "type": "Object"
+      }
+    }
+  },
+  "ignore": "忽略",
+  "website": "官网",
+  "newModVersion": "发现新版 v{latestVersion} · {source}",
+  "@newModVersion": {
+    "placeholders": {
+      "latestVersion": {
+        "type": "Object"
+      },
+      "source": {
+        "type": "Object"
+      }
+    }
+  },
+  "modVersionAvailable": "新版 v{latestVersion} 可用 · {source}",
+  "@modVersionAvailable": {
+    "placeholders": {
+      "latestVersion": {
+        "type": "Object"
+      },
+      "source": {
+        "type": "Object"
+      }
+    }
+  },
+  "download": "前往下载",
+  "untestedUpdateWarning": "新版尚未实测适配（已测至 v{maxVersion}），更新前建议先备份",
+  "@untestedUpdateWarning": {
+    "placeholders": {
+      "maxVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "editModAlias": "修改 Mod 别名",
+  "originalName": "原名称：{originalName}",
+  "@originalName": {
+    "placeholders": {
+      "originalName": {
+        "type": "Object"
+      }
+    }
+  },
+  "customAlias": "自定义别名",
+  "leaveBlankToReset": "如：自动化、美化家具（留空恢复默认）",
+  "restoreDefault": "恢复默认",
+  "save": "保存",
+  "contentPack": "内容包",
+  "frameworkPack": "{tag} 内容包",
+  "@frameworkPack": {
+    "placeholders": {
+      "tag": {
+        "type": "Object"
+      }
+    }
+  },
+  "modUpdateAlerts": "忽略模组更新提醒",
+  "skipTheseUpdates": "忽略这次更新",
+  "skipVersionCount": "跳过当前 {count} 个模组的最新版本，有更高版本再提醒",
+  "@skipVersionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "muteTheseMods": "永不提醒这些模组",
+  "muteModsDetail": "仅针对当前这 {count} 个已装模组，删除重装或新装模组仍会提醒",
+  "@muteModsDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "muteModUpdates": "忽略此模组更新",
+  "skipThisVersion": "这次不更新",
+  "skipVersionDetail": "跳过 v{latestVersion}，有更高版本再提醒",
+  "@skipVersionDetail": {
+    "placeholders": {
+      "latestVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "muteUpdates": "忽略更新",
+  "stopUpdateAlertsForThisMod": "以后不再提醒此模组更新",
+  "couldNotSaveAlerts": "保存更新提醒失败：{error}",
+  "@couldNotSaveAlerts": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotOpenDownloadPage": "打开下载页失败：{error}",
+  "@couldNotOpenDownloadPage": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "modNoLongerListed": "该模组已不在当前列表中",
+  "cannotLocateModTryAgain": "暂时无法定位该模组，请重试",
+  "selectionAlreadyEnabled": "所选模组均已启用",
+  "selectionAlreadyDisabled": "所选模组均已禁用",
+  "modsEnabled": "已批量启用 {changed} 个模组",
+  "@modsEnabled": {
+    "placeholders": {
+      "changed": {
+        "type": "int"
+      }
+    }
+  },
+  "modsDisabled": "已批量禁用 {changed} 个模组",
+  "@modsDisabled": {
+    "placeholders": {
+      "changed": {
+        "type": "int"
+      }
+    }
+  },
+  "batchActionFailed": "批量操作失败：{error}",
+  "@batchActionFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "modsBackedUp": "已备份 {count} 个模组，可在「设置 → 备份管理」恢复或分享",
+  "@modsBackedUp": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "batchBackupFailed": "批量备份失败：{error}",
+  "@batchBackupFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "confirmDeleteMods": "确认删除模组",
+  "deleteModsDetail": "将永久删除已选中的 {count} 个模组，删除后无法恢复。",
+  "@deleteModsDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deleteCount": "删除 ({count})",
+  "@deleteCount": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "modsDeleted": "已删除 {deleted} 个模组",
+  "@modsDeleted": {
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      }
+    }
+  },
+  "batchDeletionFailed": "批量删除失败：{error}",
+  "@batchDeletionFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "actionFailed": "操作失败：{error}",
+  "@actionFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "dependencyEnabled": "已开启所需前置：{uniqueId}",
+  "@dependencyEnabled": {
+    "placeholders": {
+      "uniqueId": {
+        "type": "Object"
+      }
+    }
+  },
+  "dependencyMissing": "未找到所需前置：{uniqueId}",
+  "@dependencyMissing": {
+    "placeholders": {
+      "uniqueId": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotEnable": "开启失败：{error}",
+  "@couldNotEnable": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "defaultNameRestored": "已恢复默认名称",
+  "aliasSetTo": "已将别名设为「{saved}」",
+  "@aliasSetTo": {
+    "placeholders": {
+      "saved": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotSaveAlias": "保存别名失败：{error}",
+  "@couldNotSaveAlias": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "backupComplete": "备份完成，可在「设置 → 备份管理」查看",
+  "backupFailed": "备份失败：{error}",
+  "@backupFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "deleteModDetail": "将永久删除「{displayName}」，删除后无法恢复。",
+  "@deleteModDetail": {
+    "placeholders": {
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "delete": "删除",
+  "modDeleted": "已删除 {displayName}",
+  "@modDeleted": {
+    "placeholders": {
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotDelete": "删除失败：{error}",
+  "@couldNotDelete": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "savedSettingsFor": "已保存 {name} 配置",
+  "@savedSettingsFor": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotLoadSettings": "读取配置失败：{error}",
+  "@couldNotLoadSettings": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "recent": "最近",
+  "name": "名称",
+  "issues": "异常",
+  "update": "更新",
+  "sort": "排序",
+  "defaultOrder": "默认顺序",
+  "sortDefaultHint": "损坏置顶，已开启的模组排在前面",
+  "updatesFirst": "有更新优先",
+  "sortUpdatesHint": "有新版本的模组排在前面",
+  "recentlyInstalled": "最近安装",
+  "sortRecentHint": "最新导入或刚更新的模组排在最前",
+  "sortByName": "按名称排序",
+  "sortNameHint": "按模组名称 A–Z 字母顺序排列",
+  "issuesFirst": "异常优先",
+  "sortIssuesHint": "优先显示兼容问题、损坏、缺前置或重复的模组",
+  "sortMods": "模组排序方式",
+  "noModsInstalled": "还没有安装模组",
+  "noMatchingMods": "没有找到匹配的模组",
+  "modImportHint": "点击右上角 + 号可单选或多选批量导入压缩包（支持 .zip / .7z / .rar），系统会自动识别类型并检查前置。",
+  "noModsHint": "请尝试清空搜索内容或切换筛选条件。",
+  "exitSelection": "退出多选",
+  "selectedCount": "已选 {count} 项",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "clearAll": "全不选",
+  "selectAll": "全选",
+  "temporaryChanges": "临时调整",
+  "defaultProfile": "默认方案",
+  "couldNotOpenPicker": "打开选择器失败：{error}",
+  "@couldNotOpenPicker": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "modSearchHint": "搜索模组、别名、作者",
+  "filters": "筛选条件",
+  "allCount": "全部 {all}",
+  "@allCount": {
+    "placeholders": {
+      "all": {
+        "type": "Object"
+      }
+    }
+  },
+  "updateCount": "可更新 {updatable}",
+  "@updateCount": {
+    "placeholders": {
+      "updatable": {
+        "type": "Object"
+      }
+    }
+  },
+  "enabledCount": "已开 {enabled}",
+  "@enabledCount": {
+    "placeholders": {
+      "enabled": {
+        "type": "Object"
+      }
+    }
+  },
+  "disabledCount": "已关 {disabled}",
+  "@disabledCount": {
+    "placeholders": {
+      "disabled": {
+        "type": "Object"
+      }
+    }
+  },
+  "issuesCount": "异常 {issues}",
+  "@issuesCount": {
+    "placeholders": {
+      "issues": {
+        "type": "Object"
+      }
+    }
+  },
+  "configurableCount": "可调配置 {configurableCount}",
+  "@configurableCount": {
+    "placeholders": {
+      "configurableCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "packCount": "内容包 {contentPackCount}",
+  "@packCount": {
+    "placeholders": {
+      "contentPackCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "reset": "重置",
+  "incompatibleCount": "{count} 个不兼容模组",
+  "@incompatibleCount": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "requiringCompatibilityPatches": "{count} 个模组需配兼容性补丁",
+  "@requiringCompatibilityPatches": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "requiringNewerSmapi": "{count} 个模组需升级 SMAPI",
+  "@requiringNewerSmapi": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "needingReview": "{count} 个模组需留意",
+  "@needingReview": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "compatSummary": "发现 {summary}",
+  "@compatSummary": {
+    "placeholders": {
+      "summary": {
+        "type": "Object"
+      }
+    }
+  },
+  "showAll": "显示全部",
+  "compatibilityOnly": "只看兼容问题",
+  "crashRisk": "高危不兼容",
+  "incompatible": "不兼容",
+  "untested": "新版未实测",
+  "caution": "注意",
+  "updateSmapi": "需升级 SMAPI",
+  "patchOff": "补丁未开",
+  "missingPatch": "缺补丁",
+  "testedAndCompatible": "已实测兼容",
+  "newVersionNotYetTested": "新版本尚未实测适配",
+  "mobileCompatibility": "手机端兼容状态",
+  "requiredSmapiVersion": "需要 SMAPI 核心 ≥ {minSmapiVersion}，请前往 SMAPI 页一键更新。",
+  "@requiredSmapiVersion": {
+    "placeholders": {
+      "minSmapiVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "rollbackHint": "当前版本高于已实测版本（v{maxVersion}），升级后如遇异常建议先回退。",
+  "@rollbackHint": {
+    "placeholders": {
+      "maxVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "disabled": "已禁用「{name}」",
+  "@disabled": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "disableMod": "禁用此模组",
+  "patchApplied": "已{action}兼容性补丁「{name}」",
+  "@patchApplied": {
+    "placeholders": {
+      "action": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "patchAction": "一键{action}：{name}",
+  "@patchAction": {
+    "placeholders": {
+      "action": {
+        "type": "Object"
+      },
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "applyingCompatibilityChanges": "正在应用兼容性操作",
+  "enable": "启用",
+  "disable": "禁用",
+  "backUp": "备份",
+  "broken": "损坏",
+  "duplicate": "重复",
+  "dependencyRequired": "缺前置",
+  "skippedV": "已跳过 v{version} 更新",
+  "@skippedV": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "updateAlertsMuted": "已忽略此模组更新",
+  "resumeAlerts": "恢复提醒",
+  "originalNameLabel": "原名称",
+  "modId": "模组编号",
+  "copiedNexusId": "已复制 Nexus 尾号：{nexusId}",
+  "@copiedNexusId": {
+    "placeholders": {
+      "nexusId": {
+        "type": "Object"
+      }
+    }
+  },
+  "nexusId": "Nexus 尾号",
+  "cause": "问题原因：{brokenReason}",
+  "@cause": {
+    "placeholders": {
+      "brokenReason": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingDependencies": "缺少前置：{dependencies}",
+  "@missingDependencies": {
+    "placeholders": {
+      "dependencies": {
+        "type": "Object"
+      }
+    }
+  },
+  "enableDependency": "一键启用 {dep}",
+  "@enableDependency": {
+    "placeholders": {
+      "dep": {
+        "type": "Object"
+      }
+    }
+  },
+  "alias": "别名",
+  "configure": "编辑配置",
+  "closeGuide": "关闭引导",
+  "launcherTagline": "星露谷物语安卓模组启动器",
+  "modsAndProfiles": "模组与方案管理",
+  "onboardingModsDetail": "支持压缩包一键导入、可视化编辑配置，并按方案快速切换模组组合",
+  "smapiAndCompatibilityPatches": "SMAPI 与兼容性补丁",
+  "onboardingSmapiDetail": "内置多线路下载与版本管理，提供安卓兼容性补丁与错误日志诊断",
+  "savesAndBackups": "存档与备份管理",
+  "onboardingSavesDetail": "随时备份或恢复模组与存档，支持导出分享与快速迁移",
+  "privacyAndUsage": "隐私与使用说明",
+  "privacyIntro": "开始使用前，先了解一下你的数据如何保存",
+  "filesTheLauncherReads": "应用会读取哪些本地文件",
+  "privacyMods": "你安装的模组信息、配置文件与开关状态",
+  "privacySaves": "本地存档信息（农场名、季节日期与金币）及备份文件",
+  "privacyLogs": "游戏运行日志与上次闪退原因，方便排查模组报错",
+  "privacyPreferences": "主题、深浅色与流畅度开关等个人偏好设置",
+  "whatWeNeverCollect": "我们绝不收集的内容",
+  "privacyIdentity": "任何个人身份信息、账号密码或联系方式",
+  "privacyDevice": "手机唯一标识、定位信息、使用行为统计或广告数据",
+  "storageAndNetworkAccess": "安全与联网说明",
+  "privacyStorage": "所有模组、存档与设置仅保存在本机应用空间内，不会上传至服务器",
+  "networkUsage": "游玩与本地管理均可离线使用；仅在下载或更新 SMAPI 与补丁、线路测速，或你主动使用 AI 排错时才会访问网络",
+  "gameRequirements": "游戏本体说明",
+  "gameFilesNotice": "本启动器仅用于加载和管理模组，不包含任何游戏本体文件",
+  "installGameNotice": "开始游玩前，请确保手机已安装受支持版本的《星露谷物语》",
+  "acceptTerms": "我已阅读并同意以上隐私与使用说明",
+  "close": "关闭",
+  "declineAndExit": "不同意并退出",
+  "agreeAndContinue": "同意并继续",
+  "setupAndAppearance": "环境检查与外观",
+  "checkAgain": "重新检查",
+  "deviceCheckResults": "以下是当前设备的运行环境检查结果：",
+  "stardewValley": "《星露谷物语》本体",
+  "checkingForTheGame": "正在检测游戏本体...",
+  "readyV": "已就绪 · v{gameVersion}",
+  "@readyV": {
+    "placeholders": {
+      "gameVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "latest": "最新",
+  "onboardingGameMissing": "暂未检测到游戏本体，可先跳过稍后再装",
+  "checkingSetup": "正在检测运行环境...",
+  "onboardingSmapiMissing": "未安装 SMAPI（进入后可一键在线下载或本地导入 ZIP）",
+  "smapiCheck": "{version} · {patches}",
+  "@smapiCheck": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      },
+      "patches": {
+        "type": "Object"
+      }
+    }
+  },
+  "localDataFolder": "本地数据目录",
+  "dataFolderReady": "已就绪 · 模组与存档独立存放，互不干扰",
+  "displayModeHint": "深浅色模式（后续可在设置随时修改）",
+  "systemDefault": "跟随系统",
+  "light": "浅色",
+  "dark": "深色",
+  "allSet": "准备就绪！",
+  "onboardingCompleteDetail": "开始管理你的星露谷 Mod 与存档吧",
+  "quickTips": "快速上手提示",
+  "firstLaunchTip": "首次在「启动」页点「开始游戏」时，会自动下载 SMAPI 并准备游戏文件，稍候片刻即可进入。",
+  "importModsTip": "在「Mod」页点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关、备份或删除。",
+  "shareArchivesTip": "也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。",
+  "restoreBackupsTip": "备份过的模组和存档都会保存在「设置 → 备份管理」，随时可以一键恢复。",
+  "back": "上一步",
+  "getStarted": "开始使用",
+  "next": "下一步",
+  "summer": "夏季",
+  "fall": "秋季",
+  "winter": "冬季",
+  "spring": "春季",
+  "saveBackedUp": "存档已备份，可在「设置 → 备份管理」查看",
+  "couldNotShare": "导出分享失败：{error}",
+  "@couldNotShare": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "chooseSaveProfile": "给「{farm}」选模组方案",
+  "@chooseSaveProfile": {
+    "placeholders": {
+      "farm": {
+        "type": "Object"
+      }
+    }
+  },
+  "saveProfileHint": "进游戏时会自动藏起其他方案的存档，不用担心手滑进错档。",
+  "playVanilla": "关掉全部模组，玩原版游戏",
+  "enableAllMods": "开启全部 {count} 个模组",
+  "@enableAllMods": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "enableMods": "开启 {count} 个模组",
+  "@enableMods": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "profileSelected": "已设为「{name}」",
+  "@profileSelected": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotApplySetting": "设置失败：{error}",
+  "@couldNotApplySetting": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "clearQuickSave": "清除当日即时存档",
+  "clearQuickSaveDetail": "仅清除「{farm}」的日间即时存档，不会影响当天早晨的主存档进度。",
+  "@clearQuickSaveDetail": {
+    "placeholders": {
+      "farm": {
+        "type": "Object"
+      }
+    }
+  },
+  "clearNow": "确认清除",
+  "quickSaveCleared": "已清除该存档的即时存档",
+  "couldNotClear": "清除失败：{error}",
+  "@couldNotClear": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "restoreMorningBackup": "恢复清晨防损备份",
+  "restoreMorningDetail": "将把「{farm}」恢复到当天早晨 6:00 的自动安全备份，可用于挽救异常损坏的进度。是否继续？",
+  "@restoreMorningDetail": {
+    "placeholders": {
+      "farm": {
+        "type": "Object"
+      }
+    }
+  },
+  "restoreNow": "立即恢复",
+  "morningBackupRestored": "已恢复清晨防损备份",
+  "restoreFailed": "恢复失败：{error}",
+  "@restoreFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "deleteSave": "确认删除存档",
+  "deleteSaveDetail": "将永久删除 {farm}，建议先备份。",
+  "@deleteSaveDetail": {
+    "placeholders": {
+      "farm": {
+        "type": "Object"
+      }
+    }
+  },
+  "deleteForever": "永久删除",
+  "saveDeleted": "已删除存档",
+  "noSavesYet": "还没有游戏存档",
+  "saveImportHint": "启动游戏创建新农场，或点击右上角 + 号导入存档压缩包（不会覆盖现有进度）。",
+  "manageSaves": "存档管理",
+  "localSaveCount": "共 {count} 个本地存档",
+  "@localSaveCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "importSaveArchive": "导入存档压缩包",
+  "importFailed": "导入失败：{error}",
+  "@importFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "farmName": "{farmName}农场",
+  "@farmName": {
+    "placeholders": {
+      "farmName": {
+        "type": "Object"
+      }
+    }
+  },
+  "farmDate": "第{year}年 {label}{day}日",
+  "@farmDate": {
+    "placeholders": {
+      "year": {
+        "type": "Object"
+      },
+      "label": {
+        "type": "Object"
+      },
+      "day": {
+        "type": "Object"
+      }
+    }
+  },
+  "quickSave": "即时存档",
+  "folder": "文件夹名",
+  "size": "占用空间",
+  "lastUpdated": "最近更新",
+  "modProfile": "使用的模组方案",
+  "defaultAllMods": "默认方案（全部模组）",
+  "changeProfile": "换方案",
+  "quickSaveTime": "日间即时存档 · {formattedTime}",
+  "@quickSaveTime": {
+    "placeholders": {
+      "formattedTime": {
+        "type": "Object"
+      }
+    }
+  },
+  "quickSaveStats": "{location} · 体力 {energy} · 生命 {health}",
+  "@quickSaveStats": {
+    "placeholders": {
+      "location": {
+        "type": "Object"
+      },
+      "energy": {
+        "type": "Object"
+      },
+      "health": {
+        "type": "Object"
+      }
+    }
+  },
+  "clear": "清除",
+  "morningBackup": "清晨自动备份",
+  "morningProgress": "{morningBackupTime} · 早晨 6:00 进度",
+  "@morningProgress": {
+    "placeholders": {
+      "morningBackupTime": {
+        "type": "Object"
+      }
+    }
+  },
+  "automaticBackupFrom6Am": "当天早晨 6:00 自动保留的安全进度",
+  "restore": "恢复",
+  "exportAndShare": "导出分享",
+  "backUpLocally": "本地备份",
+  "placeKeysInTheEmptyArea": "空白处为可自由摆放按键的游戏画面",
+  "onScreenKeysOff": "屏幕按键已关闭",
+  "inventory": "物品栏",
+  "timeDateGold": "时间 · 日期 · 金币",
+  "hudTimeExample": "星期二 2日   上午 6:40",
+  "timeDate": "时间 · 日期",
+  "quests": "任务",
+  "menu": "菜单",
+  "energy": "体力条",
+  "key": "按键",
+  "addCustomKey": "添加自定义按键",
+  "editKey": "编辑按键「{label}」",
+  "@editKey": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "label": "显示文字",
+  "keyLabelHint": "如：作弊、查物、背包",
+  "keyBinding": "对应按键",
+  "bindingHint": "如：P 或 LeftShift+R",
+  "shortcutHint": "组合键用 + 连接，也可直接点下方常用键",
+  "yEmote": "Y (表情)",
+  "emote": "表情",
+  "smapiCommand": "SMAPI 命令",
+  "command": "命令",
+  "behavior": "触发方式",
+  "tap": "点一下",
+  "hold": "按住不放",
+  "toggle": "点按锁定",
+  "keySize": "按键大小",
+  "keyColor": "按键颜色",
+  "showKey": "显示此按键",
+  "hideWhenLinkedModIsMissing": "没装对应模组时自动隐藏",
+  "linkedMod": "关联模组：{modId}",
+  "@linkedMod": {
+    "placeholders": {
+      "modId": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotSavePositions": "保存按键位置失败：{error}",
+  "@couldNotSavePositions": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotSaveKeys": "保存按键设置失败：{error}",
+  "@couldNotSaveKeys": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "noEditableProfile": "当前没有可编辑的方案",
+  "keyAddedDragToMoveIt": "已添加按键，拖动即可调整位置",
+  "activeProfile": "当前方案",
+  "dragToMoveTapToEdit": "拖动调整位置 · 点一下编辑按键",
+  "addKey": "添加按键",
+  "done": "完成",
+  "couldNotLoadKeys": "读取按键设置失败：{error}",
+  "@couldNotLoadKeys": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotSavePreset": "保存预设失败：{error}",
+  "@couldNotSavePreset": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "layoutCodeCopied": "已复制按键分享码，发给好友即可导入",
+  "couldNotCreateCode": "生成分享码失败：{error}",
+  "@couldNotCreateCode": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "importKeyLayout": "导入按键分享码",
+  "shareCode": "分享码",
+  "layoutCodeHint": "粘贴好友分享的按键代码（以 {shareCodePrefix} 开头）",
+  "@layoutCodeHint": {
+    "placeholders": {
+      "shareCodePrefix": {
+        "type": "Object"
+      }
+    }
+  },
+  "importCodeAction": "导入",
+  "layoutImported": "已导入并切换至「{name}」",
+  "@layoutImported": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "invalidLayoutCode": "分享码无效，请检查是否复制完整",
+  "newKeyLayout": "新建按键方案",
+  "profileName": "方案名称",
+  "layoutNameHint": "例如：我的日常键位",
+  "create": "创建",
+  "created": "已创建方案「{name}」",
+  "@created": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotCreateProfile": "创建失败：{error}",
+  "@couldNotCreateProfile": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "protectedProfile": "当前默认方案受保护，不能删除",
+  "deleteActiveProfile": "删除当前方案",
+  "confirmDeleteProfile": "确定删除方案「{name}」吗？",
+  "@confirmDeleteProfile": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "profileDeleted": "已删除方案",
+  "keyFallback": "键",
+  "removedFromThisProfile": "已从当前方案移除「{name}」",
+  "@removedFromThisProfile": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "shortcutAdded": "已添加「{name}」，可进入横屏微调位置",
+  "@shortcutAdded": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "removedAllDetectedKeysFor": "已从当前方案移除「{modName}」的全部扫描快捷键",
+  "@removedAllDetectedKeysFor": {
+    "placeholders": {
+      "modName": {
+        "type": "Object"
+      }
+    }
+  },
+  "addedKeyFor": "已为「{modName}」添加 {count} 个快捷键",
+  "@addedKeyFor": {
+    "placeholders": {
+      "modName": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onScreenKeys": "屏幕按键",
+  "importCode": "导入分享码",
+  "copyCode": "复制分享码",
+  "keyPositions": "按键位置",
+  "landscape": "横屏调整",
+  "landscapeEditorHint": "点击进入横屏，精确调整位置",
+  "keyAutoSaveHint": "修改会自动保存，回到游戏立即生效，不用重启",
+  "keyLayouts": "按键方案",
+  "createNew": "新建",
+  "modShortcuts": "模组快捷键扫描",
+  "rescannedModShortcuts": "已重新扫描模组快捷键",
+  "scanAgain": "重新扫描",
+  "noShortcutsHint": "未扫到模组快捷键：请先启动一次游戏让模组生成配置（装了 GMCM 会自动同步中文名称与改键）",
+  "shortcutCount": "已从 GMCM 与模组配置扫描出 {count} 个快捷键，点选可加入或移除",
+  "@shortcutCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "config": "配置",
+  "removeAll": "全部移除",
+  "addAll": "全部添加",
+  "removeFromThisLayout": "点击从当前方案移除",
+  "addToThisLayout": "点击加入当前方案",
+  "enableOnScreenKeys": "开启屏幕按键",
+  "onScreenKeysHint": "在游戏画面上显示快捷按键，方便打开模组菜单",
+  "keyOpacity": "按键透明度",
+  "overallKeySize": "整体按键大小",
+  "keyShape": "按键形状",
+  "rounded": "圆角方块",
+  "circle": "圆形",
+  "allowDraggingInGame": "允许在游戏里长按拖动调位",
+  "dragKeysHint": "游玩时长按按键即可直接调整位置并自动保存",
+  "collapseAtLaunch": "进游戏默认隐藏",
+  "collapseOnLaunchHint": "只显示小键盘图标，点击后再展开所有按键",
+  "collapseAfterUse": "按下快捷键后自动收起",
+  "collapseAfterUseHint": "单击快捷键松手后，只显示小键盘图标",
+  "hideInInventoryAndOptions": "打开背包和选项时自动隐藏",
+  "hideInMenusHint": "避免按键挡住游戏原本的菜单按钮",
+  "hideDuringCutscenes": "播放剧情时自动隐藏",
+  "hideOnTitleScreen": "标题界面自动隐藏",
+  "appearance": "外观与主题",
+  "displayMode": "深浅色模式",
+  "colorTheme": "主题配色",
+  "azureBay": "蔚蓝海湾",
+  "bayThemeHint": "默认推荐 · 清透舒爽的海蓝色主题",
+  "lavaSunset": "熔岩晚霞",
+  "lavaThemeHint": "温暖明快的落日橙红主题",
+  "wallpaperColors": "跟随壁纸配色",
+  "forestMist": "林间晨雾",
+  "wallpaperThemeHint": "自动提取手机壁纸颜色，与系统融为一体",
+  "forestThemeHint": "柔和清新的林间暖灰绿",
+  "restoreBackupDetail": "将把「{name}」（{type}）恢复到当前列表中，是否继续？",
+  "@restoreBackupDetail": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "type": {
+        "type": "Object"
+      }
+    }
+  },
+  "restoredItem": "已恢复 {n} 项内容",
+  "@restoredItem": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "couldNotShareBackup": "分享失败：{error}",
+  "@couldNotShareBackup": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "deleteBackup": "删除备份",
+  "deleteBackupDetail": "将永久删除备份「{name}」({size})，删除后无法恢复。",
+  "@deleteBackupDetail": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "size": {
+        "type": "Object"
+      }
+    }
+  },
+  "deletedBackup": "已删除备份 {name}",
+  "@deletedBackup": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "backups": "备份管理",
+  "reloadBackups": "重新读取备份",
+  "saveBackups": "存档 ({saveCount})",
+  "@saveBackups": {
+    "placeholders": {
+      "saveCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "modBackups": "模组 ({modCount})",
+  "@modBackups": {
+    "placeholders": {
+      "modCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "noBackupsYet": "还没有备份记录",
+  "noBackupsHint": "在「Mod 管理」或「存档管理」里点击备份后，文件都会保存在这里，随时可以恢复。",
+  "mods": "模组",
+  "share": "分享",
+  "automaticRecommended": "自动选择（推荐）",
+  "mirrorAutoHint": "优先国内 CNB，失败自动切至 R2 或 GitHub",
+  "chinaCnb": "国内直连 (CNB)",
+  "mirrorCnbHint": "中国大陆服务器，延迟最低、下载极快",
+  "fastMirrorR2": "官方加速 (R2)",
+  "mirrorR2Hint": "自有域名 Cloudflare R2，海内外均稳定",
+  "github": "GitHub 官方",
+  "mirrorGithubHint": "官方原始仓库，适合海外或代理环境",
+  "speedTestFailed": "测速失败：{error}",
+  "@speedTestFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadSources": "下载线路与测速",
+  "testing": "测速中",
+  "testSpeed": "一键测速",
+  "timedOut": "超时",
+  "cacheCleared": "已清理临时缓存与旧重编译缓存，下次进游戏会自动重建",
+  "cleanupFailed": "清理失败：{error}",
+  "@cleanupFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "repairGameFiles": "修复游戏文件",
+  "repairGameDetail": "将重新准备游戏核心运行文件与画面音效，不会删除你的模组和存档。",
+  "rebuild": "重新准备",
+  "gameFilesReset": "已重置完成，下次启动游戏会自动重新准备文件",
+  "storageAndCleanup": "存储与清理",
+  "appStorage": "应用空间占用",
+  "gameFiles": "游戏运行文件",
+  "graphicsAndAudio": "游戏画面与音效",
+  "installedMods": "已装模组",
+  "compatibilityPatches": "兼容性补丁",
+  "gameSaves": "游戏存档",
+  "backupFiles": "备份文件",
+  "temporaryCache": "临时缓存",
+  "location": "存放位置",
+  "clearCache": "清理缓存",
+  "upToDate": "当前已是最新版本",
+  "upToDateVersion": "当前已是最新版本 (v{ver})",
+  "@upToDateVersion": {
+    "placeholders": {
+      "ver": {
+        "type": "Object"
+      }
+    }
+  },
+  "updateCheckFailed": "检查更新失败：{error}",
+  "@updateCheckFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "namedReportReady": "已生成诊断包 {fileName}，请选择分享目标",
+  "@namedReportReady": {
+    "placeholders": {
+      "fileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "reportReady": "已生成测试诊断包，请选择分享目标",
+  "couldNotExportReport": "导出诊断包失败：{error}",
+  "@couldNotExportReport": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotOpen": "打开{label}失败：{error}",
+  "@couldNotOpen": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "copied": "已复制{label}",
+  "@copied": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "copyFailed": "复制失败：{error}",
+  "@copyFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "about": "关于软件",
+  "launcherVersion": "星露谷物语安卓模组启动器 · v{launcherVer}",
+  "@launcherVersion": {
+    "placeholders": {
+      "launcherVer": {
+        "type": "Object"
+      }
+    }
+  },
+  "appVersion": "软件版本",
+  "smapiVersion": "SMAPI 版本",
+  "installed": "已安装",
+  "notInstalled": "未安装",
+  "supportedGame": "支持游戏",
+  "supportedVersion": "《星露谷物语》{minSupportedGameVersion}+",
+  "@supportedVersion": {
+    "placeholders": {
+      "minSupportedGameVersion": {
+        "type": "Object"
+      }
+    }
+  },
+  "gameTitle": "《星露谷物语》",
+  "updateToV": "更新 v{version}",
+  "@updateToV": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "checking": "检查中...",
+  "checkForUpdates": "检查更新",
+  "releaseNotes": "更新日志",
+  "developerAndCommunity": "作者与交流",
+  "author": "作者：{authorName}",
+  "@author": {
+    "placeholders": {
+      "authorName": {
+        "type": "Object"
+      }
+    }
+  },
+  "authorRole": "ReSDW Launcher 设计与开发维护",
+  "qqBetaGroup": "QQ 测试交流群",
+  "betaGroupHint": "点击直达加群 · 获取测试通知与问题反馈",
+  "qqGroupLink": "QQ 群链接",
+  "copyInviteLink": "复制加群链接",
+  "githubHint": "github.com/qbhx224 · 1.0 正式版将开源发布",
+  "githubProfile": "GitHub 主页",
+  "feedbackAndDiagnostics": "问题反馈与诊断",
+  "diagnosticsHint": "测试中遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要直接发到测试群。",
+  "preparingReport": "正在打包诊断信息...",
+  "exportDiagnosticReport": "一键导出测试诊断包",
+  "credits": "鸣谢",
+  "creditsDetail": "• Pathoschild SMAPI 与安卓移植社区\n• SMAPI-Android 与兼容性补丁\n• Flutter、.NET 与 Rust 开源生态",
+  "manageSaveAndModBackups": "管理存档与模组备份",
+  "backupsEmptySubtitle": "暂无备份 · 管理存档与模组备份",
+  "backupCount": "共 {backupCount} 份备份 · 恢复或删除",
+  "@backupCount": {
+    "placeholders": {
+      "backupCount": {
+        "type": "int"
+      }
+    }
+  },
+  "mirrorSubtitle": "{mirrorName} · 线路测速与切换",
+  "@mirrorSubtitle": {
+    "placeholders": {
+      "mirrorName": {
+        "type": "Object"
+      }
+    }
+  },
+  "aiLogAnalysis": "AI 日志排错",
+  "setUpYourApiAndModel": "配置 API 接口与模型参数",
+  "storageSubtitle": "空间占用、缓存清理与文件修复",
+  "launcherUpdateHint": "新版本 v{version} · 点击更新",
+  "@launcherUpdateHint": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "aboutSubtitle": "{version}检查更新与更新日志",
+  "@aboutSubtitle": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "settingsSubtitle": "界面外观、备份管理、下载线路与空间清理",
+  "readingSmapiLog": "正在读取 SMAPI 日志...",
+  "couldNotReadLog": "读取日志失败：{error}",
+  "@couldNotReadLog": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "modDisabledRestart": "已禁用「{modName}」，重启游戏生效",
+  "@modDisabledRestart": {
+    "placeholders": {
+      "modName": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotDisable": "禁用失败：{error}",
+  "@couldNotDisable": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "errorCopiedAndOpened": "已复制报错内容并打开 {label}，直接粘贴发送即可",
+  "@errorCopiedAndOpened": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "errorCopied": "已复制报错内容，打开 {label} 后直接粘贴发送即可",
+  "@errorCopied": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      }
+    }
+  },
+  "failedToOpen": "打开 {label} 失败：{error}",
+  "@failedToOpen": {
+    "placeholders": {
+      "label": {
+        "type": "Object"
+      },
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "aiKeyRequired": "请先前往「设置 → AI 日志排错」配置 API Key",
+  "analysisSaved": "本次日志已诊断并保存，下次日志更新后可再次诊断",
+  "loadedSavedAiAnalysis": "已加载本次日志的 AI 诊断记录",
+  "aiAnalysisTime": "AI 诊断完成（{seconds} 秒）",
+  "@aiAnalysisTime": {
+    "placeholders": {
+      "seconds": {
+        "type": "Object"
+      }
+    }
+  },
+  "aiAnalysisFailed": "AI 诊断失败：{error}",
+  "@aiAnalysisFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "logCopied": "已复制运行记录",
+  "lineCopied": "已复制这一行",
+  "readingLastSession": "正在读取最近一次运行记录...",
+  "logCounts": "检测到 {errorCount} 条错误，{warnCount} 条提醒",
+  "@logCounts": {
+    "placeholders": {
+      "errorCount": {
+        "type": "Object"
+      },
+      "warnCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "noModErrorsLastSession": "上次玩游戏没有发现模组报错",
+  "noRecentLog": "暂无最近一次运行日志",
+  "logLineCount": "共 {totalLines} 行日志 · 支持一键 AI 排错或复制全文",
+  "@logLineCount": {
+    "placeholders": {
+      "totalLines": {
+        "type": "int"
+      }
+    }
+  },
+  "copyRedactedLog": "复制脱敏日志",
+  "analyzingRedactedLog": "正在分析脱敏日志...",
+  "aiSetupRequired": "未配置 API（前往 设置 → AI 日志排错）",
+  "noLogToAnalyze": "暂无可分析日志",
+  "logAlreadyAnalyzed": "本次日志已诊断 · 下次日志更新后可再次分析",
+  "analyzeWithAi": "一键 AI 诊断",
+  "aiTroubleshooting": "AI 智能排错",
+  "cached": "已缓存",
+  "doubao": "豆包",
+  "aiFindings": "AI 诊断结论",
+  "suspectedMods": "可疑模组（{count}）",
+  "@suspectedMods": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "suggestion": "建议：{action}",
+  "@suggestion": {
+    "placeholders": {
+      "action": {
+        "type": "Object"
+      }
+    }
+  },
+  "findMod": "定位模组",
+  "recommendedSteps": "建议操作步骤",
+  "logsAndTroubleshooting": "运行日志与排错",
+  "localChecks": "本地快速诊断（发现 {count} 项）",
+  "@localChecks": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "howToFix": "怎么解决：{suggestion}",
+  "@howToFix": {
+    "placeholders": {
+      "suggestion": {
+        "type": "Object"
+      }
+    }
+  },
+  "viewMod": "查看模组",
+  "disableFaultyMod": "关掉它",
+  "logDetails": "日志明细",
+  "errorCount": "错误 {errorCount}",
+  "@errorCount": {
+    "placeholders": {
+      "errorCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "warningCount": "提醒 {warnCount}",
+  "@warningCount": {
+    "placeholders": {
+      "warnCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "all": "全部",
+  "errors": "仅看错误",
+  "warnings": "仅看提醒",
+  "holdALineToCopy": "长按任意一行可复制",
+  "noMatchingLogEntries": "没有匹配的日志内容",
+  "patchUpToDate": "「{name}」已是最新版 (v{version})",
+  "@patchUpToDate": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "version": {
+        "type": "Object"
+      }
+    }
+  },
+  "updated": "已更新「{name}」",
+  "@updated": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "patchInstalledMessage": "已安装「{name}」",
+  "@patchInstalledMessage": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotDownload": "下载「{name}」失败：{error}",
+  "@couldNotDownload": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "allInstalledPatchesUpToDate": "已安装的 {count} 个补丁均已是最新版本",
+  "@allInstalledPatchesUpToDate": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "patchUpdateCount": "发现 {count} 个补丁可更新",
+  "@patchUpdateCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "skipUpdate": "暂不更新",
+  "updateNowCount": "立即更新 ({count})",
+  "@updateNowCount": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "patchOperationFailed": "「{name}」{action}失败：{error}",
+  "@patchOperationFailed": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "action": {
+        "type": "Object"
+      },
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "patchBatchResult": "已完成 {completed} / {total} 个兼容性补丁{action}",
+  "@patchBatchResult": {
+    "placeholders": {
+      "completed": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      },
+      "action": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotTogglePlugin": "切换插件失败：{error}",
+  "@couldNotTogglePlugin": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "noSettingsForThisPlugin": "此插件暂无可调整的配置项",
+  "pluginSettingsSaved": "已保存「{name}」设置",
+  "@pluginSettingsSaved": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotReadPatchSettings": "读取补丁设置失败：{error}",
+  "@couldNotReadPatchSettings": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "uninstallPatch": "卸载兼容性补丁",
+  "uninstallPatchDetail": "确定卸载「{displayName}」吗？该插件的配置及关联数据（如快存备份或快捷键预设）也会一并清理，不会影响你的模组与主存档。",
+  "@uninstallPatchDetail": {
+    "placeholders": {
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "uninstall": "卸载",
+  "uninstalled": "已卸载「{displayName}」",
+  "@uninstalled": {
+    "placeholders": {
+      "displayName": {
+        "type": "Object"
+      }
+    }
+  },
+  "couldNotUninstall": "卸载失败：{error}",
+  "@couldNotUninstall": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "cannotOpenFilePicker": "无法打开文件选择器：{error}",
+  "@cannotOpenFilePicker": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "checkForPatchUpdates": "检查已安装补丁更新",
+  "reloadCatalog": "刷新在线列表",
+  "importPatchZip": "本地导入补丁 ZIP",
+  "installedCount": "已安装 ({count})",
+  "@installedCount": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "catalog": "在线下载中心",
+  "noPatchesInstalled": "暂未安装兼容性补丁",
+  "noPatchesHint": "前往「在线下载中心」自由挑选需要的补丁，或点击右上角 + 号导入本地压缩包。",
+  "browseCatalog": "前往在线下载中心",
+  "patchVersion": "v{version}{suffix}",
+  "@patchVersion": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      },
+      "suffix": {
+        "type": "Object"
+      }
+    }
+  },
+  "configurable": "可设置",
+  "patchSettings": "补丁设置",
+  "loadingPatchCatalog": "正在获取在线补丁清单...",
+  "cannotConnectToPatchRepository": "无法连接补丁仓库",
+  "reconnect": "重试连接",
+  "noPatchesAvailable": "在线清单暂无可用补丁",
+  "pullDownToRefreshLater": "请稍后下拉刷新重试。",
+  "patchSource": "线路：{mirror} · {count} 个",
+  "@patchSource": {
+    "placeholders": {
+      "mirror": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "updating": "更新中...",
+  "updatePatchCount": "一键更新 ({count})",
+  "@updatePatchCount": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "installing": "安装中...",
+  "installAllCount": "全部安装 ({count})",
+  "@installAllCount": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadPatch": "下载",
+  "patchHotReloadHint": "保存后切回游戏即生效",
+  "appliesAtNextLaunch": "保存后下次启动游戏生效",
+  "saving": "保存中...",
+  "saveSettings": "保存设置",
+  "performanceAndCompatibility": "流畅度与兼容设置",
+  "performanceAndStartup": "性能与启动检查",
+  "smoothLoading": "加载防卡顿优化",
+  "smoothLoadingHint": "分散大型模组加载压力，减少切图和游玩时的掉帧",
+  "reduceLogging": "减少后台日志开销",
+  "reduceLoggingHint": "过滤多余调试记录，降低手机发热与卡顿",
+  "launchPreflight": "启动前体检",
+  "preflightHint": "进游戏前自动排查缺少前置或重复安装的模组",
+  "display": "画面与显示",
+  "preventRotationFreezes": "横屏显示防卡死",
+  "rotationHint": "避免部分新系统手机在旋转屏幕时画面卡住",
+  "showFpsAndMemory": "游戏内显示帧率与内存",
+  "performanceOverlayHint": "在游戏画面右上角显示实时帧率（FPS）与内存占用",
+  "checkingOnlineVersion": "正在检查云端版本...",
+  "couldNotFetchSmapiVersion": "未能获取云端 SMAPI 版本信息",
+  "downloadSmapi": "下载 SMAPI 核心",
+  "downloadSmapiDetail": "即将从云端下载最新 SMAPI v{version}{size} 并自动安装。{notes}",
+  "@downloadSmapiDetail": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      },
+      "size": {
+        "type": "Object"
+      },
+      "notes": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadNow": "立即下载",
+  "latestVersionInstalled": "已是最新版本",
+  "smapiUpToDateDetail": "当前 SMAPI 核心 v{installed} 已是云端最新版本（v{latest}），无需更新。",
+  "@smapiUpToDateDetail": {
+    "placeholders": {
+      "installed": {
+        "type": "Object"
+      },
+      "latest": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloadAgain": "重新下载",
+  "smapiUpdateAvailable": "发现新版 SMAPI",
+  "smapiUpdateDetail": "当前版本：v{installed}\n云端最新：v{latest}{size}{notes}",
+  "@smapiUpdateDetail": {
+    "placeholders": {
+      "installed": {
+        "type": "Object"
+      },
+      "latest": {
+        "type": "Object"
+      },
+      "size": {
+        "type": "Object"
+      },
+      "notes": {
+        "type": "Object"
+      }
+    }
+  },
+  "updateNow": "立即更新",
+  "connecting": "正在连接下载线路...",
+  "installedSmapiV": "已安装最新 SMAPI v{ver}",
+  "@installedSmapiV": {
+    "placeholders": {
+      "ver": {
+        "type": "Object"
+      }
+    }
+  },
+  "smapiInstalled": "SMAPI 下载安装完成",
+  "downloadFailed": "下载失败：{error}",
+  "@downloadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "ready": "已就绪",
+  "smapiModLoader": "SMAPI 模组核心",
+  "smapiInstalledHint": "支持在线升级或导入本地压缩包",
+  "smapiMissingHint": "请先在线下载最新版或导入 ZIP",
+  "downloadingSmapi": "正在下载最新 SMAPI...",
+  "gameVersion": "游戏版本",
+  "notFound": "未检测到",
+  "patchesEnabled": "{enabledFixes} / {totalFixes} 已开启",
+  "@patchesEnabled": {
+    "placeholders": {
+      "enabledFixes": {
+        "type": "Object"
+      },
+      "totalFixes": {
+        "type": "Object"
+      }
+    }
+  },
+  "androidApi": "系统版本接口",
+  "getSmapi": "下载核心",
+  "updateAvailable": "有新版本",
+  "importZip": "导入 ZIP",
+  "repair": "修复文件",
+  "rebuildGameFiles": "重新准备游戏文件",
+  "rebuildGameDetail": "将重新提取游戏本体文件并重建运行缓存，适合解决更新游戏后进不去或文件异常的情况。你的模组和存档完全不会丢失。",
+  "repairNow": "确认修复",
+  "rebuildGameScheduled": "已重置完成，下次启动游戏时会自动重新准备",
+  "screenKeysSubtitle": "自定义游戏内悬浮按键与预设方案",
+  "downloadOrImportCompatibilityPatches": "前往下载中心挑选或导入兼容性补丁",
+  "patchesSubtitle": "已开启 {enabledFixes} / {count} 个 · 支持在线下载",
+  "@patchesSubtitle": {
+    "placeholders": {
+      "enabledFixes": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "performanceSubtitle": "防卡顿优化、启动检查与机型适配",
+  "diagnosticCounts": "发现 {errCount} 条错误 · {warnCount} 条提醒",
+  "@diagnosticCounts": {
+    "placeholders": {
+      "errCount": {
+        "type": "Object"
+      },
+      "warnCount": {
+        "type": "Object"
+      }
+    }
+  },
+  "logSubtitle": "查看运行记录，闪退时可一键求助",
+  "smapiSubtitle": "兼容性补丁、运行选项与问题排查",
+  "checkingGame": "正在检查游戏状态...",
+  "gameAndSmapiVersion": "星露谷 {version}{smapi}",
+  "@gameAndSmapiVersion": {
+    "placeholders": {
+      "version": {
+        "type": "Object"
+      },
+      "smapi": {
+        "type": "Object"
+      }
+    }
+  },
+  "stardewValleyNotFound": "未检测到《星露谷物语》",
+  "playStardewValley": "启动星露谷物语",
+  "firstSmapiDownload": "首次启动将自动在线下载最新 SMAPI 核心",
+  "readyToPlay": "游戏环境已就绪，点击下方按钮即可游玩",
+  "firstLaunchWait": "首次启动会自动准备游戏文件，请稍候片刻",
+  "activeModProfile": "当前模组方案",
+  "customUnsaved": "临时调整（未存方案）",
+  "switchProfile": "切换",
+  "preparingGame": "正在准备游戏...",
+  "startGame": "开始游戏",
+  "enabled": "已启用 Mod",
+  "totalMods": "模组总数",
+  "saveCount": "存档数量",
+  "issueAlerts": "异常提醒",
+  "detecting": "检测中",
+  "gameSetup": "运行环境",
+  "setupNeeded": "待配置",
+  "smapiCore": "SMAPI 核心",
+  "modsToReview": "{issueCount} 个模组需要处理",
+  "@modsToReview": {
+    "placeholders": {
+      "issueCount": {
+        "type": "int"
+      }
+    }
+  },
+  "brokenModDetail": "{name}：文件损坏，无法读取",
+  "@brokenModDetail": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "missingModDependencies": "{name} 缺少前置：{dependencies}",
+  "@missingModDependencies": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "dependencies": {
+        "type": "Object"
+      }
+    }
+  },
+  "duplicateModDetail": "{name} 存在重复安装的同名模组",
+  "@duplicateModDetail": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "view": "查看",
+  "installGameHint": "请先安装 {minGameVer} 及以上版本《星露谷物语》，再点击右侧刷新",
+  "@installGameHint": {
+    "placeholders": {
+      "minGameVer": {
+        "type": "Object"
+      }
+    }
+  },
+  "refresh": "刷新",
+  "deepSeekHint": "如 deepseek-chat / deepseek-reasoner",
+  "kimiHint": "如 kimi-k2.5 / moonshot-v1-8k",
+  "siliconflow": "硅基流动",
+  "siliconFlowHint": "如 Qwen/Qwen2.5-7B-Instruct（免费）",
+  "zhipuGlm": "智谱 GLM",
+  "zhipuHint": "如 glm-4-flash（免费）",
+  "customProvider": "自定义",
+  "fetchModelsOrEnterAModel": "点击右侧「获取模型」或手动填写模型名",
+  "enterAnEndpointStartingWithHttps": "请先填写以 https:// 开头的接口地址",
+  "apiKeyRequiredForModels": "请先填写 API Key 再获取模型列表",
+  "selectedModel": "已获取并选中模型：{first}",
+  "@selectedModel": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      }
+    }
+  },
+  "endpointMustStartWithHttps": "接口地址必须以 https:// 开头",
+  "aiSettingsSaved": "已保存 AI 排错接口配置",
+  "aiAnalysisSettings": "AI 日志排错配置",
+  "aiSettingsDetail": "配置自己的 API Key 后，可在「SMAPI → 运行日志与排错」中直接出排错报告。Key 仅存在本机私有目录，不会上传或打入诊断包。",
+  "baseUrl": "接口地址（Base URL）",
+  "baseUrlPreset": "接口地址（官方预设已锁定）",
+  "savedLeaveBlankToKeep": "已保存（{maskedApiKey}），留空则保持不变",
+  "@savedLeaveBlankToKeep": {
+    "placeholders": {
+      "maskedApiKey": {
+        "type": "Object"
+      }
+    }
+  },
+  "enterSkOrProviderKey": "请输入 sk-... 或厂商 API Key",
+  "clearSavedKey": "清除已保存的 Key",
+  "modelName": "模型名称（Model）",
+  "loading": "获取中",
+  "getModels": "获取模型",
+  "chooseFromModel": "从已获取的 {count} 个模型中选择",
+  "@chooseFromModel": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "savingAi": "正在保存...",
+  "chooseModel": "选择模型（{count}）",
+  "@chooseModel": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "searchModels": "搜索模型名…",
+  "noMatchingModels": "没有匹配的模型",
+  "authorName": "千杯寒雪",
+  "releaseHighlights": "本版本更新内容",
+  "remoteCoopReleaseTitle": "异地联机（Beta，默认关闭）",
+  "remoteCoopReleaseNotes": "在「设置 → 异地联机 (Beta)」开启后，可在启动页免 VPN 建立或加入远程房间（EasyTier 双端 no_tun 组网，不冲突系统代理/加速器）；内置 3 个国内公共节点、支持智能选点 / 优先自定义 / 仅自定义策略与自建节点 Docker 指南，配套前置环境检查与一键脱敏「联机诊断」（含农场 UDP 探测）。",
+  "trilingualReleaseTitle": "简体 / 繁体 / 英文三语本地化",
+  "trilingualReleaseNotes": "启动器界面、引导页、系统弹窗、文本长按菜单、AI 日志诊断提示词与缓存、屏幕按键默认方案、游戏加载遮罩及全部 19 个兼容性补丁全面支持简体中文、繁體中文与 English，默认跟随系统语言，可在「外观与主题」及引导页随时切换。",
+  "bundleExtrasReleaseTitle": "Mod 方案打包分享增强",
+  "bundleExtrasReleaseNotes": "Mod 方案导出 .zip 新增可选附带关联存档（默认不勾选）、屏幕按键方案与白名单兼容性补丁配置，支持导出前体积估算；导入时隔离 Mods/ 与 Extras/、同名存档默认跳过不覆盖、保留已有 Mod 配置并支持失败回滚，完全兼容旧版导入。",
+  "uiPolishReleaseTitle": "全局 UI 一致性与交互精修",
+  "uiPolishReleaseNotes": "统一二级页面、搜索框、选择框与横屏 5 Tab 侧栏适配，长标题自动单行滚动展示，日志页去除多余顶部刷新按钮保留下拉刷新，修复无障碍按钮语义与长文本截断。",
+  "beta9UpdatesReleaseTitle": "配套更新建议",
+  "beta9UpdatesReleaseNotes": "升级后建议在「SMAPI」页将核心更新至 4.5.2.11，并在「兼容性补丁」中将「多人联机增强」更新至 2.1.0（异地联机必需）及同步更新其他补丁以获得完整多语言支持。",
+  "aiAnalysisTitle": "自定义 AI 日志排错与体验重排",
+  "aiAnalysisNotes": "设置页新增「AI 日志排错」，支持配置 DeepSeek、Kimi、硅基流动、智谱 GLM 或自定义 OpenAI 兼容接口并自动拉取模型列表；按日志指纹持久化缓存诊断结果省 token，日志页支持优先唤起豆包 / DeepSeek 客户端。",
+  "safeSavesTitle": "存档安全、备份原子化与启动防误触",
+  "safeSavesNotes": "隐藏农场恢复清晨备份改为原地恢复并保留 Mod 附加文件；首次导入自动校验主存档文件并点名提示残缺项；手动存档/模组备份改为临时文件写入校验后原子落盘；启动准备期间拦截手动启停或删除模组。",
+  "flatArchivesTitle": "平铺压缩包安装与低内存流式解压",
+  "flatArchivesNotes": "修复根目录直接放 manifest.json 的平铺模组压缩包无法安装的问题；Rust 扫描器改为全字段大小写无关解析，首次准备游戏资源改为 64 KiB 流式分块解压，显著降低低内存设备闪退风险。",
+  "settingsUpdatesTitle": "界面精简与配套核心/补丁升级建议",
+  "settingsUpdatesNotes": "优化设置页全部二级标题单行展示，备份管理页仅保留「存档」与「模组」筛选；升级后建议同步更新 SMAPI 核心至 4.5.2.10，并在「兼容性补丁」更新「重型模组优化」2.2.1、「多人联机增强」2.0.2、「屏幕按键」2.2.1、「智能存档」2.0.2 与新增的「Sunberry Village 修复」1.0.0。",
+  "consistentThemeTitle": "界面主题统一与搜索交互修复",
+  "consistentThemeNotes": "统一全站 Material 3 语义色与 14dp 输入框风格，优化深色模式下日志 AI 图标对比度；修复模组页搜索框双边框残留，并在点击空白区域或收起软键盘时自动退出输入焦点。",
+  "saveIntegrityTitle": "存档与核心可靠性加固",
+  "saveIntegrityNotes": "存档恢复与晨档还原改用分段原子覆盖与失败回滚机制，并协同游戏进程互斥锁，避免异常中断造成存档损坏或配置写入冲突。",
+  "offlineListTitle": "内置离线兼容库更新（2026.12.09.1）",
+  "offlineListNotes": "补充 11 款实测确认不兼容手机版的模组提示，并新增 Mobile Phone 模组与「手机模组适配（MobilePhoneFix）」的自动推荐关联。",
+  "recommendedUpdatesTitle": "配套核心与兼容性补丁升级建议",
+  "recommendedUpdatesNotes": "升级后建议前往「SMAPI」页更新至 4.5.2.9 核心，并在「兼容性补丁」更新「智能存档」2.0.1、「CJB 物品生成手机适配」2.0.1、「模组界面自动缩放」2.0.4 与新增的「手机模组适配」1.0.0。",
+  "translationsTitle": "智能 Mod 汉化导入与保留",
+  "translationsNotes": "支持直接导入纯 i18n 汉化压缩包或单个 .json 汉化文件，自动识别并匹配已装 Mod（多候选可手动选择）；Mod 原地升级时自动保留汉化，删除时同步清理。",
+  "xnbWarningTitle": "旧版 XNB Mod 拦截提醒",
+  "xnbWarningNotes": "导入早期 .xnb 替换文件或纯 XNB 压缩包时自动拒绝并弹窗提示改用 Content Patcher（CP）内容包，不影响正常带 manifest.json 的 CP 模组。",
+  "updateAlertsTitle": "更新提醒与主页精简",
+  "updateAlertsNotes": "移除主页「运行环境」常驻的 Mod 更新行，保留顶部新版本横幅；Mod 管理页更新横幅支持一键「忽略这次更新」或「永不提醒这些模组」（删除重装或新装 Mod 仍会正常提醒）。",
+  "screenKeysTitle": "屏幕按键全面优化",
+  "screenKeysNotes": "移除冗余预设并忽略「原版游戏」方案；默认方案及新建方案自动预置「表情（Y）」与「SMAPI 命令」按钮，配合新版「屏幕按键」2.2.0 实现中文自适应宽度、自动避让工具栏与打开菜单自动收起。",
+  "coreUpdatesTitle": "配套核心与补丁升级建议",
+  "coreUpdatesNotes": "升级后建议前往「SMAPI」页更新至 4.5.2.8 核心，并在「兼容性补丁」刷新更新「屏幕按键」2.2.0 与新增的「额外机器与动物配置修复」1.0.0。",
+  "rarImportTitle": "支持 RAR 压缩包直接导入",
+  "rarImportNotes": "支持在启动器内选文件或通过外部分享直接导入 .rar（RAR4/RAR5）格式的 Mod、存档与方案压缩包，采用原生 Rust 引擎高速解压。",
+  "importProgressTitle": "大文件导入进度条与等待提示",
+  "importProgressNotes": "导入大型压缩包或批量导入时，界面底部实时显示读取与解压进度条及百分比，不再以为卡死。",
+  "aliasesTitle": "Mod 自定义别名与 Nexus 尾号",
+  "aliasesNotes": "可为任意 Mod 设置自定义中文别名（支持按别名搜索与排序），展开 Mod 卡片可直接查看并一键复制 Nexus 尾号。",
+  "launcherStabilityTitle": "优化更新弹窗与启动稳定性",
+  "launcherStabilityNotes": "优化发现新版本弹窗的按钮布局，修复部分华为鸿蒙 NEXT 容器环境下的启动兼容问题，增强后台防卡死与异常诊断日志收集。",
+  "betaFiveUpdates": "升级后建议前往「SMAPI」页更新至 4.5.2.7 核心（修复 StardewUI / BirbCore / 秘密纸条框架与多农场排版），并在「兼容性补丁」中更新「模组界面自动缩放」2.0.3 与「Mod 界面触控与键盘适配」1.2.0。",
+  "autoCheckTitle": "自动检测 Mod 更新",
+  "autoCheckNotes": "打开启动器会自动检查已装 Mod 是否有新版，首页直接展示提醒，不用一个个手动去查；展开可更新的 Mod 可一键前往下载页，也能选择「这次不更新」或「忽略更新」（随时可恢复提醒）。",
+  "versionAlertsTitle": "Mod 新版适配提醒",
+  "versionAlertsNotes": "为已验证适配的常用 Mod 记录已测版本；如果 Mod 推出尚未在手机上测试的新版，更新前和安装后都会给出温和提示，避免贸然升级遇到闪退或界面异常。",
+  "modLayoutTitle": "Mod 管理页排版更顺手",
+  "modLayoutNotes": "统一「Mod 管理」标题大小与右上角加号按钮样式，展开卡片后的操作栏更精简紧凑。",
+  "betaFourUpdates": "升级后建议前往「SMAPI」页更新至 4.5.2.6 核心（明显减轻发热与卡顿），并在「兼容性补丁」刷新更新「重型模组优化」2.1.0（降低长时间游玩闪退风险）。",
+  "onlineChecksTitle": "在线 Mod 兼容性检查",
+  "onlineChecksNotes": "内置离线基线并支持云端热更：模组页自动标出不兼容或缺少配套补丁的模组，展开可一键禁用模组、一键安装或开启对应兼容性补丁；启动前对高危强退模组弹出确认提醒并支持一键禁用并启动。",
+  "linkedKeysTitle": "屏幕按键与模组方案联动",
+  "linkedKeysNotes": "模组方案与按键方案自动一对一关联，卸载或关闭模组自动清理对应按键；扫描出的快捷键支持点选切换增删；横屏与游戏内编辑模式均支持拖动总开关整组平移；新增按下后自动收起并默认进游戏收起。",
+  "overlayTitle": "模组列表与性能悬浮条优化",
+  "overlayNotes": "新增内容包框架徽章（AT / CP / FS 等）；将游戏内性能悬浮条移至屏幕顶部居中，避开右上角剧情跳过按钮与所有关闭/返回按钮。",
+  "mobilePatchesTitle": "SMAPI 4.5.2.5 与新补丁配套",
+  "mobilePatchesNotes": "配合 SMAPI 4.5.2.5 支持官方 Nexus 版 SpaceCore 1.28.4、Furniture Framework、Tractor Mod、LookupAnything，并上线「Mod 界面触控与键盘适配」「CJB 物品生成手机适配」「LookupAnything 手机适配」。",
+  "smapiProtectionTitle": "SMAPI 核心更新保护",
+  "smapiProtectionNotes": "修复更新或重装 SMAPI 核心时误删 SkiaSharp.dll 导致 StardewUI 等模组无法加载的问题，已受影响的设备将自动补全。",
+  "profileConflictsTitle": "后台切回与方案冲突修复",
+  "profileConflictsNotes": "修复游戏仍在后台运行时点击「开始游戏」误报冲突的问题：未切换方案时直接切回前台游戏，切换方案时给出明确提示。",
+  "encodingTitle": "编码兼容与报错优化",
+  "encodingNotes": "修复非 UTF-8（GBK / GB18030）编码的汉化模组 manifest.json 被误判为损坏及中文乱码的问题；同步精简错误提示弹窗，去掉冗余技术前缀。",
+  "modNoticesTitle": "Mod 列表与提示交互优化",
+  "modNoticesNotes": "优化带 [AT] / [CP] / 【汉化】 前缀的模组头像首字显示与内容包框架徽章；优化弹窗与代码编辑视图下的顶层提示浮窗显示。",
+  "firstBetaTitle": "首次测试版主要功能",
+  "adaptiveLayoutTitle": "双进程架构与自适应界面",
+  "adaptiveLayoutNotes": "启动器与游戏分进程运行，不额外占用游戏内存；支持跟随系统深浅色与壁纸动态取色，手机和平板均可正常排版。",
+  "gameSetupTitle": "一键部署游戏与 SMAPI",
+  "gameSetupNotes": "自动识别已安装的《星露谷物语》1.6.15.3+ 本体并提取运行资源；内置 CNB / R2 / GitHub 三线路，可一键在线安装和更新 SMAPI 核心。",
+  "modProfilesNotes": "支持直接从 QQ、微信或文件管理器把 .zip / .7z 模组包分享到启动器导入；支持多套模组方案切换、批量启停、直接编辑模组配置与缺失依赖提醒。",
+  "saveCenterTitle": "存档管理与备份中心",
+  "saveCenterNotes": "支持导入、导出、分享、隐藏存档，以及给指定存档绑定模组方案启动；模组和存档均可一键备份并在「设置 → 备份管理」随时恢复。",
+  "virtualKeysTitle": "兼容性补丁与虚拟按键",
+  "virtualKeysNotes": "内置兼容性补丁商店（SVE 地图修正、FTM 性能优化、屏幕虚拟按键等），支持可视化配置插件参数与调整按键布局。",
+  "diagnosticReportTitle": "日志排障与测试诊断包",
+  "diagnosticReportNotes": "内置 SMAPI 日志常见报错中文解读和 AI 诊断提示词；遇到问题可在「关于软件」一键导出脱敏诊断包发到测试群反馈。",
+  "inAppUpdatesTitle": "应用内检查更新",
+  "inAppUpdatesNotes": "支持三线路检测新版本、查看更新日志并在应用内校验下载覆盖安装。",
+  "betaRequirements": "仅支持 64 位（ARM64）Android 9 及以上设备，需先在手机上安装《星露谷物语》1.6.15.3 及以上版本。",
+  "betaBackupNote": "当前为小规模测试版，建议测试前先给重要存档做一次备份。",
+  "noLocalNotes": "当前版本暂无本地更新日志，可点击「检查更新」联网获取最新说明。",
+  "betaDate": "小规模测试版 · {date}",
+  "@betaDate": {
+    "placeholders": {
+      "date": {
+        "type": "Object"
+      }
+    }
+  },
+  "limitedBeta": "小规模测试版",
+  "currentReleaseNotes": "当前版本更新日志",
+  "beforeTesting": "测试须知",
+  "downloadVerifiedWithSha256": "安装包已下载并通过 SHA-256 校验",
+  "systemInstallerOpened": "已调起系统安装器",
+  "cannotOpenInstallPermissions": "无法打开安装权限设置：{error}",
+  "@cannotOpenInstallPermissions": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "installPermissionHint": "请先在系统设置中开启「允许来自此来源的应用」",
+  "noBrowserDownloadAvailable": "当前暂无可用的浏览器下载链接",
+  "cannotOpenBrowser": "打开浏览器失败：{error}",
+  "@cannotOpenBrowser": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "launcherUpdateAvailable": "发现启动器新版本",
+  "defaultReleaseNotes": "包含性能优化与问题修复。",
+  "downloadingUpdate": "正在下载更新...",
+  "installInstructions": "安装包已下载并通过 SHA-256 校验。\n请先点击「去开启权限」允许安装未知应用，返回后再点击「继续安装」。",
+  "downloadProgress": "下载中 {percent}%",
+  "@downloadProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "Object"
+      }
+    }
+  },
+  "downloading": "下载中...",
+  "allowInstalls": "去开启权限",
+  "continueInstall": "继续安装",
+  "later": "稍后",
+  "browser": "浏览器下载",
+  "skipVersion": "忽略此版本",
+  "clearSearch": "清除搜索",
+  "switchedProfile": "已切换到「{name}」（开启 {enabledCount} 个模组）",
+  "@switchedProfile": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "enabledCount": {
+        "type": "int"
+      }
+    }
+  },
+  "couldNotSwitch": "切换失败：{error}",
+  "@couldNotSwitch": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "newModProfile": "新建模组方案",
+  "profileNameHint": "例如：只开 CJB / 大型扩展",
+  "createProfileHint": "会记住现在开启的模组，以后一键切换",
+  "savedProfile": "已保存方案「{name}」",
+  "@savedProfile": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "shareProfileTitle": "分享「{name}」",
+  "@shareProfileTitle": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "bundleRequired": "Mod 方案与已启用的 Mod",
+  "bundlePrivacy": "Mod 文件可能含个人配置，请仅与信任的人分享。",
+  "bundleSaves": "关联存档",
+  "bundleKeys": "屏幕按键方案",
+  "bundlePlugins": "兼容性补丁配置（{count}）",
+  "bundleExport": "导出整合包",
+  "bundleSummary": "已导入存档 {added} 个，跳过同名存档 {skipped} 个。已合并兼容性补丁配置 {merged} 项。",
+  "bundleKeysAdded": "已关联新的屏幕按键方案。",
+  "bundleKeysSkipped": "未导入屏幕按键方案，请检查兼容性补丁。",
+  "shareProfileHint": "可以直接把模组打成整合包发给好友，或者只发轻量的方案清单。",
+  "includeModsRecommended": "打包模组一起分享（推荐）",
+  "profileBundleSize": "包含 {packModCount} 个模组 · 约 {packSize}，好友导入一键装齐",
+  "@profileBundleSize": {
+    "placeholders": {
+      "packModCount": {
+        "type": "int"
+      },
+      "packSize": {
+        "type": "Object"
+      }
+    }
+  },
+  "profileListOnly": "仅分享方案清单",
+  "profileListHint": "轻量文件，只记录模组列表与版本，好友缺模组时自动提醒",
+  "packingMods": "正在打包 {packModCount} 个模组，请稍候...",
+  "@packingMods": {
+    "placeholders": {
+      "packModCount": {
+        "type": "int"
+      }
+    }
+  },
+  "profileMissingCount": "「{name}」缺少 {count} 个模组",
+  "@profileMissingCount": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "missingProfileModsHint": "以下模组尚未安装到手机，补装后切换此方案会自动启用。",
+  "updatedWithEnabledMods": "已用当前开启的模组更新「{name}」",
+  "@updatedWithEnabledMods": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "updateFailed": "更新失败：{error}",
+  "@updateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "deletedProfile": "已删除方案「{name}」",
+  "@deletedProfile": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      }
+    }
+  },
+  "modProfiles": "模组方案 ({count})",
+  "@modProfiles": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "profileScrollHint": "上下滑动查看全部方案，可分享或导入",
+  "profilesHint": "不同存档可搭配不同模组，不额外占空间",
+  "temporaryProfileHint": "当前为临时调整，点「新建」存成新方案，或点方案右侧菜单更新",
+  "profileVanilla": "关掉全部模组，玩原版游戏{suffix}",
+  "@profileVanilla": {
+    "placeholders": {
+      "suffix": {
+        "type": "Object"
+      }
+    }
+  },
+  "profileAllMods": "开启全部 {count} 个模组{suffix}",
+  "@profileAllMods": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "suffix": {
+        "type": "Object"
+      }
+    }
+  },
+  "profileMissingMods": "开启 {enabled} 个 · 缺 {missing} 个未装{suffix}",
+  "@profileMissingMods": {
+    "placeholders": {
+      "enabled": {
+        "type": "Object"
+      },
+      "missing": {
+        "type": "Object"
+      },
+      "suffix": {
+        "type": "Object"
+      }
+    }
+  },
+  "profileEnabledMods": "开启 {count} 个模组{suffix}",
+  "@profileEnabledMods": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      },
+      "suffix": {
+        "type": "Object"
+      }
+    }
+  },
+  "shareProfile": "分享方案",
+  "moreActions": "更多操作",
+  "viewMissingMods": "查看缺失模组 ({count})",
+  "@viewMissingMods": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "editProfile": "修改方案",
+  "useEnabledMods": "用当前模组更新",
+  "deleteProfile": "删除方案",
+  "enterAProfileName": "方案名称不能为空",
+  "savedProfileCount": "已保存「{name}」（共 {count} 个模组）",
+  "@savedProfileCount": {
+    "placeholders": {
+      "name": {
+        "type": "Object"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "editModProfile": "修改模组方案",
+  "selectedMods": "已选 {selected} / {total} 个模组",
+  "@selectedMods": {
+    "placeholders": {
+      "selected": {
+        "type": "Object"
+      },
+      "total": {
+        "type": "Object"
+      }
+    }
+  },
+  "useActive": "用当前开启的",
+  "saveChanges": "保存修改",
+  "language": "语言",
+  "smartSave": "智能存档",
+  "lookupAnything": "LookupAnything",
+  "listSeparator": "、",
+  "enablePatch": "开启",
+  "patchEnabled": "开启",
+  "patchInstalled": "安装并开启",
+  "install": "安装",
+  "smapiReady": "SMAPI 核心已就绪",
+  "patchCount": "已安装 {count} 个兼容性补丁",
+  "@patchCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "getPatches": "可在「SMAPI → 兼容性补丁」按需下载",
+  "modType": "模组",
+  "saveType": "存档",
+  "currentProfileSuffix": " · 当前使用",
+  "disabledSuffix": " · 已关闭",
+  "automatic": "自动",
+  "releaseChanges": "\n\n更新说明：\n{notes}",
+  "@releaseChanges": {
+    "placeholders": {
+      "notes": {
+        "type": "String"
+      }
+    }
+  },
+  "vanillaGame": "原版游戏",
+  "apiKey": "API Key",
+  "batchSuffix": "（{index}/{total}）",
+  "@batchSuffix": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadSize": "（{size}）",
+  "@downloadSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fieldError": "「{field}」{error}",
+  "@fieldError": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "releaseItemHeading": "{title}：",
+  "@releaseItemHeading": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "systemMode": "跟随系统",
+  "patchesPageTitle": "兼容性补丁",
+  "needsPrep": "待准备",
+  "preparing": "准备中",
+  "coopTitle": "异地联机",
+  "coopCreate": "创建房间",
+  "coopJoin": "加入房间",
+  "coopPort": "游戏端口",
+  "coopPortError": "请输入 1024 至 65535 之间的端口",
+  "coopInvite": "邀请串",
+  "coopPaste": "粘贴邀请串",
+  "coopInvalid": "邀请串无效，请重新复制",
+  "coopCopy": "复制邀请串",
+  "coopCopied": "已复制邀请串",
+  "coopPortBusy": "UDP 端口已占用，请更换端口或使用默认端口 24642。",
+  "coopNoCustom": "没有可用的自定义节点，请检查地址或切换策略。",
+  "coopWaitFriends": "等待好友加入",
+  "coopFriends": "好友已连接",
+  "coopPreflight": "联机环境检查",
+  "coopSmapiOk": "已安装 SMAPI",
+  "coopInstalled": "已安装 MobileCoopEnhancer",
+  "coopEnabled": "已启用兼容性补丁",
+  "coopRemoteOn": "已开启异地联机",
+  "coopFix": "请检查 SMAPI 安装状态，在 SMAPI → 兼容性补丁中更新并启用多人联机增强，同时开启异地联机。",
+  "coopRecheck": "重新检查",
+  "coopStrategy": "节点选择策略",
+  "coopSmart": "智能选择",
+  "coopPrefer": "优先自定义节点",
+  "coopOnly": "仅自定义节点",
+  "coopHandshake": "测速仅反映接入节点的握手耗时，不代表玩家间的实际联机延迟。",
+  "coopDiagnose": "联机诊断",
+  "coopRetest": "重新检测",
+  "coopReport": "复制诊断报告",
+  "coopReportDone": "已复制脱敏诊断报告",
+  "coopVirtual": "虚拟 IP",
+  "coopFound": "已检测到房主农场",
+  "coopMissing": "网络已通，但未检测到房主农场——请确认房主已启动游戏并在合作模式开启农场。",
+  "coopSkip": "连接房主后可检测农场",
+  "coopIdleHint": "请先创建或加入房间",
+  "coopVersion": "版本",
+  "coopPrivate": "生成房间邀请串，分享给好友即可建立联机网络。房间关闭前邀请串持续有效，请勿公开分享。",
+  "coopRelays": "中继节点",
+  "coopProbe": "重新测速",
+  "coopCustom": "自定义节点 URI（每行一个）",
+  "coopSaved": "自定义节点已保存",
+  "coopRelayError": "最多可保存 16 个有效的 TCP 或 WSS 地址",
+  "coopOffline": "未测得延迟",
+  "coopSelecting": "正在选择节点",
+  "coopConnecting": "正在建立网络",
+  "coopNetwork": "网络已建立",
+  "coopWaiting": "等待房主",
+  "coopConnected": "已连接房主",
+  "coopFarm": "等待房主开启农场，在游戏的「加入」页查看是否可加入。",
+  "coopHostHint": "启动游戏，在合作模式中开启农场。",
+  "coopRetrying": "正在重新连接",
+  "coopFailed": "联机失败，请检查网络和节点后重试",
+  "coopStopping": "正在断开",
+  "coopDisconnect": "断开房间",
+  "coopP2p": "P2P 直连",
+  "coopRelay": "中继连接",
+  "coopPeers": "已连成员",
+  "coopRoom": "房间",
+  "coopHost": "房主",
+  "coopGuest": "客机",
+  "coopClipboard": "无法访问剪贴板",
+  "coopOnline": "在线",
+  "coopBuiltIn": "内置",
+  "coopCache": "缓存",
+  "coopUserNode": "自定义",
+  "coopFeatureTitle": "异地联机 (Beta)",
+  "coopFeatureSubtitle": "开启后在启动页显示联机入口",
+  "coopEntryIdleSubtitle": "创建或加入远程房间",
+  "coopCreateDesc": "生成房间邀请串，分享给好友即可建立联机网络。房间关闭前邀请串持续有效，请勿公开分享。",
+  "coopJoinDesc": "粘贴房主分享的邀请串即可自动使用房主节点加入网络，无需手动配置中继节点。",
+  "coopPreflightWarnTitle": "联机环境尚未就绪",
+  "coopPreflightWarnBody": "检测到 SMAPI 或多人联机增强插件未就绪，继续操作可能无法在游戏内看到或加入异地农场。",
+  "coopOpenSmapi": "前往 SMAPI 与补丁",
+  "coopContinueAnyway": "仍然继续",
+  "coopAdvanced": "高级选项",
+  "coopShowInvite": "显示邀请串",
+  "coopHideInvite": "隐藏邀请串",
+  "coopSelfHostGuide": "如何自建节点？",
+  "coopSelfHostTitle": "自建 EasyTier 节点指南",
+  "coopSelfHostBody": "准备一台带公网 IP 的云服务器（1核1G即可），安全组放行 TCP/UDP 11010 端口后运行下方 Docker 命令：\n\n启动后在自定义节点中填入：\ntcp://你的服务器IP或域名:11010\n\n若需穿透严格校园网/公司网，可用 Nginx/Caddy 反代为 wss://你的域名:443。",
+  "coopCopyCommand": "复制 Docker 命令",
+  "coopCommandCopied": "已复制 Docker 命令"
+}

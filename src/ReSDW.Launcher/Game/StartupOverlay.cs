@@ -2,6 +2,7 @@ using Android.App;
 using Android.Graphics;
 using Android.Views;
 using Android.Widget;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Game;
 
@@ -56,7 +57,7 @@ public sealed class StartupOverlay
 
                 _statusText = new TextView(_activity)
                 {
-                    Text = "正在启动星露谷物语与模组运行时...",
+                    Text = HostStrings.Get("launch.starting"),
                     TextSize = 14f
                 };
                 _statusText.SetTextColor(Color.ParseColor("#F3F5F9"));
@@ -65,7 +66,7 @@ public sealed class StartupOverlay
 
                 _detailText = new TextView(_activity)
                 {
-                    Text = "独立 :game 进程已隔离",
+                    Text = HostStrings.Get("launch.isolated"),
                     TextSize = 11f
                 };
                 _detailText.SetTextColor(Color.ParseColor("#8B95A8"));

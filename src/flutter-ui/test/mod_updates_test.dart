@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resdw_flutter_ui/l10n/l10n.dart';
 import 'package:resdw_flutter_ui/main.dart';
 import 'package:resdw_flutter_ui/models/models.dart';
 import 'package:resdw_flutter_ui/pages/mods_page.dart';
@@ -125,7 +126,7 @@ void main() {
         final args = call.arguments as Map;
         switch (args['method']) {
           case 'getSettings':
-            return '{"onboardingCompleted":true}';
+            return '{"onboardingCompleted":true,"language":"zh_Hans"}';
           case 'getLauncherSnapshot':
             return _snapshot();
           case 'getCachedModUpdates':
@@ -245,7 +246,7 @@ void main() {
     messenger.setMockMethodCallHandler(_rpc, (call) async {
       switch ((call.arguments as Map)['method']) {
         case 'getSettings':
-          return '{"onboardingCompleted":true}';
+          return '{"onboardingCompleted":true,"language":"zh_Hans"}';
         case 'getLauncherSnapshot':
           return _snapshot();
         case 'getCachedModUpdates':
@@ -323,7 +324,10 @@ final _updateResult = {
 };
 
 Widget _page(List<ModItem> mods, {ModUpdateCheckResult? modUpdates}) => MaterialApp(
-  home: Scaffold(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
     body: ModsPage(
       mods: mods,
       initialFilter: 'all',

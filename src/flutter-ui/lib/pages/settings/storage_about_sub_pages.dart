@@ -15,7 +15,7 @@ class _StorageSubPage extends StatefulWidget {
   State<_StorageSubPage> createState() => _StorageSubPageState();
 }
 
-class _StorageSubPageState extends State<_StorageSubPage> {
+class _StorageSubPageState extends State<_StorageSubPage> with LocalizedState<_StorageSubPage> {
   StorageInfo? _storage;
   bool _busy = false;
 
@@ -42,24 +42,36 @@ class _StorageSubPageState extends State<_StorageSubPage> {
       await LauncherApi.instance.system.clearCache();
       await _reloadStorage();
       await widget.onRefresh();
-      widget.onToast('已清理临时缓存与旧重编译缓存，下次进游戏会自动重建');
+      widget.onToast(l10n.cacheCleared);
     } catch (e) {
-      widget.onToast('清理失败：${formatRpcError(e)}');
+      widget.onToast(l10n.cleanupFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _resetClone() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.repairGameFiles),
+        content: Text(l10n.repairGameDetail),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.rebuild)),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
     setState(() => _busy = true);
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.system.resetCloneState();
       await _reloadStorage();
       await widget.onRefresh();
-      widget.onToast('已重置完成，下次启动游戏会自动重新准备文件');
+      widget.onToast(l10n.gameFilesReset);
     } catch (e) {
-      widget.onToast('操作失败：${formatRpcError(e)}');
+      widget.onToast(l10n.actionFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -68,60 +80,52 @@ class _StorageSubPageState extends State<_StorageSubPage> {
   @override
   Widget build(BuildContext context) {
     final s = _storage;
-    return AmbientGlassBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('存储与清理', style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        body: ResponsiveCenter(
-          maxWidth: 760,
-          child: ListView(
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-          children: [
-            GlassSurfaceCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('应用空间占用', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 8),
-                  InfoLine(label: '游戏运行文件', value: formatBytes(s?.assembliesBytes ?? 0)),
-                  InfoLine(label: '游戏画面与音效', value: formatBytes(s?.assetsBytes ?? 0)),
-                  InfoLine(label: '已装模组', value: formatBytes(s?.modsBytes ?? 0)),
-                  InfoLine(label: '兼容性补丁', value: formatBytes(s?.modFixesBytes ?? 0)),
-                  InfoLine(label: '游戏存档', value: formatBytes(s?.savesBytes ?? 0)),
-                  InfoLine(label: '备份文件', value: formatBytes(s?.backupsBytes ?? 0)),
-                  InfoLine(label: '临时缓存', value: formatBytes(s?.cacheBytes ?? 0)),
-                  const Divider(height: 18),
-                  InfoLine(label: '存放位置', value: s?.activeDataRoot ?? '-', mono: true),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            Row(
+    return SubPageScaffold(
+      title: l10n.storageAndCleanup,
+      onRefresh: _reloadStorage,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GlassSurfaceCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: _busy ? null : _clearCache,
-                    icon: const Icon(Icons.cleaning_services_outlined, size: 18),
-                    label: const Text('清理缓存'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _busy ? null : _resetClone,
-                    icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                    label: const Text('修复游戏文件'),
-                  ),
-                ),
+                Text(l10n.appStorage, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                InfoLine(label: l10n.gameFiles, value: formatBytes(s?.assembliesBytes ?? 0)),
+                InfoLine(label: l10n.graphicsAndAudio, value: formatBytes(s?.assetsBytes ?? 0)),
+                InfoLine(label: l10n.installedMods, value: formatBytes(s?.modsBytes ?? 0)),
+                InfoLine(label: l10n.compatibilityPatches, value: formatBytes(s?.modFixesBytes ?? 0)),
+                InfoLine(label: l10n.gameSaves, value: formatBytes(s?.savesBytes ?? 0)),
+                InfoLine(label: l10n.backupFiles, value: formatBytes(s?.backupsBytes ?? 0)),
+                InfoLine(label: l10n.temporaryCache, value: formatBytes(s?.cacheBytes ?? 0)),
+                const Divider(height: 18),
+                InfoLine(label: l10n.location, value: s?.activeDataRoot ?? '-', mono: true),
               ],
             ),
-          ],
           ),
-        ),
+          const SizedBox(height: 14),
+
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: _busy ? null : _clearCache,
+                  icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                  label: Text(l10n.clearCache),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _resetClone,
+                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                  label: Text(l10n.repairGameFiles),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -144,7 +148,7 @@ class _AboutSubPage extends StatefulWidget {
   State<_AboutSubPage> createState() => _AboutSubPageState();
 }
 
-class _AboutSubPageState extends State<_AboutSubPage> {
+class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_AboutSubPage> {
   OnlineLauncherInfo? _updateInfo;
   bool _checkingUpdate = false;
   bool _exportingDiag = false;
@@ -167,7 +171,7 @@ class _AboutSubPageState extends State<_AboutSubPage> {
       widget.onUpdateChecked?.call(info);
 
       if (info == null) {
-        widget.onToast('当前已是最新版本');
+        widget.onToast(l10n.upToDate);
         return;
       }
       if (info.hasUpdate) {
@@ -181,11 +185,11 @@ class _AboutSubPageState extends State<_AboutSubPage> {
         final ver = widget.status?.launcherVersion.isNotEmpty == true
             ? widget.status!.launcherVersion
             : (info.version.isNotEmpty ? info.version : kCurrentReleaseVersion);
-        widget.onToast('当前已是最新版本 (v$ver)');
+        widget.onToast(l10n.upToDateVersion(ver));
       }
     } catch (e) {
       if (!mounted) return;
-      widget.onToast('检查更新失败：${formatRpcError(e)}');
+      widget.onToast(l10n.updateCheckFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _checkingUpdate = false);
     }
@@ -199,11 +203,11 @@ class _AboutSubPageState extends State<_AboutSubPage> {
       final fileName = await LauncherApi.instance.system.exportDiagnosticBundle();
       if (!mounted) return;
       widget.onToast(
-        fileName.isNotEmpty ? '已生成诊断包 $fileName，请选择分享目标' : '已生成测试诊断包，请选择分享目标',
+        fileName.isNotEmpty ? l10n.namedReportReady(fileName) : l10n.reportReady,
       );
     } catch (e) {
       if (!mounted) return;
-      widget.onToast('导出诊断包失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotExportReport(formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _exportingDiag = false);
     }
@@ -214,7 +218,7 @@ class _AboutSubPageState extends State<_AboutSubPage> {
     try {
       await LauncherApi.instance.system.openUrl(url);
     } catch (e) {
-      widget.onToast('打开$label失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotOpen(label, formatRpcError(e, l10n)));
     }
   }
 
@@ -222,9 +226,9 @@ class _AboutSubPageState extends State<_AboutSubPage> {
     LauncherApi.instance.haptic();
     try {
       await LauncherApi.instance.system.copyText(url);
-      widget.onToast('已复制$label');
+      widget.onToast(l10n.copied(label));
     } catch (e) {
-      widget.onToast('复制失败：${formatRpcError(e)}');
+      widget.onToast(l10n.copyFailed(formatRpcError(e, l10n)));
     }
   }
 
@@ -237,18 +241,11 @@ class _AboutSubPageState extends State<_AboutSubPage> {
         : kCurrentReleaseVersion;
     final hasUpdate = _updateInfo?.hasUpdate == true;
 
-    return AmbientGlassBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('关于软件', style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        body: ResponsiveCenter(
-          maxWidth: 760,
-          child: ListView(
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
-            children: [
+    return SubPageScaffold(
+      title: l10n.about,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
               GlassSurfaceCard(
                 padding: const EdgeInsets.all(20),
                 child: Column(
@@ -281,27 +278,27 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '星露谷物语安卓模组启动器 · v$launcherVer',
+                      l10n.launcherVersion(launcherVer),
                       style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                     ),
                     const SizedBox(height: 14),
                     const Divider(),
                     const SizedBox(height: 8),
                     InfoLine(
-                      label: '软件版本',
+                      label: l10n.appVersion,
                       value: 'v$launcherVer',
                     ),
                     InfoLine(
-                      label: 'SMAPI 版本',
+                      label: l10n.smapiVersion,
                       value: (status?.smapiVersion ?? '').isNotEmpty
                           ? 'v${status!.smapiVersion}'
-                          : (status?.smapiInstalled == true ? '已安装' : '未安装'),
+                          : (status?.smapiInstalled == true ? l10n.installed : l10n.notInstalled),
                     ),
                     InfoLine(
-                      label: '支持游戏',
+                      label: l10n.supportedGame,
                       value: (status?.minSupportedGameVersion ?? '').isNotEmpty
-                          ? '《星露谷物语》${status!.minSupportedGameVersion}+'
-                          : '《星露谷物语》',
+                          ? l10n.supportedVersion(status!.minSupportedGameVersion)
+                          : l10n.gameTitle,
                     ),
                     const SizedBox(height: 14),
                     Row(
@@ -318,7 +315,7 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                                             onToast: widget.onToast,
                                           ),
                                   icon: const Icon(Icons.system_update_rounded, size: 18),
-                                  label: Text('更新 v${_updateInfo!.version}'),
+                                  label: Text(l10n.updateToV(_updateInfo!.version)),
                                 )
                               : FilledButton.tonalIcon(
                                   onPressed: _checkingUpdate ? null : _checkForUpdates,
@@ -329,7 +326,7 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                                           child: CircularProgressIndicator(strokeWidth: 2),
                                         )
                                       : const Icon(Icons.update_rounded, size: 18),
-                                  label: Text(_checkingUpdate ? '检查中...' : '检查更新'),
+                                  label: Text(_checkingUpdate ? l10n.checking : l10n.checkForUpdates),
                                 ),
                         ),
                         const SizedBox(width: 10),
@@ -345,7 +342,7 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                               );
                             },
                             icon: const Icon(Icons.article_outlined, size: 18),
-                            label: const Text('更新日志'),
+                            label: Text(l10n.releaseNotes),
                           ),
                         ),
                       ],
@@ -359,27 +356,27 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('作者与交流', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                    Text(l10n.developerAndCommunity, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 10),
                     _AboutLinkRow(
                       icon: Icons.person_outline_rounded,
                       iconBg: cs.primaryContainer,
                       iconFg: cs.onPrimaryContainer,
-                      title: '作者：$kAuthorName',
-                      subtitle: 'ReSDW Launcher 设计与开发维护',
+                      title: l10n.author(l10n.authorName),
+                      subtitle: l10n.authorRole,
                     ),
                     const Divider(height: 16),
                     _AboutLinkRow(
                       icon: Icons.forum_outlined,
                       iconBg: cs.secondaryContainer,
                       iconFg: cs.onSecondaryContainer,
-                      title: 'QQ 测试交流群',
-                      subtitle: '点击直达加群 · 获取测试通知与问题反馈',
-                      onTap: () => _openExternalUrl(kQqGroupInviteUrl, 'QQ 群链接'),
+                      title: l10n.qqBetaGroup,
+                      subtitle: l10n.betaGroupHint,
+                      onTap: () => _openExternalUrl(kQqGroupInviteUrl, l10n.qqGroupLink),
                       trailing: IconButton(
-                        tooltip: '复制加群链接',
+                        tooltip: l10n.copyInviteLink,
                         icon: Icon(Icons.copy_rounded, size: 18, color: cs.onSurfaceVariant),
-                        onPressed: () => _copyExternalUrl(kQqGroupInviteUrl, 'QQ 群链接'),
+                        onPressed: () => _copyExternalUrl(kQqGroupInviteUrl, l10n.qqGroupLink),
                       ),
                     ),
                     const Divider(height: 16),
@@ -388,8 +385,8 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                       iconBg: cs.tertiaryContainer,
                       iconFg: cs.onTertiaryContainer,
                       title: 'GitHub',
-                      subtitle: 'github.com/qbhx224 · 1.0 正式版将开源发布',
-                      onTap: () => _openExternalUrl(kAuthorGithubUrl, 'GitHub 主页'),
+                      subtitle: l10n.githubHint,
+                      onTap: () => _openExternalUrl(kAuthorGithubUrl, l10n.githubProfile),
                     ),
                   ],
                 ),
@@ -400,10 +397,10 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('问题反馈与诊断', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                    Text(l10n.feedbackAndDiagnostics, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
                     Text(
-                      '测试中遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要直接发到测试群。',
+                      l10n.diagnosticsHint,
                       style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.5),
                     ),
                     const SizedBox(height: 12),
@@ -418,7 +415,7 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.bug_report_outlined, size: 18),
-                        label: Text(_exportingDiag ? '正在打包诊断信息...' : '一键导出测试诊断包'),
+                        label: Text(_exportingDiag ? l10n.preparingReport : l10n.exportDiagnosticReport),
                       ),
                     ),
                   ],
@@ -429,12 +426,10 @@ class _AboutSubPageState extends State<_AboutSubPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('鸣谢', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    Text(l10n.credits, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                     const SizedBox(height: 8),
                     Text(
-                      '• Pathoschild SMAPI 与安卓移植社区\n'
-                      '• SMAPI-Android 与兼容性补丁\n'
-                      '• Flutter、.NET 与 Rust 开源生态',
+                      l10n.creditsDetail,
                       style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.6),
                     ),
                   ],
@@ -442,9 +437,7 @@ class _AboutSubPageState extends State<_AboutSubPage> {
               ),
             ],
           ),
-        ),
-      ),
-    );
+        );
   }
 }
 

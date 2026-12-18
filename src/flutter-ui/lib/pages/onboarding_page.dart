@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/launcher_api.dart';
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../widgets/md3_components.dart';
 
@@ -11,7 +12,7 @@ class OnboardingPage extends StatefulWidget {
   final GameStatus? status;
   final LauncherSettings settings;
   final Future<void> Function() onRefreshStatus;
-  final Future<void> Function(LauncherSettings updated) onSaveSettings;
+  final SaveSettings onSaveSettings;
   final Future<void> Function() onComplete;
   final bool isReplay;
 
@@ -29,7 +30,7 @@ class OnboardingPage extends StatefulWidget {
   State<OnboardingPage> createState() => _OnboardingPageState();
 }
 
-class _OnboardingPageState extends State<OnboardingPage> {
+class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<OnboardingPage> {
   int _page = 0;
   int _direction = 1; // 1 = forward, -1 = backward
   bool _privacyAgreed = false;
@@ -51,6 +52,11 @@ class _OnboardingPageState extends State<OnboardingPage> {
     if (!widget.isReplay && widget.settings != oldWidget.settings) {
       _s = widget.settings;
     }
+  }
+
+  Future<void> _update(SettingsEdit edit) async {
+    final saved = await widget.onSaveSettings(edit);
+    if (mounted && saved != null) setState(() => _s = saved);
   }
 
   Future<void> _goTo(int next) async {
@@ -112,7 +118,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     child: TextButton.icon(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close_rounded, size: 18),
-                      label: const Text('关闭引导'),
+                      label: Text(l10n.closeGuide),
                     ),
                   ),
                 ),
@@ -208,33 +214,40 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              '星露谷物语安卓模组启动器',
+              l10n.launcherTagline,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 14.5, color: cs.onSurfaceVariant, height: 1.55),
             ),
             const SizedBox(height: 28),
-            const GlassSurfaceCard(
+            GlassSurfaceCard(
               child: Column(
                 children: [
                   _FeatureRow(
                     icon: Icons.extension_outlined,
-                    title: '模组与方案管理',
-                    subtitle: '支持压缩包一键导入、可视化编辑配置，并按方案快速切换模组组合',
+                    title: l10n.modsAndProfiles,
+                    subtitle: l10n.onboardingModsDetail,
                   ),
                   Divider(height: 20),
                   _FeatureRow(
                     icon: Icons.auto_fix_high_rounded,
-                    title: 'SMAPI 与兼容性补丁',
-                    subtitle: '内置多线路下载与版本管理，提供安卓兼容性补丁与错误日志诊断',
+                    title: l10n.smapiAndCompatibilityPatches,
+                    subtitle: l10n.onboardingSmapiDetail,
                   ),
                   Divider(height: 20),
                   _FeatureRow(
                     icon: Icons.archive_outlined,
-                    title: '存档与备份管理',
-                    subtitle: '随时备份或恢复模组与存档，支持导出分享与快速迁移',
+                    title: l10n.savesAndBackups,
+                    subtitle: l10n.onboardingSavesDetail,
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 16),
+            LauncherLanguageDropdown(
+              value: _s.language,
+              onChanged: (lang) {
+                _update((s) => s.copyWith(language: lang));
+              },
             ),
           ],
         ),
@@ -249,13 +262,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            '隐私与使用说明',
+          Text(
+            l10n.privacyAndUsage,
             style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -0.3),
           ),
           const SizedBox(height: 6),
           Text(
-            '开始使用前，先了解一下你的数据如何保存',
+            l10n.privacyIntro,
             style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
@@ -266,35 +279,35 @@ class _OnboardingPageState extends State<OnboardingPage> {
                 physics: const BouncingScrollPhysics(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: const [
+                  children: [
                     _PolicyBlock(
-                      title: '应用会读取哪些本地文件',
+                      title: l10n.filesTheLauncherReads,
                       items: [
-                        '你安装的模组信息、配置文件与开关状态',
-                        '本地存档信息（农场名、季节日期与金币）及备份文件',
-                        '游戏运行日志与上次闪退原因，方便排查模组报错',
-                        '主题、深浅色与流畅度开关等个人偏好设置',
+                        l10n.privacyMods,
+                        l10n.privacySaves,
+                        l10n.privacyLogs,
+                        l10n.privacyPreferences,
                       ],
                     ),
                     _PolicyBlock(
-                      title: '我们绝不收集的内容',
+                      title: l10n.whatWeNeverCollect,
                       items: [
-                        '任何个人身份信息、账号密码或联系方式',
-                        '手机唯一标识、定位信息、使用行为统计或广告数据',
+                        l10n.privacyIdentity,
+                        l10n.privacyDevice,
                       ],
                     ),
                     _PolicyBlock(
-                      title: '安全与联网说明',
+                      title: l10n.storageAndNetworkAccess,
                       items: [
-                        '所有模组、存档与设置仅保存在本机应用空间内，不会上传至服务器',
-                        '游玩与本地管理均可离线使用；仅在下载或更新 SMAPI 与补丁、线路测速，或你主动使用 AI 排错时才会访问网络',
+                        l10n.privacyStorage,
+                        l10n.networkUsage,
                       ],
                     ),
                     _PolicyBlock(
-                      title: '游戏本体说明',
+                      title: l10n.gameRequirements,
                       items: [
-                        '本启动器仅用于加载和管理模组，不包含任何游戏本体文件',
-                        '开始游玩前，请确保手机已安装受支持版本的《星露谷物语》',
+                        l10n.gameFilesNotice,
+                        l10n.installGameNotice,
                       ],
                     ),
                   ],
@@ -320,9 +333,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       setState(() => _privacyAgreed = v == true);
                     },
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '我已阅读并同意以上隐私与使用说明',
+                      l10n.acceptTerms,
                       style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
                     ),
                   ),
@@ -342,14 +355,14 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       SystemNavigator.pop();
                     }
                   },
-                  child: Text(widget.isReplay ? '关闭' : '不同意并退出'),
+                  child: Text(widget.isReplay ? l10n.close : l10n.declineAndExit),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
                   onPressed: _privacyAgreed ? () => _goTo(2) : null,
-                  child: const Text('同意并继续'),
+                  child: Text(l10n.agreeAndContinue),
                 ),
               ),
             ],
@@ -372,9 +385,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  '环境检查与外观',
+                  l10n.setupAndAppearance,
                   style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3),
                 ),
               ),
@@ -387,106 +400,87 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.refresh_rounded, size: 17),
-                label: const Text('重新检查'),
+                label: Text(l10n.checkAgain),
               ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            '以下是当前设备的运行环境检查结果：',
+            l10n.deviceCheckResults,
             style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
           ),
           const SizedBox(height: 14),
 
           _CheckTile(
             ok: gameReady,
-            title: '《星露谷物语》本体',
+            title: l10n.stardewValley,
             subtitle: st == null
-                ? '正在检测游戏本体...'
+                ? l10n.checkingForTheGame
                 : gameReady
-                    ? '已就绪 · v${st.gameVersion}'
+                    ? l10n.readyV(st.gameVersion)
                     : st.gameInstalled
-                        ? st.unsupportedDetail('最新')
-                        : '暂未检测到游戏本体，可先跳过稍后再装',
+                        ? st.unsupportedDetail(context.l10n, l10n.latest)
+                        : l10n.onboardingGameMissing,
           ),
           const SizedBox(height: 10),
           _CheckTile(
             ok: st?.smapiInstalled == true,
-            title: 'SMAPI 与兼容性补丁',
+            title: l10n.smapiAndCompatibilityPatches,
             subtitle: st == null
-                ? '正在检测运行环境...'
+                ? l10n.checkingSetup
                 : !st.smapiInstalled
-                    ? '未安装 SMAPI（进入后可一键在线下载或本地导入 ZIP）'
-                    : '${st.smapiVersion.isNotEmpty ? 'SMAPI v${st.smapiVersion}' : 'SMAPI 核心已就绪'} · ${st.modFixTotalCount > 0 ? '已安装 ${st.modFixTotalCount} 个兼容性补丁' : '可在「SMAPI → 兼容性补丁」按需下载'}',
+                    ? l10n.onboardingSmapiMissing
+                    : l10n.smapiCheck(
+                        st.smapiVersion.isNotEmpty ? 'SMAPI v${st.smapiVersion}' : l10n.smapiReady,
+                        st.modFixTotalCount > 0 ? l10n.patchCount(st.modFixTotalCount) : l10n.getPatches,
+                      ),
           ),
           const SizedBox(height: 10),
           _CheckTile(
             ok: true,
-            title: '本地数据目录',
-            subtitle: '已就绪 · 模组与存档独立存放，互不干扰',
+            title: l10n.localDataFolder,
+            subtitle: l10n.dataFolderReady,
           ),
           const SizedBox(height: 18),
 
-          Text('深浅色模式（后续可在设置随时修改）',
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-          const SizedBox(height: 10),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _buildThemeOption(context, 'system', Icons.brightness_auto_rounded, '跟随系统'),
+          SectionHeader(title: l10n.displayModeHint),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: 'system',
+                  icon: const Icon(Icons.brightness_auto_rounded, size: 16),
+                  label: Text(l10n.systemMode, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _buildThemeOption(context, 'light', Icons.light_mode_outlined, '浅色'),
+                ButtonSegment(
+                  value: 'light',
+                  icon: const Icon(Icons.light_mode_outlined, size: 16),
+                  label: Text(l10n.light, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _buildThemeOption(context, 'dark', Icons.dark_mode_outlined, '深色'),
+                ButtonSegment(
+                  value: 'dark',
+                  icon: const Icon(Icons.dark_mode_outlined, size: 16),
+                  label: Text(l10n.dark, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ),
               ],
+              selected: {_s.darkMode},
+              onSelectionChanged: (sel) {
+                LauncherApi.instance.haptic();
+                _update((s) => s.copyWith(darkMode: sel.first));
+              },
             ),
           ),
+          const SizedBox(height: 18),
+          SectionHeader(title: l10n.language),
+          LauncherLanguageDropdown(
+            value: _s.language,
+            onChanged: (lang) {
+              _update((s) => s.copyWith(language: lang));
+            },
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildThemeOption(BuildContext context, String value, IconData icon, String label) {
-    final cs = Theme.of(context).colorScheme;
-    final selected = _s.darkMode == value;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: GlassSurfaceCard(
-        borderRadius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 14),
-        tintColor: selected ? cs.primaryContainer : null,
-        borderColor: selected ? cs.primary : null,
-        borderWidth: 1.8,
-        onTap: () {
-          LauncherApi.instance.haptic();
-          final next = _s.copyWith(darkMode: value);
-          setState(() => _s = next);
-          widget.onSaveSettings(next);
-        },
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 22, color: selected ? cs.primary : cs.onSurfaceVariant),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -495,7 +489,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
     final cs = Theme.of(context).colorScheme;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 16),
+        padding: EdgeInsets.symmetric(horizontal: Responsive.hPad(context), vertical: 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -503,16 +497,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
               borderRadius: 32,
               padding: const EdgeInsets.all(22),
               tintColor: cs.primaryContainer,
-              child: Icon(Icons.check_circle_rounded, size: 68, color: cs.primary),
+              child: Icon(Icons.check_circle_rounded, size: 68, color: cs.onPrimaryContainer),
             ),
             const SizedBox(height: 24),
-            const Text(
-              '准备就绪！',
+            Text(
+              l10n.allSet,
               style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             Text(
-              '开始管理你的星露谷 Mod 与存档吧',
+              l10n.onboardingCompleteDetail,
               style: TextStyle(fontSize: 14.5, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 24),
@@ -520,16 +514,16 @@ class _OnboardingPageState extends State<OnboardingPage> {
               padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('快速上手提示', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                children: [
+                  Text(l10n.quickTips, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                   SizedBox(height: 12),
-                  _TipLine(num: '1', text: '首次在「启动」页点「开始游戏」时，会自动下载 SMAPI 并准备游戏文件，稍候片刻即可进入。'),
+                  _TipLine(num: '1', text: l10n.firstLaunchTip),
                   SizedBox(height: 9),
-                  _TipLine(num: '2', text: '在「Mod」页点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关、备份或删除。'),
+                  _TipLine(num: '2', text: l10n.importModsTip),
                   SizedBox(height: 9),
-                  _TipLine(num: '3', text: '也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。'),
+                  _TipLine(num: '3', text: l10n.shareArchivesTip),
                   SizedBox(height: 9),
-                  _TipLine(num: '4', text: '备份过的模组和存档都会保存在「设置 → 备份管理」，随时可以一键恢复。'),
+                  _TipLine(num: '4', text: l10n.restoreBackupsTip),
                 ],
               ),
             ),
@@ -550,7 +544,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               ? TextButton.icon(
                   onPressed: () => _goTo(_page - 1),
                   icon: const Icon(Icons.arrow_back_rounded, size: 17),
-                  label: const Text('上一步'),
+                  label: Text(l10n.back),
                   style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
                 )
               : const SizedBox.shrink(),
@@ -586,7 +580,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     ? FilledButton.icon(
                         onPressed: _finish,
                         icon: const Icon(Icons.check_rounded, size: 17),
-                        label: const Text('开始使用'),
+                        label: Text(l10n.getStarted),
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
@@ -594,7 +588,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     : FilledButton.icon(
                         onPressed: () => _goTo(_page + 1),
                         icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                        label: const Text('下一步'),
+                        label: Text(l10n.next),
                         iconAlignment: IconAlignment.end,
                         style: FilledButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12),

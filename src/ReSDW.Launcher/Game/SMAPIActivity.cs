@@ -12,6 +12,7 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using ReSDW.Launcher.Core;
 using ReSDW.Launcher.Services;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Game;
 
@@ -75,6 +76,12 @@ public class SMAPIActivity : AndroidGameActivity
         PathsConfig.AppendLauncherLog(
             $"SMAPIActivity.OnCreate: RenderOnUIThread={RenderOnUIThread}, MONO_GC_PARAMS={System.Environment.GetEnvironmentVariable("MONO_GC_PARAMS") ?? "(unset)"}");
         _settings = LauncherSettings.Load();
+        HostLocale.RefreshFromSettings(_settings);
+        // Pass the launcher preference to SMAPI and plugins without changing the game's culture.
+        System.AppContext.SetData("ReSDW.Language", HostLocale.Code(HostLocale.Current));
+        System.AppContext.SetData("ReSDW.RemoteCoopSessionPath", CoopSessionStore.SessionFilePath);
+        System.AppContext.SetData("ReSDW.Startup.Loading", HostStrings.Get("launch.loadingMods"));
+        System.AppContext.SetData("ReSDW.Startup.Ready", HostStrings.Get("launch.startupReady"));
 
         base.OnCreate(savedInstanceState);
         Instance = this;
@@ -89,7 +96,7 @@ public class SMAPIActivity : AndroidGameActivity
         {
             PathsConfig.AppendLauncherLog($"SMAPIActivity fatal boot error: {ex}");
             _startupOverlay?.Dismiss();
-            ShowFatalDialog("启动星露谷失败", ex.ToString());
+            ShowFatalDialog(HostStrings.Get("launch.failed"), ex.ToString());
         }
     }
 
@@ -112,7 +119,7 @@ public class SMAPIActivity : AndroidGameActivity
         // 3. Load Cecil-rewritten StardewValley.dll and bind MainActivity.instance = this
         _gameAssembly = GameAssemblyManager.LoadAssembly("StardewValley.dll");
         var mainActivityType = _gameAssembly.GetType("StardewValley.MainActivity")
-            ?? throw new InvalidOperationException("StardewValley.MainActivity type not found");
+            ?? throw new InvalidOperationException(HostStrings.Get("launch.activityMissing"));
         mainActivityType.GetField("instance", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
             ?.SetValue(null, this);
 
@@ -139,9 +146,9 @@ public class SMAPIActivity : AndroidGameActivity
         RotatePreviousSmapiLog();
         var smapiAssembly = Assembly.LoadFrom(PathsConfig.SmapiDllPath);
         var programType = smapiAssembly.GetType("StardewModdingAPI.Program")
-            ?? throw new InvalidOperationException("StardewModdingAPI.Program not found");
+            ?? throw new InvalidOperationException(HostStrings.Get("launch.programMissing"));
         var mainMethod = programType.GetMethod("Main", BindingFlags.Static | BindingFlags.Public)
-            ?? throw new InvalidOperationException("StardewModdingAPI.Program.Main not found");
+            ?? throw new InvalidOperationException(HostStrings.Get("launch.mainMissing"));
 
         string modsPath = Intent?.GetStringExtra("mods-path") ?? PathsConfig.ModsDir;
         var smapiArgs = new List<string>
@@ -217,7 +224,7 @@ public class SMAPIActivity : AndroidGameActivity
                         && activeMenuProperty.GetValue(null) != null)
                     {
                         SetLoadingInputBlocked(false);
-                        ReportStartupProgress("启动完成", 0, true);
+                        ReportStartupProgress(HostStrings.Get("launch.complete"), 0, true);
                         return;
                     }
 
@@ -264,6 +271,11 @@ public class SMAPIActivity : AndroidGameActivity
     // --- SMAPI-Android Host Callback Contract (invoked optionally by SMAPIActivityTool) ---
     public void ReportStartupProgress(string message, int severity, bool ready)
     {
+        // Older SMAPI builds send the original built-in progress labels.
+        if (message == HostStrings.Get(HostLanguage.ZhHans, "launch.loadingMods"))
+            message = HostStrings.Get("launch.loadingMods");
+        else if (message == HostStrings.Get(HostLanguage.ZhHans, "launch.startupReady"))
+            message = HostStrings.Get("launch.startupReady");
         if (ready)
         {
             _startupReadyReported = true;
@@ -319,9 +331,9 @@ public class SMAPIActivity : AndroidGameActivity
         {
             if (IsDestroyed || IsFinishing) return;
             var builder = new AlertDialog.Builder(this);
-            builder.SetTitle("存储空间不足");
-            builder.SetMessage("设备剩余空间不足，无法保存星露谷存档，请清理空间后重试。");
-            builder.SetPositiveButton("确定", (_, _) => { });
+            builder.SetTitle(HostStrings.Get("launch.storage"));
+            builder.SetMessage(HostStrings.Get("launch.clearSpace"));
+            builder.SetPositiveButton(HostStrings.Get("launch.ok"), (_, _) => { });
             builder.Show();
         });
     }
@@ -474,6 +486,8 @@ public class SMAPIActivity : AndroidGameActivity
     {
         _memoryOverlay?.Stop();
         _startupOverlay?.Dismiss();
+        if (!IsChangingConfigurations && CoopSessionStore.Read() is { } session)
+            CoopKeepAliveService.RequestDisconnect(this, session.SessionId);
         base.OnDestroy();
         // Cleanly exit isolated :game process so memory is returned 100% to Android
         Android.OS.Process.KillProcess(Android.OS.Process.MyPid());
@@ -541,7 +555,7 @@ public class SMAPIActivity : AndroidGameActivity
             var builder = new AlertDialog.Builder(this);
             builder.SetTitle(title);
             builder.SetMessage(details.Length > 1500 ? details[..1500] : details);
-            builder.SetPositiveButton("返回启动器", (_, _) => Finish());
+            builder.SetPositiveButton(HostStrings.Get("launch.back"), (_, _) => Finish());
             builder.Show();
         });
     }

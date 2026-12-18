@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resdw_flutter_ui/l10n/l10n.dart';
 import 'package:resdw_flutter_ui/models/models.dart';
 import 'package:resdw_flutter_ui/pages/mods_page.dart';
 
@@ -49,7 +50,10 @@ Future<void> _openEditor(
   addTearDown(() => messenger.setMockMethodCallHandler(rpc, null));
   await tester.pumpWidget(
     MaterialApp(
-      home: Scaffold(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(
         body: ModsPage(
           mods: [
             ModItem.fromJson({

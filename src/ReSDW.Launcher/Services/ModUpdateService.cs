@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -106,7 +107,7 @@ public static class ModUpdateService
     {
         uniqueId = NormalizeUniqueId(uniqueId);
         if (mode is not ("version" or "all") || (mode == "version" && string.IsNullOrWhiteSpace(version)))
-            throw new ArgumentException("无效的模组更新忽略规则。");
+            throw new ArgumentException(HostStrings.Get("update.invalidIgnore"));
 
         lock (CacheLock)
         {
@@ -136,7 +137,7 @@ public static class ModUpdateService
         string mode)
     {
         if (mode is not ("version" or "all"))
-            throw new ArgumentException("无效的模组更新忽略规则。");
+            throw new ArgumentException(HostStrings.Get("update.invalidIgnore"));
 
         var entries = items
             .Where(item => !string.IsNullOrWhiteSpace(item.UniqueId))
@@ -192,7 +193,7 @@ public static class ModUpdateService
     private static string NormalizeUniqueId(string uniqueId)
     {
         if (string.IsNullOrWhiteSpace(uniqueId))
-            throw new ArgumentException("缺少模组 ID。");
+            throw new ArgumentException(HostStrings.Get("update.missingId"));
         return uniqueId.Trim().ToLowerInvariant();
     }
 
@@ -336,19 +337,19 @@ public static class ModUpdateService
         }
         catch (OperationCanceledException ex)
         {
-            throw new InvalidOperationException("检查模组更新超时，请稍后重试。", ex);
+            throw new InvalidOperationException(HostStrings.Get("update.timeout"), ex);
         }
         catch (HttpRequestException ex)
         {
-            throw new InvalidOperationException("无法连接 SMAPI 模组更新服务，请检查网络后重试。", ex);
+            throw new InvalidOperationException(HostStrings.Get("update.connection"), ex);
         }
         catch (JsonException ex)
         {
-            throw new InvalidOperationException("SMAPI 模组更新服务返回了无效的数据，请稍后重试。", ex);
+            throw new InvalidOperationException(HostStrings.Get("update.invalid"), ex);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            throw new InvalidOperationException("无法读取模组数据或保存更新结果，请稍后重试。", ex);
+            throw new InvalidOperationException(HostStrings.Get("update.read"), ex);
         }
         finally { CheckGate.Release(); }
     }
@@ -393,7 +394,7 @@ public static class ModUpdateService
     private static Dictionary<string, (ModItemDto Mod, string[] Keys)> GetInstalledMods()
     {
         var scan = ModService.ScanMods();
-        if (!scan.Ok) throw new InvalidOperationException("无法读取已安装的模组。");
+        if (!scan.Ok) throw new InvalidOperationException(HostStrings.Get("update.installed"));
         var mods = new Dictionary<string, ModItemDto>(StringComparer.OrdinalIgnoreCase);
         foreach (var mod in scan.Mods)
         {

@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -18,10 +19,10 @@ public static class GameAssetManager
     {
         string contentApk = StardewApkTool.ContentApkPath
             ?? StardewApkTool.BaseApkPath
-            ?? throw new InvalidOperationException("未找到星露谷 Content 资产分包 (split_content.apk)");
+            ?? throw new InvalidOperationException(HostStrings.Get("game.contentMissing"));
 
         Directory.CreateDirectory(PathsConfig.AssetsDir);
-        onProgress?.Invoke("正在提取星露谷 Content 游戏资产...");
+        onProgress?.Invoke(HostStrings.Get("game.assets"));
 
         if (NativeCoreInterop.TryExtractStardewContent(contentApk, PathsConfig.AssetsDir, out int rustFiles, out _))
         {

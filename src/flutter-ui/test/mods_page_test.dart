@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resdw_flutter_ui/l10n/l10n.dart';
 import 'package:resdw_flutter_ui/models/models.dart';
 import 'package:resdw_flutter_ui/pages/mods_page.dart';
 import 'package:resdw_flutter_ui/widgets/launcher_update_dialog.dart';
 import 'package:resdw_flutter_ui/widgets/md3_components.dart';
 
 void main() {
+  final zh = lookupAppLocalizations(const Locale('zh'));
   test('extractAvatarGlyph skips tags and preserves full graphemes', () {
     const cases = {
       '[AT] 华丽的铁栅栏': '华',
@@ -38,7 +40,7 @@ void main() {
       ('spacechase0.CustomNPCExclusions', ' [cNe] 活动包', 'CNE 内容包'),
     ]) {
       final mod = ModItem.fromJson({'name': name, 'contentPackFor': framework});
-      expect(formatContentPackBadge(mod), badge, reason: name);
+      expect(formatContentPackBadge(mod, zh), badge, reason: name);
     }
   });
 
@@ -60,6 +62,9 @@ void main() {
     const ordinaryName = '普通模组';
     await tester.pumpWidget(
       MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
         home: Scaffold(
           body: ModsPage(
             mods: [
@@ -125,7 +130,11 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
       var lightweightRefreshes = 0;
       var fullRefreshes = 0;
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ModsPage(
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: ModsPage(
         mods: mods,
         initialFilter: 'all',
         onModsChanged: () async { lightweightRefreshes++; },
@@ -180,7 +189,11 @@ void main() {
       }));
       final key = GlobalKey<ModsPageState>();
       final messages = <String>[];
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: ModsPage(
+      await tester.pumpWidget(MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: ModsPage(
         key: key,
         mods: mods,
         initialFilter: 'disabled',
@@ -234,7 +247,11 @@ void main() {
       ])
         ModItem.fromJson({'name': name, 'folderPath': '/mods/$name', 'enabled': enabled, 'broken': broken}),
     ];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ModsPage(
+    await tester.pumpWidget(MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: ModsPage(
       mods: mods,
       initialFilter: 'enabled',
       onRefresh: () async {},
@@ -298,7 +315,11 @@ void main() {
     expect(mod.nexusId, '1063');
 
     final toasts = <String>[];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ModsPage(
+    await tester.pumpWidget(MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: ModsPage(
       mods: [mod],
       initialFilter: 'all',
       onRefresh: () async {},
@@ -355,7 +376,10 @@ void main() {
     });
 
     await tester.pumpWidget(MaterialApp(
-      home: Builder(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Builder(
         builder: (context) => Scaffold(
           body: TextButton(
             onPressed: () => showLauncherUpdateDialog(

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -335,7 +336,7 @@ public static class ModTranslationService
             if (IsStandaloneTranslationJsonFile(filePath, displayFileName))
             {
                 var parsed = ParseJsonObjectLenient(File.ReadAllText(filePath))
-                    ?? throw new InvalidOperationException($"汉化文件「{sourceName}」JSON 语法有误，请检查后重试。");
+                    ?? throw new InvalidOperationException(HostStrings.Format("translation.invalid", sourceName));
 
                 string targetName = LanguageFileRegex.IsMatch(Path.GetFileName(sourceName))
                     ? Path.GetFileName(sourceName)
@@ -417,7 +418,7 @@ public static class ModTranslationService
                 {
                     string rawText = File.ReadAllText(srcFile);
                     var token = ParseJsonTokenLenient(rawText)
-                        ?? throw new InvalidOperationException($"汉化包中的「{rel}」JSON 格式损坏，已中止导入。");
+                        ?? throw new InvalidOperationException(HostStrings.Format("translation.corrupt", rel));
                     if (IsLikelyTranslationJsonPath(targetRel) && token is JObject jObj)
                     {
                         foreach (string k in ExtractKeysFromObject(jObj))
@@ -434,7 +435,7 @@ public static class ModTranslationService
             }
 
             if (relFiles.Count == 0)
-                throw new InvalidOperationException("汉化包中未找到可应用的翻译文件（如 i18n/zh.json）。");
+                throw new InvalidOperationException(HostStrings.Get("translation.noFiles"));
 
             return new StagedTranslationPackage
             {
@@ -485,7 +486,7 @@ public static class ModTranslationService
                         Score = 1.0,
                         KeyScore = 1.0,
                         NameScore = 1.0,
-                        Reason = "模组编号精确匹配"
+                        Reason = HostStrings.Get("translation.exact")
                     }
                 }, true);
             }
@@ -531,8 +532,8 @@ public static class ModTranslationService
                 : nameScore * 0.80;
 
             string reason = keyScore >= 0.65
-                ? $"翻译词条重合度 {(int)Math.Round(keyScore * 100)}%"
-                : (nameScore >= 0.60 ? $"名称相似度 {(int)Math.Round(nameScore * 100)}%" : "已安装模组");
+                ? HostStrings.Format("translation.keys", (int)Math.Round(keyScore * 100))
+                : (nameScore >= 0.60 ? HostStrings.Format("translation.similarity", (int)Math.Round(nameScore * 100)) : HostStrings.Get("translation.installed"));
 
             candidates.Add(new TranslationMatchCandidate
             {
@@ -566,7 +567,7 @@ public static class ModTranslationService
     public static TranslationApplyResult ApplyStagedTranslation(StagedTranslationPackage pkg, ModItemDto targetMod)
     {
         if (string.IsNullOrWhiteSpace(targetMod.UniqueId) || !Directory.Exists(targetMod.FolderPath))
-            throw new InvalidOperationException("目标模组不存在或尚未安装。");
+            throw new InvalidOperationException(HostStrings.Get("translation.missing"));
 
         try
         {
@@ -603,7 +604,7 @@ public static class ModTranslationService
             }
 
             if (applied == 0)
-                throw new InvalidOperationException("该汉化包中不包含可写入的翻译文件。");
+                throw new InvalidOperationException(HostStrings.Get("translation.unwritable"));
 
             WriteInlineMeta(targetMod.FolderPath, new InlineTranslationMeta
             {
@@ -648,7 +649,7 @@ public static class ModTranslationService
     public static TranslationApplyResult ApplyPendingTranslation(string pendingId, string targetUniqueId)
     {
         if (string.IsNullOrWhiteSpace(pendingId) || !PendingPackages.TryRemove(pendingId, out var pkg))
-            throw new InvalidOperationException("该汉化导入会话已过期，请重新导入汉化包。");
+            throw new InvalidOperationException(HostStrings.Get("translation.expired"));
 
         try
         {
@@ -657,7 +658,7 @@ public static class ModTranslationService
                 .Where(m => !m.Broken && m.UniqueId.Equals(targetUniqueId, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(m => m.Enabled)
                 .FirstOrDefault()
-                ?? throw new InvalidOperationException("未找到选中的目标模组，可能已被删除。");
+                ?? throw new InvalidOperationException(HostStrings.Get("translation.removed"));
 
             return ApplyStagedTranslation(pkg, target);
         }

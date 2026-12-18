@@ -25,7 +25,7 @@ class _SmapiCoreHeroCard extends StatefulWidget {
   State<_SmapiCoreHeroCard> createState() => _SmapiCoreHeroCardState();
 }
 
-class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
+class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> with LocalizedState<_SmapiCoreHeroCard> {
   bool _checking = false;
   bool _downloading = false;
   int _progress = 0;
@@ -58,7 +58,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
 
     setState(() {
       _checking = true;
-      _progressMsg = '正在检查云端版本...';
+      _progressMsg = l10n.checkingOnlineVersion;
     });
 
     OnlineSmapiInfo? remoteSmapi;
@@ -66,7 +66,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
       final reg = await LauncherApi.instance.smapi.fetchOnlineRegistry(forceRefresh: true);
       remoteSmapi = reg?.smapi;
     } catch (e) {
-      widget.onToast('检查更新失败：${formatRpcError(e)}');
+      widget.onToast(l10n.updateCheckFailed(formatRpcError(e, l10n)));
       if (mounted) {
         setState(() {
           _checking = false;
@@ -80,26 +80,28 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
 
     if (!mounted) return;
     if (remoteSmapi == null || remoteSmapi.version.isEmpty) {
-      widget.onToast('未能获取云端 SMAPI 版本信息');
+      widget.onToast(l10n.couldNotFetchSmapiVersion);
       return;
     }
 
     final sizeStr = formatBytes(remoteSmapi.sizeBytes, hideZero: true, mbDecimals: 2);
-    final sizeLabel = sizeStr.isNotEmpty ? '（$sizeStr）' : '';
+    final sizeLabel = sizeStr.isNotEmpty ? l10n.downloadSize(sizeStr) : '';
+    final notes = remoteSmapi.changelog.isNotEmpty ? l10n.releaseChanges(remoteSmapi.changelog) : '';
 
     // Not installed yet -> confirm cloud version and download
     if (!smapiInstalled || remoteSmapi.status == 'not_installed') {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('下载 SMAPI 核心'),
-          content: Text(
-            '即将从云端下载最新 SMAPI v${remoteSmapi!.version}$sizeLabel 并自动安装。'
-            '${remoteSmapi.changelog.isNotEmpty ? '\n\n更新说明：${remoteSmapi.changelog}' : ''}',
+          title: Text(l10n.downloadSmapi),
+          content: SingleChildScrollView(
+            child: Text(
+              l10n.downloadSmapiDetail(remoteSmapi!.version, sizeLabel, notes),
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('立即下载')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.downloadNow)),
           ],
         ),
       );
@@ -112,13 +114,13 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
       final reinstall = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('已是最新版本'),
+          title: Text(l10n.latestVersionInstalled),
           content: Text(
-            '当前 SMAPI 核心 v${remoteSmapi!.installedVersion.isNotEmpty ? remoteSmapi.installedVersion : remoteSmapi.version} 已是云端最新版本（v${remoteSmapi.version}），无需更新。',
+            l10n.smapiUpToDateDetail(remoteSmapi!.installedVersion.isNotEmpty ? remoteSmapi.installedVersion : remoteSmapi.version, remoteSmapi.version),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('重新下载')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('知道了')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.ok)),
+            FilledButton.tonal(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.downloadAgain)),
           ],
         ),
       );
@@ -130,15 +132,15 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('发现新版 SMAPI'),
-        content: Text(
-          '当前版本：v${remoteSmapi!.installedVersion}\n'
-          '云端最新：v${remoteSmapi.version}$sizeLabel'
-          '${remoteSmapi.changelog.isNotEmpty ? '\n\n更新说明：\n${remoteSmapi.changelog}' : ''}',
+        title: Text(l10n.smapiUpdateAvailable),
+        content: SingleChildScrollView(
+          child: Text(
+            l10n.smapiUpdateDetail(remoteSmapi!.installedVersion, remoteSmapi.version, sizeLabel, notes),
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('暂不更新')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('立即更新')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.skipUpdate)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.updateNow)),
         ],
       ),
     );
@@ -151,14 +153,14 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
     setState(() {
       _downloading = true;
       _progress = 5;
-      _progressMsg = '正在连接下载线路...';
+      _progressMsg = l10n.connecting;
     });
     try {
       final ver = await LauncherApi.instance.smapi.installOnlineSmapi();
-      widget.onToast(ver.isNotEmpty ? '已安装最新 SMAPI v$ver' : 'SMAPI 下载安装完成');
+      widget.onToast(ver.isNotEmpty ? l10n.installedSmapiV(ver) : l10n.smapiInstalled);
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('下载失败：${formatRpcError(e)}');
+      widget.onToast(l10n.downloadFailed(formatRpcError(e, l10n)));
     } finally {
       if (mounted) {
         setState(() {
@@ -175,7 +177,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
     try {
       await LauncherApi.instance.smapi.pickAndImportSmapi();
     } catch (e) {
-      widget.onToast('无法打开文件选择器：${formatRpcError(e)}');
+      widget.onToast(l10n.cannotOpenFilePicker(formatRpcError(e, l10n)));
     }
   }
 
@@ -185,8 +187,8 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
     final status = widget.status;
     final smapiInstalled = status?.smapiInstalled == true;
     final badgeText = !smapiInstalled
-        ? '未安装'
-        : (status?.cloneReady == true ? '已就绪' : '已安装');
+        ? l10n.notInstalled
+        : (status?.cloneReady == true ? l10n.ready : l10n.installed);
     final badgeBg = !smapiInstalled
         ? cs.errorContainer
         : (status?.cloneReady == true ? cs.primaryContainer : cs.secondaryContainer);
@@ -196,7 +198,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
 
     return GlassSurfaceCard(
       padding: const EdgeInsets.all(18),
-      borderRadius: 24,
+      borderRadius: 22,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -209,7 +211,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
                   color: cs.primaryContainer,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(Icons.memory_rounded, color: cs.primary, size: 24),
+                child: Icon(Icons.memory_rounded, color: cs.onPrimaryContainer, size: 24),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -219,12 +221,12 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
                     Text(
                       (status?.smapiVersion ?? '').isNotEmpty
                           ? 'SMAPI v${status!.smapiVersion}'
-                          : 'SMAPI 模组核心',
+                          : l10n.smapiModLoader,
                       style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      smapiInstalled ? '支持在线升级或导入本地压缩包' : '请先在线下载最新版或导入 ZIP',
+                      smapiInstalled ? l10n.smapiInstalledHint : l10n.smapiMissingHint,
                       style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                   ],
@@ -249,7 +251,7 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
               children: [
                 Expanded(
                   child: Text(
-                    _progressMsg.isNotEmpty ? _progressMsg : '正在下载最新 SMAPI...',
+                    _progressMsg.isNotEmpty ? _progressMsg : l10n.downloadingSmapi,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: cs.primary),
@@ -271,56 +273,59 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> {
           const Divider(),
           const SizedBox(height: 8),
           InfoLine(
-            label: '游戏版本',
-            value: status?.gameInstalled == true ? status!.gameVersion : '未检测到',
+            label: l10n.gameVersion,
+            value: status?.gameInstalled == true ? status!.gameVersion : l10n.notFound,
           ),
           InfoLine(
-            label: '兼容性补丁',
-            value: '${widget.enabledFixes} / ${widget.totalFixes} 已开启',
+            label: l10n.compatibilityPatches,
+            value: l10n.patchesEnabled(widget.enabledFixes, widget.totalFixes),
           ),
           InfoLine(
-            label: '系统版本接口',
+            label: l10n.androidApi,
             value: status != null ? 'Android (API ${status.androidApi})' : '-',
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _SmapiActionTile(
-                  icon: smapiInstalled
-                      ? Icons.system_update_alt_rounded
-                      : Icons.cloud_download_outlined,
-                  label: _checking
-                      ? '检查中...'
-                      : !smapiInstalled
-                          ? '下载核心'
-                          : (widget.smapiUpdateAvailable ? '有新版本' : '检查更新'),
-                  emphasized: true,
-                  prominent: !smapiInstalled,
-                  showBadge: smapiInstalled && widget.smapiUpdateAvailable,
-                  disabled: _checking || _downloading,
-                  onTap: _checkAndUpdateSmapi,
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: _SmapiActionTile(
+                    icon: smapiInstalled
+                        ? Icons.system_update_alt_rounded
+                        : Icons.cloud_download_outlined,
+                    label: _checking
+                        ? l10n.checking
+                        : !smapiInstalled
+                            ? l10n.getSmapi
+                            : (widget.smapiUpdateAvailable ? l10n.updateAvailable : l10n.checkForUpdates),
+                    emphasized: true,
+                    prominent: !smapiInstalled,
+                    showBadge: smapiInstalled && widget.smapiUpdateAvailable,
+                    disabled: _checking || _downloading,
+                    onTap: _checkAndUpdateSmapi,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SmapiActionTile(
-                  icon: Icons.folder_zip_outlined,
-                  label: '导入 ZIP',
-                  disabled: _checking || _downloading,
-                  onTap: _importLocalSmapi,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _SmapiActionTile(
+                    icon: Icons.folder_zip_outlined,
+                    label: l10n.importZip,
+                    disabled: _checking || _downloading,
+                    onTap: _importLocalSmapi,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _SmapiActionTile(
-                  icon: Icons.build_outlined,
-                  label: '修复文件',
-                  disabled: _checking || _downloading,
-                  onTap: widget.onResetClone,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _SmapiActionTile(
+                    icon: Icons.build_outlined,
+                    label: l10n.repair,
+                    disabled: _checking || _downloading,
+                    onTap: widget.onResetClone,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -372,6 +377,7 @@ class _SmapiActionTile extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
               showBadge
@@ -383,7 +389,8 @@ class _SmapiActionTile extends StatelessWidget {
               const SizedBox(height: 5),
               Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
+                textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 12,

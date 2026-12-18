@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using K4os.Compression.LZ4;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -21,7 +22,7 @@ public static class XabaFallbackExtractor
             ?? zip.Entries.FirstOrDefault(e => e.FullName.Contains("libassemblies.") && e.FullName.EndsWith(".blob.so"));
 
         if (blobEntry == null)
-            throw new FileNotFoundException($"No XABA assembly store found inside {apkPath}");
+            throw new FileNotFoundException(HostStrings.Format("game.xabaMissing", apkPath));
 
         using var ms = new MemoryStream((int)blobEntry.Length);
         using (var s = blobEntry.Open()) s.CopyTo(ms);
@@ -32,7 +33,7 @@ public static class XabaFallbackExtractor
     {
         ReadOnlySpan<byte> xaba = UnwrapElfPayload(blob);
         if (xaba.Length < 20 || xaba[0] != (byte)'X' || xaba[1] != (byte)'A' || xaba[2] != (byte)'B' || xaba[3] != (byte)'A')
-            throw new InvalidDataException("XABA magic header not found");
+            throw new InvalidDataException(HostStrings.Get("game.xabaHeader"));
 
         uint version = BinaryPrimitives.ReadUInt32LittleEndian(xaba.Slice(4, 4));
         int entryCount = (int)BinaryPrimitives.ReadUInt32LittleEndian(xaba.Slice(8, 4));
@@ -66,7 +67,7 @@ public static class XabaFallbackExtractor
                 dllBytes = new byte[uncompLen];
                 int decoded = LZ4Codec.Decode(raw.Slice(12), dllBytes);
                 if (decoded != uncompLen)
-                    throw new InvalidDataException($"XALZ LZ4 size mismatch for entry {i}: {decoded} != {uncompLen}");
+                    throw new InvalidDataException(HostStrings.Format("game.sizeMismatch", i, decoded, uncompLen));
             }
             else
             {

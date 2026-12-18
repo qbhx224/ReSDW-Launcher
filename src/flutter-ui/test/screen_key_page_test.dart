@@ -3,11 +3,22 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resdw_flutter_ui/l10n/l10n.dart';
 import 'package:resdw_flutter_ui/pages/screen_key_page.dart';
 
 const _rpc = MethodChannel('org.qbhx.resdwlauncher/rpc');
 
 void main() {
+  testWidgets('English key layouts fit a narrow phone', (tester) async {
+    final rpc = _ScreenKeyRpc(buttons: [_button('manual', 0.25, 0.4)]);
+    await _openScreenKeys(tester, rpc, [], const Size(360, 800), locale: const Locale('en'));
+    expect(find.text('On-Screen Keys'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Key shape'), 280, scrollable: _pageScroll);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+
   testWidgets('Scanned hotkeys can be added and removed individually and as a group', (tester) async {
     final rpc = _ScreenKeyRpc(buttons: [_button('manual', 0.25, 0.4)]);
     final toasts = <String>[];
@@ -73,7 +84,8 @@ void main() {
   });
 }
 
-Future<void> _openScreenKeys(WidgetTester tester, _ScreenKeyRpc rpc, List<String> toasts, Size size) async {
+Future<void> _openScreenKeys(WidgetTester tester, _ScreenKeyRpc rpc, List<String> toasts, Size size,
+    {Locale locale = const Locale('zh')}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -82,7 +94,11 @@ Future<void> _openScreenKeys(WidgetTester tester, _ScreenKeyRpc rpc, List<String
   messenger.setMockMethodCallHandler(_rpc, rpc.handle);
   addTearDown(() => messenger.setMockMethodCallHandler(_rpc, null));
 
-  await tester.pumpWidget(MaterialApp(home: ScreenKeyPage(onToast: toasts.add)));
+  await tester.pumpWidget(MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: ScreenKeyPage(onToast: toasts.add)));
   await tester.pumpAndSettle();
 }
 

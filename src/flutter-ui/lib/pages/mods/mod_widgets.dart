@@ -24,11 +24,11 @@ class _ModPageHeader extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Mod 管理', maxLines: 1, overflow: TextOverflow.ellipsis,
+              Text(context.l10n.manageMods, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
               const SizedBox(height: 4),
               Tooltip(
-                message: '切换模组方案',
+                message: context.l10n.switchModProfile,
                 child: Material(
                   color: cs.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(20),
@@ -58,7 +58,7 @@ class _ModPageHeader extends StatelessWidget {
         const SizedBox(width: 8),
         HeaderActionButton(
           icon: Icons.add_rounded,
-          tooltip: '导入 Mod 压缩包',
+          tooltip: context.l10n.importModArchives,
           onPressed: onImport,
         ),
       ],
@@ -73,13 +73,13 @@ class _ModUpdatesBanner extends StatelessWidget {
 
   const _ModUpdatesBanner({required this.count, required this.checkedAtMs, required this.onIgnore});
 
-  String get _lastChecked {
+  String _lastChecked(AppLocalizations l10n) {
     final checked = DateTime.fromMillisecondsSinceEpoch(checkedAtMs);
     final age = DateTime.now().difference(checked);
-    if (age.inMinutes < 1) return '刚刚';
-    if (age.inHours < 1) return '${age.inMinutes} 分钟前';
-    if (age.inDays < 1) return '${age.inHours} 小时前';
-    return '${checked.month}月${checked.day}日';
+    if (age.inMinutes < 1) return l10n.justNow;
+    if (age.inHours < 1) return l10n.minutesAgo(age.inMinutes);
+    if (age.inDays < 1) return l10n.hoursAgo(age.inHours);
+    return l10n.monthDay(checked.month, checked.day);
   }
 
   @override
@@ -90,7 +90,7 @@ class _ModUpdatesBanner extends StatelessWidget {
       child: ResponsiveCenter(
         child: GlassSurfaceCard(
           tintColor: cs.primaryContainer,
-          borderRadius: 16,
+          borderRadius: 18,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
@@ -100,17 +100,21 @@ class _ModUpdatesBanner extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('发现 $count 个模组有新版本',
+                    Text(context.l10n.modUpdateCount(count),
                       style: TextStyle(color: cs.onPrimaryContainer, fontSize: 13, fontWeight: FontWeight.w700)),
                     if (checkedAtMs > 0) ...[
                       const SizedBox(height: 3),
-                      Text('上次检查 $_lastChecked',
+                      Text(context.l10n.lastChecked(_lastChecked(context.l10n)),
                         style: TextStyle(color: cs.onPrimaryContainer, fontSize: 11.5)),
                     ],
                   ],
                 ),
               ),
-              TextButton(onPressed: onIgnore, child: const Text('忽略')),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: cs.onPrimaryContainer),
+                onPressed: onIgnore,
+                child: Text(context.l10n.ignore, style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
             ],
           ),
         ),
@@ -145,7 +149,7 @@ class _ModUpdateStrip extends StatelessWidget {
       'github' => 'GitHub',
       'moddrop' => 'ModDrop',
       'curseforge' => 'CurseForge',
-      _ => '官网',
+      _ => context.l10n.website,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,7 +162,7 @@ class _ModUpdateStrip extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  expanded ? '发现新版 v${update.latestVersion} · $source' : '新版 v${update.latestVersion} 可用 · $source',
+                  expanded ? context.l10n.newModVersion(update.latestVersion, source) : context.l10n.modVersionAvailable(update.latestVersion, source),
                   maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
               ),
@@ -170,13 +174,13 @@ class _ModUpdateStrip extends StatelessWidget {
                   foregroundColor: cs.onSurfaceVariant,
                   textStyle: const TextStyle(fontSize: 12),
                 ),
-                child: const Text('忽略'),
+                child: Text(context.l10n.ignore),
               ),
               FilledButton.tonalIcon(
                 onPressed: onOpen,
                 icon: const Icon(Icons.open_in_new_rounded, size: 14),
                 iconAlignment: IconAlignment.end,
-                label: const Text('前往下载'),
+                label: Text(context.l10n.download),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(0, 32),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -192,7 +196,7 @@ class _ModUpdateStrip extends StatelessWidget {
           Padding(
             padding: horizontalPadding.copyWith(bottom: 8),
             child: Text(
-              '新版尚未实测适配（已测至 v$maxVersion），更新前建议先备份',
+              context.l10n.untestedUpdateWarning(maxVersion),
               style: TextStyle(fontSize: 12, color: _compatWarningAccent(theme.brightness)),
             ),
           ),
@@ -341,21 +345,24 @@ class _BatchBtn extends StatelessWidget {
       borderRadius: BorderRadius.circular(18),
       onTap: disabled ? null : onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: disabled ? color.withValues(alpha: 0.4) : color),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: disabled ? color.withValues(alpha: 0.4) : color,
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 18, color: disabled ? color.withValues(alpha: 0.4) : color),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: disabled ? color.withValues(alpha: 0.4) : color,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -375,7 +382,7 @@ class _ModAliasDialog extends StatefulWidget {
   State<_ModAliasDialog> createState() => _ModAliasDialogState();
 }
 
-class _ModAliasDialogState extends State<_ModAliasDialog> {
+class _ModAliasDialogState extends State<_ModAliasDialog> with LocalizedState<_ModAliasDialog> {
   late final TextEditingController _controller;
 
   @override
@@ -394,7 +401,7 @@ class _ModAliasDialogState extends State<_ModAliasDialog> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return AlertDialog(
-      title: const Text('修改 Mod 别名', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+      title: Text(l10n.editModAlias, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       content: SizedBox(
         width: 380,
         child: Column(
@@ -403,7 +410,7 @@ class _ModAliasDialogState extends State<_ModAliasDialog> {
           children: [
             if (widget.originalName.isNotEmpty) ...[
               Text(
-                '原名称：${widget.originalName}',
+                l10n.originalName(widget.originalName),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
@@ -415,11 +422,11 @@ class _ModAliasDialogState extends State<_ModAliasDialog> {
               autofocus: true,
               maxLength: 60,
               textInputAction: TextInputAction.done,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               onSubmitted: (value) => Navigator.of(context).pop(value.trim()),
               decoration: InputDecoration(
-                labelText: '自定义别名',
-                hintText: '如：自动化、美化家具（留空恢复默认）',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                labelText: l10n.customAlias,
+                hintText: l10n.leaveBlankToReset,
                 isDense: true,
               ),
             ),
@@ -430,15 +437,15 @@ class _ModAliasDialogState extends State<_ModAliasDialog> {
         if (widget.initialAlias.isNotEmpty)
           TextButton(
             onPressed: () => Navigator.of(context).pop(''),
-            child: const Text('恢复默认'),
+            child: Text(l10n.restoreDefault),
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: const Text('保存'),
+          child: Text(l10n.save),
         ),
       ],
     );

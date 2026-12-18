@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 class GameStatus {
   final bool gameInstalled;
   final String gamePackage;
@@ -75,35 +77,35 @@ class GameStatus {
         launcherVersionCode: (j['launcherVersionCode'] as num?)?.toInt() ?? 0,
       );
 
-  String get unsupportedTitle => switch (gameUnsupportedReason) {
-        'missing_arm64_32bit' => '游戏安装包为 32 位版本',
-        'missing_arm64' => '游戏安装包缺少 64 位分包',
-        'missing_content' => '游戏安装包缺少资源分包',
-        'not_64bit_device' => '当前设备不支持 64 位运行',
-        'apk_unreadable' => '无法读取游戏安装包',
-        _ => '当前游戏版本不支持启动',
+  String unsupportedTitle(AppLocalizations l10n) => switch (gameUnsupportedReason) {
+        'missing_arm64_32bit' => l10n.game32BitTitle,
+        'missing_arm64' => l10n.missing64BitGamePackage,
+        'missing_content' => l10n.missingGameAssets,
+        'not_64bit_device' => l10n.deviceLacks64BitSupport,
+        'apk_unreadable' => l10n.cannotReadGamePackage,
+        _ => l10n.unsupportedGameVersion,
       };
 
-  String unsupportedDetail(String fallbackMinVer) {
+  String unsupportedDetail(AppLocalizations l10n, String fallbackMinVer) {
     final minVer = minSupportedGameVersion.isNotEmpty ? minSupportedGameVersion : fallbackMinVer;
     final verText = gameVersion.isNotEmpty ? ' $gameVersion' : '';
     return switch (gameUnsupportedReason) {
-      'missing_arm64_32bit' => '检测到版本$verText 为 32 位（armeabi-v7a）包，请重新安装 64 位（arm64-v8a）完整安装包',
-      'missing_arm64' => '检测到版本$verText，但缺少 64 位（arm64-v8a）分包，请使用分包安装器完整安装 APKS / XAPK',
-      'missing_content' => '检测到版本$verText，但缺少游戏资源分包（Content），请重新完整安装游戏本体',
-      'not_64bit_device' => '需要 64 位（arm64-v8a）安卓设备才能启动 SMAPI',
-      'apk_unreadable' => '检测到版本$verText，但未能读取游戏分包内容，请重新安装游戏本体后刷新',
-      _ => '检测到版本 $gameVersion，请更新至 $minVer 及以上',
+      'missing_arm64_32bit' => l10n.game32BitDetail(verText),
+      'missing_arm64' => l10n.gameMissingArmDetail(verText),
+      'missing_content' => l10n.gameMissingContentDetail(verText),
+      'not_64bit_device' => l10n.device32BitDetail,
+      'apk_unreadable' => l10n.gameUnreadableDetail(verText),
+      _ => l10n.gameVersionDetail(gameVersion, minVer),
     };
   }
 
-  String get unsupportedBadgeLabel => switch (gameUnsupportedReason) {
-        'missing_arm64_32bit' => 'v$gameVersion · 仅 32 位',
-        'missing_arm64' => 'v$gameVersion · 缺 64 位分包',
-        'missing_content' => 'v$gameVersion · 缺资源分包',
-        'not_64bit_device' => '设备非 64 位',
-        'apk_unreadable' => 'v$gameVersion · 无法读取',
-        _ => 'v$gameVersion · 需更新',
+  String unsupportedBadgeLabel(AppLocalizations l10n) => switch (gameUnsupportedReason) {
+        'missing_arm64_32bit' => l10n.game32BitBadge(gameVersion),
+        'missing_arm64' => l10n.gameMissingArmBadge(gameVersion),
+        'missing_content' => l10n.gameMissingContentBadge(gameVersion),
+        'not_64bit_device' => l10n.game32BitDevice,
+        'apk_unreadable' => l10n.gameUnreadableBadge(gameVersion),
+        _ => l10n.gameUpdateBadge(gameVersion),
       };
 }
 
@@ -537,10 +539,10 @@ class QuickSaveSnapshot {
     required this.savedAtUtc,
   });
 
-  String get formattedTime {
+  String formattedTime(AppLocalizations l10n) {
     final h = timeOfDay ~/ 100;
     final m = timeOfDay % 100;
-    final period = h < 12 ? '上午' : (h < 18 ? '下午' : (h < 24 ? '晚上' : '凌晨'));
+    final period = h < 12 ? l10n.morning : (h < 18 ? l10n.afternoon : (h < 24 ? l10n.evening : l10n.lateNight));
     final displayH = h >= 24 ? h - 24 : h;
     return '$period ${displayH.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
@@ -636,7 +638,12 @@ class BackupListItem {
       );
 }
 
+// Apply each edit to the last successfully saved settings, even during fast taps.
+typedef SettingsEdit = LauncherSettings Function(LauncherSettings current);
+typedef SaveSettings = Future<LauncherSettings?> Function(SettingsEdit edit);
+
 class LauncherSettings {
+  final String language;
   final String theme; // bay | lava | md3
   final String darkMode; // system | light | dark
   final String navStyle; // classic
@@ -648,8 +655,10 @@ class LauncherSettings {
   final String downloadMirror; // auto | cnb | r2 | github
   final bool onboardingCompleted;
   final int ignoredLauncherVersionCode;
+  final bool enableRemoteCoop;
 
   const LauncherSettings({
+    String language = 'system',
     this.theme = 'bay',
     this.darkMode = 'system',
     this.navStyle = 'classic',
@@ -661,12 +670,16 @@ class LauncherSettings {
     this.downloadMirror = 'auto',
     this.onboardingCompleted = false,
     this.ignoredLauncherVersionCode = 0,
-  });
+    this.enableRemoteCoop = false,
+  }) : language = language == 'zh_Hans' || language == 'zh_Hant' || language == 'en'
+          ? language
+          : 'system';
 
   factory LauncherSettings.fromJson(Map<String, dynamic> j) {
     final rawTheme = (j['theme'] ?? 'bay').toString();
     final normTheme = (rawTheme == 'md3' || rawTheme == 'lava') ? rawTheme : 'bay';
     return LauncherSettings(
+      language: j['language'] is String ? j['language'] as String : 'system',
       theme: normTheme,
       darkMode: (j['darkMode'] ?? 'system').toString(),
       navStyle: 'classic',
@@ -678,10 +691,12 @@ class LauncherSettings {
       downloadMirror: (j['downloadMirror'] ?? 'auto').toString(),
       onboardingCompleted: j['onboardingCompleted'] == true,
       ignoredLauncherVersionCode: (j['ignoredLauncherVersionCode'] as num?)?.toInt() ?? 0,
+      enableRemoteCoop: j['enableRemoteCoop'] == true,
     );
   }
 
   Map<String, dynamic> toJson() => {
+        'language': language,
         'theme': theme,
         'darkMode': darkMode,
         'navStyle': navStyle,
@@ -693,9 +708,11 @@ class LauncherSettings {
         'downloadMirror': downloadMirror,
         'onboardingCompleted': onboardingCompleted,
         'ignoredLauncherVersionCode': ignoredLauncherVersionCode,
+        'enableRemoteCoop': enableRemoteCoop,
       };
 
   LauncherSettings copyWith({
+    String? language,
     String? theme,
     String? darkMode,
     String? navStyle,
@@ -707,8 +724,10 @@ class LauncherSettings {
     String? downloadMirror,
     bool? onboardingCompleted,
     int? ignoredLauncherVersionCode,
+    bool? enableRemoteCoop,
   }) =>
       LauncherSettings(
+        language: language ?? this.language,
         theme: theme ?? this.theme,
         darkMode: darkMode ?? this.darkMode,
         navStyle: navStyle ?? this.navStyle,
@@ -720,6 +739,7 @@ class LauncherSettings {
         downloadMirror: downloadMirror ?? this.downloadMirror,
         onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
         ignoredLauncherVersionCode: ignoredLauncherVersionCode ?? this.ignoredLauncherVersionCode,
+        enableRemoteCoop: enableRemoteCoop ?? this.enableRemoteCoop,
       );
 }
 
@@ -977,6 +997,12 @@ class ModProfile {
     required this.enabledModIds,
     this.modHints = const [],
   });
+
+  String displayName(AppLocalizations l10n) => switch (id) {
+    'vanilla' => l10n.vanillaGame,
+    'default' => l10n.defaultAllMods,
+    _ => name,
+  };
 
   ModProfileHint? hintFor(String uniqueId) {
     final lower = uniqueId.toLowerCase();

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -44,6 +45,12 @@ public sealed class ModProfileShareFileDto
 
 public sealed class ModProfileImportResult
 {
+    [JsonProperty("hasExtras")] public bool HasExtras { get; init; }
+    [JsonProperty("importedSaveCount")] public int ImportedSaveCount { get; init; }
+    [JsonProperty("skippedSaveCount")] public int SkippedSaveCount { get; init; }
+    [JsonProperty("hasScreenKeyPreset")] public bool HasScreenKeyPreset { get; init; }
+    [JsonProperty("importedScreenKeyPreset")] public bool ImportedScreenKeyPreset { get; init; }
+    [JsonProperty("mergedPluginCount")] public int MergedPluginCount { get; init; }
     [JsonProperty("profile")] public ModProfileDto Profile { get; init; } = new();
     [JsonProperty("installedBundledModCount")] public int InstalledBundledModCount { get; init; }
     [JsonProperty("configPreservedCount")] public int ConfigPreservedCount { get; init; }
@@ -60,7 +67,7 @@ public sealed class ModProfileImportResult
 /// - Automatic Save-folder visibility isolation and newly created save attribution to the active launch profile.
 /// - Profile editing, JSON/ZIP export sharing, and import.
 /// </summary>
-public static class ModProfileService
+public static partial class ModProfileService
 {
     public const string DefaultId = "default";
     public const string VanillaId = "vanilla";
@@ -77,7 +84,7 @@ public static class ModProfileService
         lock (StoreLock)
         {
             if (_launchChangesPending)
-                throw new InvalidOperationException("游戏正在启动，请稍后再操作模组");
+                throw new InvalidOperationException(HostStrings.Get("profile.launchMods"));
         }
     }
 
@@ -116,7 +123,7 @@ public static class ModProfileService
         Lazy<ModScanResponseDto>? modScan = null, bool persistChanges = true, bool logAutoBindings = true)
     {
         if (_launchChangesPending && persistChanges)
-            throw new InvalidOperationException("游戏正在启动，请稍后再修改方案");
+            throw new InvalidOperationException(HostStrings.Get("profile.launchProfile"));
 
         var store = ReadStoreLocked();
         bool changed = false;
@@ -129,7 +136,7 @@ public static class ModProfileService
             def = new ModProfileDto
             {
                 Id = DefaultId,
-                Name = "默认方案（全部模组）",
+                Name = HostStrings.Get("profile.default"),
                 Builtin = true,
                 EnabledModIds = allModIds,
                 UpdatedAt = DateTime.UtcNow.ToString("O")
@@ -139,9 +146,9 @@ public static class ModProfileService
         }
         else
         {
-            if (def.Name != "默认方案（全部模组）")
+            if (def.Name != HostStrings.Get("profile.default"))
             {
-                def.Name = "默认方案（全部模组）";
+                def.Name = HostStrings.Get("profile.default");
                 changed = true;
             }
             def.Builtin = true;
@@ -155,7 +162,7 @@ public static class ModProfileService
             van = new ModProfileDto
             {
                 Id = VanillaId,
-                Name = "原版无模组",
+                Name = HostStrings.Get("profile.vanilla"),
                 Builtin = true,
                 EnabledModIds = new List<string>(),
                 UpdatedAt = DateTime.UtcNow.ToString("O")
@@ -165,9 +172,9 @@ public static class ModProfileService
         }
         else
         {
-            if (van.Name != "原版无模组")
+            if (van.Name != HostStrings.Get("profile.vanilla"))
             {
-                van.Name = "原版无模组";
+                van.Name = HostStrings.Get("profile.vanilla");
                 changed = true;
             }
             van.Builtin = true;
@@ -484,7 +491,7 @@ public static class ModProfileService
     {
         string cleanName = (name ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(cleanName))
-            throw new ArgumentException("方案名称不能为空");
+            throw new ArgumentException(HostStrings.Get("profile.nameRequired"));
         if (cleanName.Length > 24)
             cleanName = cleanName[..24];
 
@@ -492,7 +499,7 @@ public static class ModProfileService
         {
             var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true);
             if (store.Profiles.Any(p => p.Name.Equals(cleanName, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidOperationException($"已经有叫「{cleanName}」的方案了");
+                throw new InvalidOperationException(HostStrings.Format("profile.duplicate", cleanName));
 
             var (_, enabledIds) = ScanInstalledModIdSets();
             var profile = new ModProfileDto
@@ -515,13 +522,13 @@ public static class ModProfileService
     {
         if (string.Equals(profileId, VanillaId, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(profileId, DefaultId, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("内置方案不能修改，可以新建一个方案");
+            throw new InvalidOperationException(HostStrings.Get("profile.createNew"));
 
         lock (StoreLock)
         {
             var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true);
             var target = store.Profiles.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException("找不到这个方案");
+                ?? throw new KeyNotFoundException(HostStrings.Get("profile.missing"));
             var (_, enabledIds) = ScanInstalledModIdSets();
             target.EnabledModIds = enabledIds;
             target.UpdatedAt = DateTime.UtcNow.ToString("O");
@@ -536,11 +543,11 @@ public static class ModProfileService
     {
         if (string.Equals(profileId, VanillaId, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(profileId, DefaultId, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("内置方案不能修改");
+            throw new InvalidOperationException(HostStrings.Get("profile.readOnly"));
 
         string cleanName = (newName ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(cleanName))
-            throw new ArgumentException("方案名称不能为空");
+            throw new ArgumentException(HostStrings.Get("profile.nameRequired"));
         if (cleanName.Length > 24)
             cleanName = cleanName[..24];
 
@@ -557,13 +564,13 @@ public static class ModProfileService
         {
             var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true);
             var target = store.Profiles.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException("找不到这个方案");
+                ?? throw new KeyNotFoundException(HostStrings.Get("profile.missing"));
             if (target.Builtin)
-                throw new InvalidOperationException("内置方案不能修改");
+                throw new InvalidOperationException(HostStrings.Get("profile.readOnly"));
 
             if (store.Profiles.Any(p => !p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase) &&
                                         p.Name.Equals(cleanName, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidOperationException($"已经有叫「{cleanName}」的方案了");
+                throw new InvalidOperationException(HostStrings.Format("profile.duplicate", cleanName));
 
             wasActive = store.ActiveProfileId.Equals(profileId, StringComparison.OrdinalIgnoreCase);
             bool renamed = !target.Name.Equals(cleanName, StringComparison.Ordinal);
@@ -600,9 +607,9 @@ public static class ModProfileService
         {
             var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true);
             var target = store.Profiles.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException("找不到这个方案");
+                ?? throw new KeyNotFoundException(HostStrings.Get("profile.missing"));
             if (target.Builtin)
-                throw new InvalidOperationException("内置方案无法删除");
+                throw new InvalidOperationException(HostStrings.Get("profile.cannotDelete"));
 
             store.Profiles.Remove(target);
             if (store.ActiveProfileId.Equals(profileId, StringComparison.OrdinalIgnoreCase))
@@ -627,7 +634,7 @@ public static class ModProfileService
     public static void BindSaveToProfile(string folderName, string? profileId)
     {
         if (string.IsNullOrWhiteSpace(folderName))
-            throw new ArgumentException("存档目录名不能为空");
+            throw new ArgumentException(HostStrings.Get("profile.saveRequired"));
 
         lock (StoreLock)
         {
@@ -641,7 +648,7 @@ public static class ModProfileService
             else
             {
                 if (!store.Profiles.Any(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase)))
-                    throw new KeyNotFoundException("找不到这个方案");
+                    throw new KeyNotFoundException(HostStrings.Get("profile.missing"));
                 store.SaveBindings[folderName] = profileId;
             }
             SaveStoreLocked(store);
@@ -658,7 +665,7 @@ public static class ModProfileService
         {
             var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true);
             target = store.Profiles.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException($"找不到模组方案: {profileId}");
+                ?? throw new KeyNotFoundException(HostStrings.Format("profile.notFound", profileId));
 
             store.ActiveProfileId = target.Id;
             SaveProfileWithScreenKeyPresetLocked(store, target);
@@ -719,7 +726,7 @@ public static class ModProfileService
         {
             var store = LoadStoreLocked(reconcileMods: true, reconcileSaves: false);
             target = store.Profiles.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException("找不到这个方案");
+                ?? throw new KeyNotFoundException(HostStrings.Get("profile.missing"));
         }
 
         var modsToPack = ResolveInstalledModsForProfile(target);
@@ -790,12 +797,12 @@ public static class ModProfileService
         {
             var store = LoadStoreLocked(reconcileMods: true, reconcileSaves: false);
             target = store.Profiles.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException("找不到这个方案");
+                ?? throw new KeyNotFoundException(HostStrings.Get("profile.missing"));
         }
 
         var shareDto = BuildShareManifest(target);
         string safeName = SanitizeFileName(target.Name);
-        string fileName = $"{safeName}_模组方案.json";
+        string fileName = HostStrings.Format("profile.filename", safeName);
         string exportDir = Path.Combine(Android.App.Application.Context.CacheDir!.AbsolutePath, "share_exports");
         Directory.CreateDirectory(exportDir);
 
@@ -809,20 +816,18 @@ public static class ModProfileService
     /// containing resdw-profile.json + Mods/{modFolder}/... so a friend can import everything in one tap.
     /// </summary>
     public static (string filePath, string fileName, int modCount) ExportProfileBundleForShare(string profileId)
-    {
-        ModProfileDto target;
-        lock (StoreLock)
-        {
-            var store = LoadStoreLocked(reconcileMods: true, reconcileSaves: false);
-            target = store.Profiles.FirstOrDefault(p => p.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-                ?? throw new KeyNotFoundException("找不到这个方案");
-        }
+        => ExportProfileBundleForShare(profileId, new());
 
+    public static (string filePath, string fileName, int modCount) ExportProfileBundleForShare(
+        string profileId, ModProfileExportOptions options)
+    {
+        var store = LoadStore();
+        var target = FindProfile(store, profileId);
         var shareDto = BuildShareManifest(target);
         var modsToPack = ResolveInstalledModsForProfile(target);
 
         string safeName = SanitizeFileName(target.Name);
-        string fileName = $"{safeName}_模组整合包.zip";
+        string fileName = HostStrings.Format("profile.bundleName", safeName);
         string exportDir = Path.Combine(Android.App.Application.Context.CacheDir!.AbsolutePath, "share_exports");
         Directory.CreateDirectory(exportDir);
 
@@ -839,31 +844,38 @@ public static class ModProfileService
         catch { }
 
         string zipPath = Path.Combine(exportDir, fileName);
-        AtomicFile.TryDeleteFile(zipPath);
-
-        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        string tempPath = zipPath + $".{Guid.NewGuid():N}.tmp";
+        try
         {
-            var metaEntry = archive.CreateEntry("resdw-profile.json", CompressionLevel.Optimal);
-            using (var sw = new StreamWriter(metaEntry.Open()))
-                sw.Write(JsonConvert.SerializeObject(shareDto, Formatting.Indented));
-
-            var usedFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var mod in modsToPack)
+            using (var archive = ZipFile.Open(tempPath, ZipArchiveMode.Create))
             {
-                string baseFolder = Path.GetFileName(mod.FolderPath);
-                if (string.IsNullOrWhiteSpace(baseFolder))
-                    baseFolder = SanitizeFileName(mod.Name);
-                string entryFolder = baseFolder;
-                int suffix = 2;
-                while (!usedFolderNames.Add(entryFolder))
-                    entryFolder = $"{baseFolder}_{suffix++}";
+                WriteJsonEntry(archive, ProfilePath, JsonBytes(shareDto));
 
-                foreach (string file in Directory.EnumerateFiles(mod.FolderPath, "*", SearchOption.AllDirectories))
+                var usedFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var mod in modsToPack)
                 {
-                    string rel = Path.GetRelativePath(mod.FolderPath, file).Replace('\\', '/');
-                    archive.CreateEntryFromFile(file, $"Mods/{entryFolder}/{rel}", CompressionLevel.Optimal);
+                    string baseFolder = Path.GetFileName(mod.FolderPath);
+                    if (string.IsNullOrWhiteSpace(baseFolder))
+                        baseFolder = SanitizeFileName(mod.Name);
+                    string entryFolder = baseFolder;
+                    int suffix = 2;
+                    while (!usedFolderNames.Add(entryFolder))
+                        entryFolder = $"{baseFolder}_{suffix++}";
+
+                    AddBundleFiles(archive, mod.FolderPath, $"Mods/{entryFolder}", false);
                 }
+                WriteExtras(archive, store, target, options);
             }
+            using (var check = ZipFile.OpenRead(tempPath))
+            {
+                if (check.Entries.Count > MaxFiles || check.Entries.Sum(e => e.Length) > MaxBytes)
+                    throw UnsafeBundle();
+            }
+            File.Move(tempPath, zipPath, overwrite: true);
+        }
+        finally
+        {
+            AtomicFile.TryDeleteFile(tempPath);
         }
 
         return (zipPath, fileName, modsToPack.Count);
@@ -893,84 +905,40 @@ public static class ModProfileService
     /// If the .zip bundle includes bundled Mods, installs them automatically (preserving existing config.json)
     /// and reports any still-missing Mods with full Name + Version details.
     /// </summary>
-    public static ModProfileImportResult ImportProfileFromFile(string filePath)
+    public static ModProfileImportResult ImportProfileFromFile(string filePath) => ImportProfileFromFile(filePath, null);
+
+    internal static ModProfileImportResult ImportProfileFromFile(string filePath, Action<string, int, int, int>? progress)
     {
         if (!File.Exists(filePath))
-            throw new FileNotFoundException("找不到要导入的方案文件");
+            throw new FileNotFoundException(HostStrings.Get("profile.fileMissing"));
 
-        string? jsonText = null;
-        bool hasBundledMods = false;
-
-        // Case 1: direct JSON file
-        try
+        PathsConfig.EnsureCoreDirectories(force: true);
+        using var transaction = new ProfileImportTransaction();
+        var bundle = StageProfile(filePath, transaction.Root);
+        lock (StoreLock)
         {
-            var fi = new FileInfo(filePath);
-            if (fi.Length <= 2 * 1024 * 1024)
-            {
-                string raw = File.ReadAllText(filePath);
-                if (IsProfileShareJsonContent(raw))
-                    jsonText = raw;
-            }
-        }
-        catch { }
-
-        // Case 2: ZIP archive containing a profile JSON (and optionally bundled Mods/)
-        if (jsonText == null)
-        {
+            EnsureNotLaunching();
+            PreviewConflicts(bundle, progress);
             try
             {
-                using var zip = ZipFile.OpenRead(filePath);
-                foreach (var entry in zip.Entries)
-                {
-                    if (string.IsNullOrEmpty(entry.Name)) continue;
-                    if (entry.Name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
-                        hasBundledMods = true;
-                    if (jsonText == null &&
-                        entry.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) &&
-                        entry.Length <= 2 * 1024 * 1024)
-                    {
-                        using var sr = new StreamReader(entry.Open());
-                        string content = sr.ReadToEnd();
-                        if (IsProfileShareJsonContent(content))
-                            jsonText = content;
-                    }
-                }
+                return ImportStagedProfile(bundle, transaction);
             }
-            catch { }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
+    }
 
-        // Case 3: RAR archive containing a profile JSON (and optionally bundled Mods/)
-        if (jsonText == null && ArchiveExtractor.TryInspectRarEntries(
-            filePath,
-            out var rarPaths,
-            out _,
-            out string? rarProfileJson,
-            IsProfileShareJsonContent))
-        {
-            if (!string.IsNullOrWhiteSpace(rarProfileJson))
-                jsonText = rarProfileJson;
-            if (rarPaths.Any(p => Path.GetFileName(p).Equals("manifest.json", StringComparison.OrdinalIgnoreCase)))
-                hasBundledMods = true;
-        }
-
-        if (string.IsNullOrWhiteSpace(jsonText))
-            throw new InvalidOperationException("这个文件不是有效的模组方案");
-
-        var dto = JsonConvert.DeserializeObject<ModProfileShareFileDto>(jsonText)
-            ?? throw new InvalidOperationException("模组方案内容解析失败");
-
-        // Install bundled Mods first if this is a full profile bundle (.zip)
-        int installedBundled = 0;
-        int configPreserved = 0;
-        if (hasBundledMods)
-        {
-            var modInstall = ModService.InstallModArchiveDetailed(filePath);
-            installedBundled = modInstall.InstalledCount;
-            configPreserved = modInstall.ConfigPreservedCount;
-        }
+    private static ModProfileImportResult ImportStagedProfile(StagedProfile bundle, ProfileImportTransaction transaction)
+    {
+        var dto = bundle.Profile;
+        var modInstall = bundle.ModsDir == null ? new ModInstallSummary()
+            : ModService.InstallStagedMods(bundle.ModsDir, transaction);
 
         string baseName = (dto.Name ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(baseName)) baseName = "导入的方案";
+        if (string.IsNullOrWhiteSpace(baseName)) baseName = HostStrings.Get("profile.imported");
         if (baseName.Length > 20) baseName = baseName[..20];
 
         var modIds = (dto.EnabledModIds ?? new List<string>())
@@ -1011,41 +979,44 @@ public static class ModProfileService
             }
         }
 
-        ModProfileDto created;
-        lock (StoreLock)
+        var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true, persistChanges: false);
+        string finalName = baseName;
+        int suffix = 2;
+        while (store.Profiles.Any(p => p.Name.Equals(finalName, StringComparison.OrdinalIgnoreCase)))
         {
-            var store = LoadStoreLocked(reconcileMods: false, reconcileSaves: true);
-            string finalName = baseName;
-            int suffix = 2;
-            while (store.Profiles.Any(p => p.Name.Equals(finalName, StringComparison.OrdinalIgnoreCase)))
-            {
-                string tag = $" ({suffix++})";
-                int maxPrefix = Math.Max(1, 24 - tag.Length);
-                finalName = (baseName.Length > maxPrefix ? baseName[..maxPrefix] : baseName) + tag;
-            }
-
-            created = new ModProfileDto
-            {
-                Id = "p_" + Guid.NewGuid().ToString("N")[..8],
-                Name = finalName,
-                Builtin = false,
-                EnabledModIds = modIds,
-                ModHints = dto.Mods ?? new List<ModProfileShareModEntry>(),
-                UpdatedAt = DateTime.UtcNow.ToString("O")
-            };
-            store.Profiles.Add(created);
-            var (curAll, curEnabled) = ScanInstalledModIdSets();
-            ReconcileActiveProfileLocked(store, curAll, curEnabled);
-            SaveProfileWithScreenKeyPresetLocked(store, created);
-            if (store.ActiveProfileId.Equals(created.Id, StringComparison.OrdinalIgnoreCase))
-                ScreenKeyService.ActivatePresetIfExists(created.ScreenKeyPresetId);
+            string tag = $" ({suffix++})";
+            int maxPrefix = Math.Max(1, 24 - tag.Length);
+            finalName = (baseName.Length > maxPrefix ? baseName[..maxPrefix] : baseName) + tag;
         }
+
+        var created = new ModProfileDto
+        {
+            Id = "p_" + Guid.NewGuid().ToString("N")[..8],
+            Name = finalName,
+            Builtin = false,
+            EnabledModIds = modIds,
+            ModHints = dto.Mods ?? new List<ModProfileShareModEntry>(),
+            UpdatedAt = DateTime.UtcNow.ToString("O")
+        };
+        store.Profiles.Add(created);
+        var (curAll, curEnabled) = ScanInstalledModIdSets();
+        ReconcileActiveProfileLocked(store, curAll, curEnabled);
+        ApplyExtras(bundle, store, created, transaction);
+        SaveProfileWithScreenKeyPresetLocked(store, created);
+        if (store.ActiveProfileId.Equals(created.Id, StringComparison.OrdinalIgnoreCase))
+            ScreenKeyService.ActivatePresetIfExists(created.ScreenKeyPresetId);
 
         return new ModProfileImportResult
         {
             Profile = created,
-            InstalledBundledModCount = installedBundled,
-            ConfigPreservedCount = configPreserved,
+            InstalledBundledModCount = modInstall.InstalledCount,
+            ConfigPreservedCount = modInstall.ConfigPreservedCount,
+            HasExtras = bundle.Extras != null,
+            ImportedSaveCount = bundle.Imported,
+            SkippedSaveCount = bundle.Skipped,
+            HasScreenKeyPreset = bundle.Extras?.ScreenKeyPreset == true,
+            ImportedScreenKeyPreset = bundle.Preset != null,
+            MergedPluginCount = bundle.Merged,
             MatchedCount = matched,
             MissingCount = missingMods.Count,
             MissingNames = missingNames,
@@ -1066,10 +1037,10 @@ public static class ModProfileService
         if (!string.IsNullOrWhiteSpace(saveFolderName))
         {
             if (saveFolderName.Contains('/') || saveFolderName.Contains('\\'))
-                throw new ArgumentException("无效的存档名称");
+                throw new ArgumentException(HostStrings.Get("save.invalidName"));
             var saveDir = SaveService.ResolveExistingSaveDir(saveFolderName);
             if (!File.Exists(Path.Combine(saveDir, "SaveGameInfo")))
-                throw new FileNotFoundException($"找不到存档：{saveFolderName}");
+                throw new FileNotFoundException(HostStrings.Format("save.missing", saveFolderName));
         }
     }
 
@@ -1105,7 +1076,7 @@ public static class ModProfileService
 
     private static ModProfileDto FindProfile(ModProfilesStoreDto store, string profileId) =>
         store.Profiles.FirstOrDefault(profile => profile.Id.Equals(profileId, StringComparison.OrdinalIgnoreCase))
-        ?? throw new KeyNotFoundException($"找不到模组方案：{profileId}");
+        ?? throw new KeyNotFoundException(HostStrings.Format("profile.notFound", profileId));
 
     private static ModProfileDto? ResolveLaunchProfile(ModProfilesStoreDto store, string? profileId, string? saveFolderName)
     {
@@ -1238,7 +1209,7 @@ public static class ModProfileService
 
         bool hasTarget = !string.IsNullOrWhiteSpace(targetSaveFolder);
         if (hasTarget && !allSaveNames.Contains(targetSaveFolder!))
-            throw new FileNotFoundException($"找不到存档：{targetSaveFolder}");
+            throw new FileNotFoundException(HostStrings.Format("save.missing", targetSaveFolder));
 
         string activeId = store.ActiveProfileId;
         string visibleProfile = activeId.Equals(CustomUnsavedId, StringComparison.OrdinalIgnoreCase)

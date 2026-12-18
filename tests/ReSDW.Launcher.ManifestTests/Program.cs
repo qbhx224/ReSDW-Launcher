@@ -5,12 +5,14 @@ using Mono.Cecil;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 using ReSDW.Launcher.Services;
 
 var root = Directory.CreateTempSubdirectory("resdw-manifest-tests-");
 try
 {
     Application.Context = new TestContext(root.FullName);
+    HostLocale.SetOverrideForTests(HostLanguage.ZhHans);
     TestConsoleCommandsIdCasing(root.CreateSubdirectory("ConsoleCommands"));
     TestNestedManifestFields(root.CreateSubdirectory("ContentPack"));
     TestRestoreModBackup();
@@ -37,6 +39,9 @@ try
     TestPluginScanSkipsDataDirs();
     TestFlatRootModArchiveInstall(root);
     Console.WriteLine("Passed 25 manifest, config, core update, launch, screen key, compatibility, mod update, alias, archive, translation, XNB, save safety, plugin scan, and flat-zip mod install regression tests.");
+    HostLocalizationTests.Run();
+    CoopTests.Run();
+    ProfileBundleTests.Run();
 }
 finally
 {
@@ -322,6 +327,24 @@ static void TestScreenKeyProfileLifecycle()
         && starterButtons.Any(b => (string?)b["Id"] == "builtin-emote")
         && starterButtons.Any(b => (string?)b["Id"] == "builtin-smapi-cmd"),
         "A newly active profile gets starter Emote and SMAPI Command buttons.");
+
+    var customPreset = ReadPreset(presetId);
+    customPreset["Buttons"]!.Single(b => (string?)b["Id"] == "builtin-smapi-cmd")["Label"] = "我的指令";
+    ScreenKeyService.SavePreset(customPreset);
+    HostLocale.SetOverrideForTests(HostLanguage.En);
+    try
+    {
+        var presets = JObject.FromObject(ScreenKeyService.GetState())["presets"]!;
+        var buttons = presets.Single(p => (string?)p["Id"] == presetId)["Buttons"]!;
+        Assert(buttons.Any(b => (string?)b["Label"] == "Emote") && buttons.Any(b => (string?)b["Label"] == "我的指令"),
+            "Localize built-in button labels without changing user labels.");
+        Assert(ReadPreset(presetId)["Buttons"]!.Any(b => (string?)b["Label"] == "表情"),
+            "Displaying a preset in a different language must not rewrite it.");
+    }
+    finally
+    {
+        HostLocale.SetOverrideForTests(HostLanguage.ZhHans);
+    }
 
     var renamed = ModProfileService.UpdateProfile(profile.Id, "按键联动改名", profile.EnabledModIds, applyNow: true);
     Assert(renamed.ScreenKeyPresetId == presetId && (string?)ReadPreset(presetId)["Name"] == "按键联动改名"

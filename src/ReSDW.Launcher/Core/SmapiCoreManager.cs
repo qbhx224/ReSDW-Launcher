@@ -3,6 +3,7 @@ using System.Reflection;
 using Mono.Cecil;
 using Newtonsoft.Json;
 using ReSDW.Launcher.Services;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -55,7 +56,7 @@ public static class SmapiCoreManager
                 return;
 
             FileStream gameLock = OpenExclusiveLock(PathsConfig.GameLockPath)
-                ?? throw new InvalidOperationException("SMAPI 正在更新、存档正在恢复或游戏正在启动，请稍后重试");
+                ?? throw new InvalidOperationException(HostStrings.Get("smapi.busy"));
             try
             {
                 SaveRestoreTransaction.RecoverInterrupted();
@@ -75,7 +76,7 @@ public static class SmapiCoreManager
         {
             if (_gameProcessLock is null && OpenExclusiveLock(PathsConfig.GameLockPath) is { } gameLock)
                 return gameLock;
-            throw new InvalidOperationException("请先退出游戏或等待其他存档操作完成");
+            throw new InvalidOperationException(HostStrings.Get("smapi.exit"));
         }
     }
 
@@ -113,7 +114,7 @@ public static class SmapiCoreManager
         try
         {
             var assemblies = OpenExclusiveLock(PathsConfig.AssembliesLockPath)
-                ?? throw new InvalidOperationException("SMAPI 程序集正在使用，请稍后重试");
+                ?? throw new InvalidOperationException(HostStrings.Get("smapi.inUse"));
             return new AssembliesLock(game, assemblies);
         }
         catch
@@ -155,7 +156,7 @@ public static class SmapiCoreManager
     }
 
     internal static IDisposable LockAssemblies(string? gameRunningMessage = null) =>
-        TryLockAssemblies() ?? throw new InvalidOperationException(gameRunningMessage ?? "请先退出游戏后再更新 SMAPI");
+        TryLockAssemblies() ?? throw new InvalidOperationException(gameRunningMessage ?? HostStrings.Get("smapi.close"));
 
     public static bool IsInstalled => File.Exists(PathsConfig.SmapiDllPath);
 
@@ -218,7 +219,7 @@ public static class SmapiCoreManager
     public static void EnsureInstalled(Action<string>? onProgress = null)
     {
         if (!IsInstalled)
-            throw new FileNotFoundException("尚未安装 SMAPI 模组核心，请先在线下载最新版或导入本地 SMAPI 压缩包");
+            throw new FileNotFoundException(HostStrings.Get("smapi.missing"));
     }
 
     // The caller holds the assemblies lock.
@@ -239,7 +240,7 @@ public static class SmapiCoreManager
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             PathsConfig.AppendLauncherLog($"Could not quarantine stray file '{targetDirPath}' -> '{quarantinePath}': {ex.Message}");
-            throw new IOException($"无法隔离占用程序集目录的文件「{targetDirPath}」。请检查存储权限或将文件移到其他位置。", ex);
+            throw new IOException(HostStrings.Format("smapi.quarantine", targetDirPath), ex);
         }
     }
 
@@ -250,14 +251,14 @@ public static class SmapiCoreManager
         using var assembliesLock = LockAssemblies();
         RecoverPendingUpdate();
         if (File.Exists(PathsConfig.SmapiUpdateTxPath))
-            throw new IOException("上一次 SMAPI 更新尚未清理完毕，请稍后重试");
+            throw new IOException(HostStrings.Get("smapi.cleanup"));
 
         string current = Path.GetFullPath(PathsConfig.AssembliesDir);
         string root = Path.GetFullPath(PathsConfig.ExternalFilesDir);
         using var stat = new Android.OS.StatFs(root);
         long required = AtomicFile.ComputeDirectorySize(current) + 32L * 1024 * 1024;
         if (stat.AvailableBytes < required)
-            throw new IOException($"存储空间不足，更新 SMAPI 至少需要 {(required + 1048575) / 1048576} MB 可用空间");
+            throw new IOException(HostStrings.Format("smapi.storage", (required + 1048575) / 1048576));
 
         string id = Guid.NewGuid().ToString("N");
         var tx = new UpdateTransaction("preparing", current, Path.Combine(root, CandidatePrefix + id),
@@ -265,7 +266,7 @@ public static class SmapiCoreManager
         WriteUpdateTransaction(tx);
         try
         {
-            onProgress?.Invoke("正在暂存并校验 SMAPI 核心...");
+            onProgress?.Invoke(HostStrings.Get("smapi.staging"));
             PrepareCandidate(zip, wrapperPrefix, tx);
             string version = ValidateCandidate(tx.CandidatePath);
             tx = tx with { State = "committing", TargetVersion = version };
@@ -301,7 +302,7 @@ public static class SmapiCoreManager
                     }
                     catch (Exception rollbackError)
                     {
-                        throw new IOException("SMAPI 切换失败，保留更新记录供重启恢复",
+                        throw new IOException(HostStrings.Get("smapi.switchFailed"),
                             new AggregateException(installError, rollbackError));
                     }
                 }
@@ -330,7 +331,7 @@ public static class SmapiCoreManager
         }
 
         if (anchor == null)
-            throw new InvalidDataException($"SMAPI 核心包缺少 {CoreDllName}");
+            throw new InvalidDataException(HostStrings.Format("smapi.missingDll", CoreDllName));
         return anchor[..(anchor.LastIndexOf('/') + 1)];
     }
 
@@ -350,7 +351,7 @@ public static class SmapiCoreManager
                 IsGameAssembly(name))
                 continue;
             if (!replacements.TryAdd(destination, entry))
-                throw new InvalidDataException($"SMAPI 核心包包含重复文件：{entry.FullName}");
+                throw new InvalidDataException(HostStrings.Format("smapi.duplicate", entry.FullName));
         }
 
         if (Directory.Exists(tx.CurrentPath))
@@ -382,7 +383,7 @@ public static class SmapiCoreManager
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             entry.ExtractToFile(destination);
             if (new FileInfo(destination).Length != entry.Length)
-                throw new InvalidDataException($"SMAPI 核心包内文件不完整：{entry.FullName}");
+                throw new InvalidDataException(HostStrings.Format("smapi.incomplete", entry.FullName));
         }
     }
 
@@ -399,10 +400,10 @@ public static class SmapiCoreManager
     {
         string core = Path.Combine(directory, CoreDllName);
         if (!File.Exists(core))
-            throw new InvalidDataException($"候选 SMAPI 核心缺少 {CoreDllName}");
+            throw new InvalidDataException(HostStrings.Format("smapi.stagedMissing", CoreDllName));
         string version = ReadSmapiVersion(core);
         if (!Version.TryParse(version.Split('-', '+')[0], out _) || (requireSupported && !IsVersionSupported(version)))
-            throw new InvalidDataException($"SMAPI 核心版本「{version}」无效或低于 {MinSupportedSmapiVersion}");
+            throw new InvalidDataException(HostStrings.Format("smapi.invalidVersion", version, MinSupportedSmapiVersion));
 
         foreach (string name in RequiredDependencies)
         {
@@ -410,10 +411,10 @@ public static class SmapiCoreManager
             if (!File.Exists(dependency))
                 dependency = Path.Combine(directory, name);
             if (!File.Exists(dependency))
-                throw new InvalidDataException($"SMAPI 核心包缺少依赖 {name}");
+                throw new InvalidDataException(HostStrings.Format("smapi.missingDependency", name));
             using var assembly = AssemblyDefinition.ReadAssembly(dependency);
             if (!assembly.Name.Name.Equals(Path.GetFileNameWithoutExtension(name), StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException($"SMAPI 核心依赖无效：{name}");
+                throw new InvalidDataException(HostStrings.Format("smapi.invalidDependency", name));
         }
 
         return version;
@@ -467,17 +468,17 @@ public static class SmapiCoreManager
         if (tx == null ||
             !string.Equals(tx.CurrentPath, Path.GetFullPath(PathsConfig.AssembliesDir), StringComparison.Ordinal) ||
             !IsUpdateDirectory(tx.CandidatePath, CandidatePrefix) || !IsUpdateDirectory(tx.BackupPath, BackupPrefix))
-            throw new InvalidDataException("SMAPI 更新记录包含无效路径");
+            throw new InvalidDataException(HostStrings.Get("smapi.invalidPath"));
 
         if (tx.State == "preparing")
         {
             if (Directory.Exists(tx.BackupPath))
-                throw new InvalidDataException("SMAPI 暂存记录与备份状态不一致，已保留备份");
+                throw new InvalidDataException(HostStrings.Get("smapi.inconsistent"));
             TryCleanUpdateTransaction(tx);
             return;
         }
         if (tx.State != "committing" || string.IsNullOrWhiteSpace(tx.TargetVersion))
-            throw new InvalidDataException("SMAPI 更新记录状态无效");
+            throw new InvalidDataException(HostStrings.Get("smapi.invalidState"));
 
         lock (VersionLock)
         {
@@ -486,7 +487,7 @@ public static class SmapiCoreManager
             {
                 string restorePath = IsCompleteCore(tx.CandidatePath, tx.TargetVersion) ? tx.CandidatePath
                     : HasPreviousAssemblies(tx.BackupPath) ? tx.BackupPath
-                    : throw new InvalidDataException("没有可恢复的 SMAPI 程序集，已保留更新记录");
+                    : throw new InvalidDataException(HostStrings.Get("smapi.noRecovery"));
                 if (Directory.Exists(tx.CurrentPath))
                     Directory.Delete(tx.CurrentPath, recursive: true);
                 QuarantineStrayFileAtDirectory(tx.CurrentPath);

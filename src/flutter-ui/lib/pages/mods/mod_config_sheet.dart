@@ -19,7 +19,7 @@ class _ModConfigSheet extends StatefulWidget {
   State<_ModConfigSheet> createState() => _ModConfigSheetState();
 }
 
-class _ModConfigSheetState extends State<_ModConfigSheet> {
+class _ModConfigSheetState extends State<_ModConfigSheet> with LocalizedState<_ModConfigSheet> {
   late TextEditingController _rawCtrl;
   late List<Map<String, dynamic>> _fields;
   final _nestedDrafts = <int, String>{};
@@ -72,7 +72,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
   Future<void> _applyFormDrafts() async {
     if (_invalidNumbers.isNotEmpty) {
       final key = _fields[_invalidNumbers.keys.first]['key'];
-      throw FormatException('「$key」请输入有效数字');
+      throw FormatException(l10n.invalidFieldNumber(key.toString()));
     }
     if (_nestedDrafts.isEmpty) return;
 
@@ -85,7 +85,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
         validated[draft.key] = parsed.normalized;
       } catch (e) {
         throw FormatException(
-          '「${_fields[draft.key]['key']}」${formatRpcError(e)}',
+          l10n.fieldError(_fields[draft.key]['key'].toString(), formatRpcError(e, l10n)),
         );
       }
       if (!mounted) return;
@@ -111,7 +111,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
     );
     if (!mounted) return;
     if (parsed.fields.isEmpty) {
-      widget.onError('这份配置没有可编辑的顶层字段，请使用代码视图');
+      widget.onError(l10n.noEditableFields);
       return;
     }
     setState(() {
@@ -124,7 +124,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
     if (_formMode) await _applyFormDrafts();
     if (!mounted) return;
     if (_rawCtrl.text.trim().isEmpty) {
-      throw const FormatException('配置内容不能为空');
+      throw FormatException(l10n.configurationCannotBeEmpty);
     }
     await LauncherApi.instance.mods.writeModConfig(
       widget.mod.folderPath,
@@ -146,8 +146,8 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
       await action();
     } catch (e) {
       if (mounted) {
-        final message = formatRpcError(e);
-        widget.onError(saving ? '保存失败：$message' : message);
+        final message = formatRpcError(e, l10n);
+        widget.onError(saving ? l10n.saveFailed(message) : message);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -162,7 +162,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
         20,
         0,
         20,
-        MediaQuery.of(context).viewInsets.bottom + 20,
+        sheetBottomPadding(context),
       ),
       child: SizedBox(
         height: MediaQuery.of(context).size.height * 0.68,
@@ -183,7 +183,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                         ),
                       ),
                       Text(
-                        '模组配置（保存时自动防损坏）',
+                        l10n.modSettingsSafeSave,
                         style: TextStyle(
                           fontSize: 11.5,
                           color: cs.onSurfaceVariant,
@@ -195,7 +195,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                 FilledButton.tonal(
                   onPressed: _busy ? null : _toggleMode,
                   child: Text(
-                    _formMode ? '代码视图' : '常规视图',
+                    _formMode ? l10n.codeView : l10n.formView,
                     style: const TextStyle(fontSize: 12),
                   ),
                 ),
@@ -211,14 +211,12 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                         final f = _fields[i];
                         final type = (f['type'] ?? 'string').toString();
                         final key = (f['key'] ?? '').toString();
-                        return Container(
+                        return GlassSurfaceCard(
+                          borderRadius: 16,
+                          tintColor: cs.surfaceContainer,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: cs.surfaceContainer,
-                            borderRadius: BorderRadius.circular(14),
                           ),
                           child: Row(
                             children: [
@@ -247,6 +245,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                                         _invalidNumbers[i] ??
                                         '${f['value'] ?? ''}',
                                     readOnly: _busy,
+                                    onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                                     keyboardType: type == 'number'
                                         ? TextInputType.number
                                         : TextInputType.text,
@@ -262,11 +261,8 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                                       filled: true,
                                       fillColor: cs.surfaceContainerLowest,
                                       errorText: _invalidNumbers.containsKey(i)
-                                          ? '请输入有效数字'
+                                          ? l10n.enterAValidNumber
                                           : null,
-                                      border: OutlineInputBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
                                     ),
                                     onChanged: (val) {
                                       if (type == 'number') {
@@ -289,6 +285,7 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                       readOnly: _busy,
                       maxLines: null,
                       expands: true,
+                      onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                       textAlignVertical: TextAlignVertical.top,
                       style: const TextStyle(
                         fontSize: 12,
@@ -297,24 +294,21 @@ class _ModConfigSheetState extends State<_ModConfigSheet> {
                       decoration: InputDecoration(
                         filled: true,
                         fillColor: cs.surfaceContainerLowest,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
                       ),
                     ),
             ),
             const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            OverflowBar(
+              alignment: MainAxisAlignment.end,
+              spacing: 8,
               children: [
                 TextButton(
                   onPressed: () => Navigator.pop(context),
-                  child: const Text('取消'),
+                  child: Text(l10n.cancel),
                 ),
-                const SizedBox(width: 8),
                 FilledButton(
                   onPressed: _busy ? null : _save,
-                  child: Text(_busy ? '处理中...' : '保存配置'),
+                  child: Text(_busy ? l10n.working : l10n.saveConfig),
                 ),
               ],
             ),

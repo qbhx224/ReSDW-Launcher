@@ -5,6 +5,7 @@ using Mono.Cecil;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -26,11 +27,11 @@ public static class OnlineRegistryService
         Timeout = Timeout.InfiniteTimeSpan
     };
 
-    private static readonly List<MirrorEndpoint> DefaultMirrors = new()
+    private static List<MirrorEndpoint> DefaultMirrors => new()
     {
-        new() { Id = "cnb", Name = "国内直连 (CNB)", BaseUrl = "https://cnb.cool/resdw/resdw-github-sync/-/git/raw/main" },
-        new() { Id = "r2", Name = "官方加速 (R2)", BaseUrl = "https://resdw.qbhx123.top" },
-        new() { Id = "github", Name = "GitHub 官方", BaseUrl = "https://raw.githubusercontent.com/qbhx224/resdw-registry/main" }
+        new() { Id = "cnb", Name = HostStrings.Get("registry.cnb"), BaseUrl = "https://cnb.cool/resdw/resdw-github-sync/-/git/raw/main" },
+        new() { Id = "r2", Name = HostStrings.Get("registry.r2"), BaseUrl = "https://resdw.qbhx123.top" },
+        new() { Id = "github", Name = HostStrings.Get("registry.github"), BaseUrl = "https://raw.githubusercontent.com/qbhx224/resdw-registry/main" }
     };
 
     private static readonly object CacheLock = new();
@@ -39,7 +40,7 @@ public static class OnlineRegistryService
     private static JObject? _cachedRawRegistry;
     private static DateTime _cacheAtUtc = DateTime.MinValue;
     private static MirrorEndpoint? _lastWorkingMirror;
-    private static List<MirrorEndpoint> _dynamicMirrors = new();
+    private static JArray? _dynamicMirrors;
     private static Task<(JObject registry, MirrorEndpoint usedMirror)>? _inFlightRegistryFetch;
 
     static OnlineRegistryService()
@@ -59,7 +60,17 @@ public static class OnlineRegistryService
     {
         // Start from dynamic mirrors if fetched, merged with defaults so we never lose a fallback route
         var pool = new List<MirrorEndpoint>();
-        foreach (var m in _dynamicMirrors.Concat(DefaultMirrors))
+        var dynamicMirrors = _dynamicMirrors?.OfType<JObject>().Select(item =>
+        {
+            string mirrorId = item["id"]?.ToString().Trim() ?? "";
+            return new MirrorEndpoint
+            {
+                Id = mirrorId,
+                Name = LocalizedMetadata.Text(item, "name", mirrorId, defaultKey: $"registry.{mirrorId.ToLowerInvariant()}").Trim(),
+                BaseUrl = item["baseUrl"]?.ToString().Trim() ?? ""
+            };
+        }) ?? [];
+        foreach (var m in dynamicMirrors.Concat(DefaultMirrors))
         {
             if (string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.BaseUrl)) continue;
             if (!pool.Any(x => x.Id.Equals(m.Id, StringComparison.OrdinalIgnoreCase)))
@@ -102,7 +113,7 @@ public static class OnlineRegistryService
     private static string FormatNetworkError(Exception ex)
     {
         if (ex is OperationCanceledException)
-            return "连接超时";
+            return HostStrings.Get("registry.timeout");
         if (ex is HttpRequestException httpEx)
         {
             if (httpEx.StatusCode is { } code)
@@ -174,19 +185,8 @@ public static class OnlineRegistryService
                 var parsed = JObject.Parse(json);
 
                 // Refresh dynamic mirrors from registry if provided
-                if (parsed["mirrors"] is JArray mArr)
-                {
-                    var next = new List<MirrorEndpoint>();
-                    foreach (var item in mArr.OfType<JObject>())
-                    {
-                        string id = item["id"]?.ToString()?.Trim() ?? "";
-                        string name = item["name"]?.ToString()?.Trim() ?? id;
-                        string baseUrl = item["baseUrl"]?.ToString()?.Trim().TrimEnd('/') ?? "";
-                        if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(baseUrl))
-                            next.Add(new MirrorEndpoint { Id = id, Name = name, BaseUrl = baseUrl });
-                    }
-                    if (next.Count > 0) _dynamicMirrors = next;
-                }
+                if (parsed["mirrors"] is JArray { Count: > 0 } endpoints)
+                    _dynamicMirrors = endpoints;
 
                 lock (CacheLock)
                 {
@@ -204,7 +204,30 @@ public static class OnlineRegistryService
             }
         }
 
-        throw new IOException($"无法连接在线分发源，请检查网络或切换下载线路（{string.Join("；", errors)}）");
+        throw new IOException(HostStrings.Format("registry.unavailable", string.Join(HostStrings.Get("import.errorSeparator"), errors)));
+    }
+
+    internal static async Task<CoopRelay[]> FetchCoopRelaysAsync()
+    {
+        var (raw, _) = await FetchRawRegistryAsync(forceRefresh: false);
+        return ParseCoopRelays(raw);
+    }
+
+    internal static CoopRelay[] ParseCoopRelays(JObject raw)
+    {
+        if (raw["coopRelays"] is not JArray rows) return [];
+        var relays = new List<CoopRelay>();
+        foreach (var row in rows.OfType<JObject>())
+        {
+            var uri = row["uri"]?.ToString().Trim();
+            if (!CoopRelaySelector.Valid(uri) ||
+                (row["enabled"] is { } enabled && !enabled.Equals(new JValue(true))) ||
+                (row["relayCapable"] is { } capable && !capable.Equals(new JValue(true)))) continue;
+            string id = row["id"]?.ToString() ?? uri!;
+            relays.Add(new(id, LocalizedMetadata.Text(row, "name", id), uri!,
+                row["region"]?.ToString() ?? "", int.TryParse(row["priority"]?.ToString(), out int p) ? p : 0));
+        }
+        return relays.OrderByDescending(x => x.Priority).DistinctBy(x => x.Uri).Take(32).ToArray();
     }
 
     public static async Task<object> FetchRegistryStatusAsync(bool forceRefresh = false)
@@ -217,6 +240,11 @@ public static class OnlineRegistryService
             _ = Task.Run(() => RefreshModCompatAsync(path, hash));
         }
 
+        return BuildRegistryStatus(raw, usedMirror);
+    }
+
+    internal static object BuildRegistryStatus(JObject raw, MirrorEndpoint usedMirror)
+    {
         // Build SMAPI status
         bool smapiInstalled = SmapiCoreManager.IsInstalled;
         string installedSmapiVer = SmapiCoreManager.GetInstalledSmapiVersion();
@@ -232,7 +260,9 @@ public static class OnlineRegistryService
             {
                 version = remoteVer,
                 minGameVersion = sm["minGameVersion"]?.ToString() ?? "",
-                changelog = sm["changelog"]?.ToString() ?? "",
+                changelog = LocalizedMetadata.Text(sm, "changelog", defaultKey: $"smapi.changelog.{remoteVer}"),
+                summary = LocalizedMetadata.Text(sm, "summary"),
+                description = LocalizedMetadata.Text(sm, "description"),
                 path = sm["path"]?.ToString() ?? "",
                 sizeBytes = sm["sizeBytes"]?.Value<long>() ?? 0,
                 sha256 = sm["sha256"]?.ToString() ?? "",
@@ -263,9 +293,10 @@ public static class OnlineRegistryService
                 pluginsOut.Add(new
                 {
                     id,
-                    name = p["name"]?.ToString() ?? id,
+                    name = LocalizedMetadata.PluginText(p, id, "name", ModCompatService.PluginName(id)),
                     version = remoteVer,
-                    description = p["description"]?.ToString() ?? "",
+                    description = LocalizedMetadata.PluginText(p, id, "description"),
+                    summary = LocalizedMetadata.PluginText(p, id, "summary"),
                     targetModId = p["targetModId"]?.ToString() ?? "",
                     configEditor = p["configEditor"]?.ToString() ?? "none",
                     hotReload = p["hotReload"]?.Value<bool>() ?? false,
@@ -306,7 +337,9 @@ public static class OnlineRegistryService
                 version = remoteVer,
                 versionCode = remoteCode,
                 publishedAt = ln["publishedAt"]?.ToString() ?? "",
-                changelog = ln["changelog"]?.ToString() ?? "",
+                changelog = LocalizedMetadata.Text(ln, "changelog", defaultKey: $"launcher.changelog.{remoteVer}"),
+                summary = LocalizedMetadata.Text(ln, "summary"),
+                description = LocalizedMetadata.Text(ln, "description"),
                 path = relPath,
                 downloadUrl = resolvedDownloadUrl,
                 sizeBytes = ln["sizeBytes"]?.Value<long>() ?? 0,
@@ -317,12 +350,13 @@ public static class OnlineRegistryService
             };
         }
 
+        var mirrors = GetOrderedMirrors();
         return new
         {
             updatedAt = raw["updatedAt"]?.ToString() ?? "",
             activeMirrorId = usedMirror.Id,
-            activeMirrorName = usedMirror.Name,
-            mirrors = GetOrderedMirrors(),
+            activeMirrorName = mirrors.FirstOrDefault(m => m.Id == usedMirror.Id)?.Name ?? usedMirror.Name,
+            mirrors,
             launcher = launcherDto,
             smapi = smapiDto,
             plugins = pluginsOut
@@ -331,16 +365,16 @@ public static class OnlineRegistryService
 
     public static async Task<string> InstallOnlineSmapiAsync(Action<string, int>? onProgress = null)
     {
-        onProgress?.Invoke("正在获取最新 SMAPI 信息...", 8);
+        onProgress?.Invoke(HostStrings.Get("registry.checkSmapi"), 8);
         var (raw, _) = await FetchRawRegistryAsync(forceRefresh: true);
         var sm = raw["smapi"] as JObject
-            ?? throw new InvalidOperationException("在线清单中未找到 SMAPI 核心信息");
+            ?? throw new InvalidOperationException(HostStrings.Get("registry.missingSmapi"));
 
         string relPath = sm["path"]?.ToString() ?? "";
         string expectedSha = sm["sha256"]?.ToString() ?? "";
         string targetVer = sm["version"]?.ToString() ?? "";
         if (string.IsNullOrWhiteSpace(relPath))
-            throw new InvalidOperationException("SMAPI 下载路径为空");
+            throw new InvalidOperationException(HostStrings.Get("registry.smapiPath"));
 
         Directory.CreateDirectory(PathsConfig.StagingDir);
         string tempZip = Path.Combine(PathsConfig.StagingDir, $"smapi-{Guid.NewGuid():N}.zip");
@@ -349,12 +383,12 @@ public static class OnlineRegistryService
             await DownloadVerifiedAsync(relPath, expectedSha, tempZip, pct =>
             {
                 int mapped = 10 + (int)(pct * 0.72);
-                onProgress?.Invoke($"正在下载 SMAPI v{targetVer} ({pct}%)...", mapped);
+                onProgress?.Invoke(HostStrings.Format("registry.downloadSmapi", targetVer, pct), mapped);
             });
 
-            onProgress?.Invoke("校验通过，正在安装 SMAPI 核心...", 88);
+            onProgress?.Invoke(HostStrings.Get("registry.installSmapi"), 88);
             string installedVer = SmapiCoreManager.InstallSmapiCoreArchive(tempZip, msg => onProgress?.Invoke(msg, 94));
-            onProgress?.Invoke($"SMAPI v{installedVer} 安装完成", 100);
+            onProgress?.Invoke(HostStrings.Format("registry.smapiDone", installedVer), 100);
             return installedVer;
         }
         finally
@@ -366,9 +400,9 @@ public static class OnlineRegistryService
     public static async Task<string> InstallOnlinePluginAsync(string pluginId, Action<string, int>? onProgress = null)
     {
         if (string.IsNullOrWhiteSpace(pluginId))
-            throw new ArgumentException("插件 ID 不能为空");
+            throw new ArgumentException(HostStrings.Get("registry.id"));
 
-        onProgress?.Invoke("正在获取插件信息...", 5);
+        onProgress?.Invoke(HostStrings.Get("registry.plugin"), 5);
         var (raw, _) = await FetchRawRegistryAsync(forceRefresh: false);
 
         // Ensure shared library (SDWModFixes.Shared.dll) is installed or upgraded when cloud version is newer
@@ -381,7 +415,7 @@ public static class OnlineRegistryService
             bool needShared = !IsSharedLibUpToDate(sharedDllPath, remoteSharedVer);
             if (needShared && !string.IsNullOrEmpty(sharedPath))
             {
-                onProgress?.Invoke("正在更新插件基础共享库...", 15);
+                onProgress?.Invoke(HostStrings.Get("registry.shared"), 15);
                 Directory.CreateDirectory(PathsConfig.StagingDir);
                 string sharedTmp = Path.Combine(PathsConfig.StagingDir, $"shared-{Guid.NewGuid():N}.zip");
                 try
@@ -399,11 +433,11 @@ public static class OnlineRegistryService
         var plugins = raw["plugins"] as JArray;
         var target = plugins?.OfType<JObject>()
             .FirstOrDefault(p => string.Equals(p["id"]?.ToString(), pluginId, StringComparison.OrdinalIgnoreCase))
-            ?? throw new FileNotFoundException($"在线仓库中未找到兼容性补丁：{pluginId}");
+            ?? throw new FileNotFoundException(HostStrings.Format("registry.missingPatch", pluginId));
 
         string relPath = target["path"]?.ToString() ?? "";
         string expectedSha = target["sha256"]?.ToString() ?? "";
-        string name = target["name"]?.ToString() ?? pluginId;
+        string name = LocalizedMetadata.PluginText(target, pluginId, "name", ModCompatService.PluginName(pluginId));
         string ver = target["version"]?.ToString() ?? "";
 
         // Skip downloading if the same or newer version of this plugin is already installed locally
@@ -412,7 +446,7 @@ public static class OnlineRegistryService
         if (localPlugin != null && !string.IsNullOrWhiteSpace(ver) &&
             SmapiCoreManager.CompareSemVer(ver, localPlugin.Version) <= 0)
         {
-            onProgress?.Invoke($"{name} 已是最新 v{localPlugin.Version}，已跳过", 100);
+            onProgress?.Invoke(HostStrings.Format("registry.latest", name, localPlugin.Version), 100);
             PathsConfig.AppendLauncherLog($"Skipped online plugin download (already up-to-date): {pluginId} v{localPlugin.Version}");
             return name;
         }
@@ -424,12 +458,12 @@ public static class OnlineRegistryService
             await DownloadVerifiedAsync(relPath, expectedSha, tempZip, pct =>
             {
                 int mapped = 20 + (int)(pct * 0.65);
-                onProgress?.Invoke($"正在下载 {name} ({pct}%)...", mapped);
+                onProgress?.Invoke(HostStrings.Format("registry.downloading", name, pct), mapped);
             });
 
-            onProgress?.Invoke($"校验通过，正在安装 {name}...", 90);
+            onProgress?.Invoke(HostStrings.Format("registry.installing", name), 90);
             ModFixService.InstallFixArchive(tempZip);
-            onProgress?.Invoke($"已安装 {name} v{ver}", 100);
+            onProgress?.Invoke(HostStrings.Format("registry.installed", name, ver), 100);
             return name;
         }
         finally
@@ -441,10 +475,10 @@ public static class OnlineRegistryService
     public static async Task<(string apkPath, string version, long versionCode, string fallbackUrl)> DownloadOnlineLauncherApkAsync(
         Action<string, int>? onProgress = null)
     {
-        onProgress?.Invoke("正在获取最新版本信息...", 4);
+        onProgress?.Invoke(HostStrings.Get("registry.latestInfo"), 4);
         var (raw, usedMirror) = await FetchRawRegistryAsync(forceRefresh: true);
         var ln = raw["launcher"] as JObject
-            ?? throw new InvalidOperationException("在线清单暂未发布启动器更新包");
+            ?? throw new InvalidOperationException(HostStrings.Get("registry.noUpdate"));
 
         string targetVer = ln["version"]?.ToString()?.Trim() ?? "";
         long targetCode = ln["versionCode"]?.Value<long>() ?? 0;
@@ -458,7 +492,7 @@ public static class OnlineRegistryService
                 : "");
 
         if (string.IsNullOrWhiteSpace(relPath) && string.IsNullOrWhiteSpace(directUrl))
-            throw new InvalidOperationException("在线清单缺少安装包下载地址");
+            throw new InvalidOperationException(HostStrings.Get("registry.noUrl"));
 
         string updateDir = Path.Combine(PathsConfig.CacheDir, "apk_updates");
         Directory.CreateDirectory(updateDir);
@@ -474,7 +508,7 @@ public static class OnlineRegistryService
             string cachedSha = ComputeSha256Hex(apkPath);
             if (string.Equals(cachedSha, expectedSha, StringComparison.OrdinalIgnoreCase))
             {
-                onProgress?.Invoke($"安装包已就绪 (v{targetVer})，正在准备安装...", 100);
+                onProgress?.Invoke(HostStrings.Format("registry.ready", targetVer), 100);
                 return (apkPath, targetVer, targetCode, fallbackUrl);
             }
         }
@@ -498,7 +532,7 @@ public static class OnlineRegistryService
                     pct =>
                     {
                         int mapped = 6 + (int)(pct * 0.90);
-                        onProgress?.Invoke($"正在下载 ReSDW Launcher v{targetVer} ({pct}%)...", mapped);
+                        onProgress?.Invoke(HostStrings.Format("registry.launcher", targetVer, pct), mapped);
                     },
                     timeout: TimeSpan.FromMinutes(5),
                     extraFallbackUrl: directUrl);
@@ -512,7 +546,7 @@ public static class OnlineRegistryService
                     pct =>
                     {
                         int mapped = 6 + (int)(pct * 0.90);
-                        onProgress?.Invoke($"正在下载 ReSDW Launcher v{targetVer} ({pct}%)...", mapped);
+                        onProgress?.Invoke(HostStrings.Format("registry.launcher", targetVer, pct), mapped);
                     },
                     timeout: TimeSpan.FromMinutes(5));
             }
@@ -520,7 +554,7 @@ public static class OnlineRegistryService
             if (File.Exists(apkPath))
                 File.Delete(apkPath);
             File.Move(tempApk, apkPath);
-            onProgress?.Invoke("SHA-256 校验通过，正在调起安装器...", 100);
+            onProgress?.Invoke(HostStrings.Get("registry.verified"), 100);
             return (apkPath, targetVer, targetCode, fallbackUrl);
         }
         finally
@@ -629,12 +663,12 @@ public static class OnlineRegistryService
             {
                 AtomicFile.TryDeleteFile(destPath);
                 string readable = FormatNetworkError(ex);
-                errors.Add($"备用直链: {readable}");
+                errors.Add(HostStrings.Format("registry.direct", readable));
                 PathsConfig.AppendLauncherLog($"Download failed via fallback URL ({extraFallbackUrl}): {readable}");
             }
         }
 
-        throw new IOException($"所有下载线路均失败：{string.Join("；", errors)}");
+        throw new IOException(HostStrings.Format("registry.allFailed", string.Join(HostStrings.Get("import.errorSeparator"), errors)));
     }
 
     private static async Task DownloadDirectVerifiedAsync(
@@ -652,7 +686,7 @@ public static class OnlineRegistryService
         catch (Exception ex)
         {
             AtomicFile.TryDeleteFile(destPath);
-            throw new IOException($"下载失败：{FormatNetworkError(ex)}", ex);
+            throw new IOException(HostStrings.Format("registry.failed", FormatNetworkError(ex)), ex);
         }
     }
 
@@ -699,7 +733,7 @@ public static class OnlineRegistryService
             if (!string.Equals(actualSha, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 AtomicFile.TryDeleteFile(destPath);
-                throw new InvalidDataException("文件校验失败 (SHA-256 不匹配)");
+                throw new InvalidDataException(HostStrings.Get("registry.checksum"));
             }
         }
 

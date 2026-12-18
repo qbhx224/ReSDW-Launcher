@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api/launcher_api.dart';
+import '../l10n/l10n.dart';
 import '../widgets/md3_components.dart';
 
 // ---------------------------------------------------------------------------
@@ -63,7 +64,7 @@ class ScreenKeyPage extends StatefulWidget {
   State<ScreenKeyPage> createState() => _ScreenKeyPageState();
 }
 
-class _ScreenKeyPageState extends State<ScreenKeyPage> {
+class _ScreenKeyPageState extends State<ScreenKeyPage> with LocalizedState<ScreenKeyPage> {
   bool _loading = true;
   Map<String, dynamic> _config = {};
   List<Map<String, dynamic>> _presets = [];
@@ -101,7 +102,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
         });
       }
     } catch (e) {
-      if (!silent) widget.onToast('读取按键设置失败：${formatRpcError(e)}');
+      if (!silent) widget.onToast(l10n.couldNotLoadKeys(formatRpcError(e, l10n)));
     } finally {
       if (mounted && _loading) setState(() => _loading = false);
     }
@@ -132,7 +133,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
         setState(() => _config = saved);
       }
     } catch (e) {
-      widget.onToast('保存按键设置失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotSaveKeys(formatRpcError(e, l10n)));
     }
   }
 
@@ -151,7 +152,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
       if (mounted) {
         final idx = _presets.indexOf(updated);
         if (idx >= 0) setState(() => _presets[idx] = preset);
-        widget.onToast('保存预设失败：${formatRpcError(e)}');
+        widget.onToast(l10n.couldNotSavePreset(formatRpcError(e, l10n)));
       }
       return false;
     }
@@ -195,32 +196,35 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     try {
       final code = await LauncherApi.instance.screenKey.encodeShareCode(preset);
       if (code.isNotEmpty) {
-        widget.onToast('已复制按键分享码，发给好友即可导入');
+        widget.onToast(l10n.layoutCodeCopied);
       }
     } catch (e) {
-      widget.onToast('生成分享码失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotCreateCode(formatRpcError(e, l10n)));
     }
   }
 
   Future<void> _importShareCode() async {
-    final ctrl = TextEditingController();
+    String draft = '';
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('导入按键分享码'),
+        title: Text(l10n.importKeyLayout),
         content: TextField(
-          controller: ctrl,
           maxLines: 3,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          onChanged: (v) => draft = v,
           style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace'),
           decoration: InputDecoration(
-            hintText: '粘贴好友分享的按键代码（以 $_shareCodePrefix 开头）',
+            labelText: l10n.shareCode,
+            hintText: l10n.layoutCodeHint(_shareCodePrefix),
+            isDense: true,
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('导入'),
+            onPressed: () => Navigator.pop(ctx, draft.trim()),
+            child: Text(l10n.importCodeAction),
           ),
         ],
       ),
@@ -232,31 +236,36 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
       final saved = await LauncherApi.instance.screenKey.importShareCode(code);
       if (saved != null) {
         await _load(silent: true);
-        widget.onToast('已导入并切换至「${saved['Name'] ?? saved['Id']}」');
+        widget.onToast(l10n.layoutImported((saved['Name'] ?? saved['Id']).toString()));
       }
     } catch (e) {
-      widget.onToast('分享码无效，请检查是否复制完整');
+      widget.onToast(l10n.invalidLayoutCode);
     }
   }
 
   Future<void> _createNewPreset() async {
-    final ctrl = TextEditingController();
+    String draft = '';
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('新建按键方案'),
+        title: Text(l10n.newKeyLayout),
         content: TextField(
-          controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: '给方案起个名字，例如：我的日常键位',
+          textInputAction: TextInputAction.done,
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          onChanged: (v) => draft = v,
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+          decoration: InputDecoration(
+            labelText: l10n.profileName,
+            hintText: l10n.layoutNameHint,
+            isDense: true,
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('创建'),
+            onPressed: () => Navigator.pop(ctx, draft.trim()),
+            child: Text(l10n.create),
           ),
         ],
       ),
@@ -269,9 +278,9 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
         copyFromPresetId: _activePreset?['Id']?.toString(),
       );
       await _load(silent: true);
-      widget.onToast('已创建方案「$name」');
+      widget.onToast(l10n.created(name));
     } catch (e) {
-      widget.onToast('创建失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotCreateProfile(formatRpcError(e, l10n)));
     }
   }
 
@@ -280,23 +289,23 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     if (preset == null) return;
     final id = (preset['Id'] ?? '').toString();
     if (preset['canDelete'] == false) {
-      widget.onToast('当前默认方案受保护，不能删除');
+      widget.onToast(l10n.protectedProfile);
       return;
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('删除当前方案'),
-        content: Text('确定删除方案「${preset['Name'] ?? id}」吗？'),
+        title: Text(l10n.deleteActiveProfile),
+        content: Text(l10n.confirmDeleteProfile((preset['Name'] ?? id).toString())),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(ctx).colorScheme.error,
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
+            child: Text(l10n.delete),
           ),
         ],
       ),
@@ -305,9 +314,9 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     try {
       await LauncherApi.instance.screenKey.deletePreset(id);
       await _load();
-      widget.onToast('已删除方案');
+      widget.onToast(l10n.profileDeleted);
     } catch (e) {
-      widget.onToast('删除失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotDelete(formatRpcError(e, l10n)));
     }
   }
 
@@ -338,7 +347,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     final row = index % 5;
     return {
       'Id': 'mod-$slug',
-      'Label': (item['label'] ?? '键').toString(),
+      'Label': (item['label'] ?? l10n.keyFallback).toString(),
       'Keys': keys,
       'Mode': 'Tap',
       'ModId': modId,
@@ -363,9 +372,9 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     }
     LauncherApi.instance.haptic('confirm');
     if (await _persistActivePreset(buttons) && mounted) {
-      final name = (item['displayName'] ?? item['label'] ?? '按键').toString();
+      final name = (item['displayName'] ?? item['label'] ?? l10n.key).toString();
       widget.onToast(
-        removing ? '已从当前方案移除「$name」' : '已添加「$name」，可进入横屏微调位置',
+        removing ? l10n.removedFromThisProfile(name) : l10n.shortcutAdded(name),
       );
     }
   }
@@ -387,8 +396,8 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
     if (await _persistActivePreset(buttons) && mounted) {
       widget.onToast(
         removing
-            ? '已从当前方案移除「$modName」的全部扫描快捷键'
-            : '已为「$modName」添加 ${buttons.length - previousCount} 个快捷键',
+            ? l10n.removedAllDetectedKeysFor(modName)
+            : l10n.addedKeyFor(modName, buttons.length - previousCount),
       );
     }
   }
@@ -420,26 +429,36 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('屏幕快捷键', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: AutoMarqueeText(
+            l10n.onScreenKeys,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          ),
           actions: [
             IconButton(
               onPressed: _importShareCode,
               icon: const Icon(Icons.download_rounded),
-              tooltip: '导入分享码',
+              tooltip: l10n.importCode,
             ),
             IconButton(
               onPressed: _exportShareCode,
               icon: const Icon(Icons.share_outlined),
-              tooltip: '复制分享码',
+              tooltip: l10n.copyCode,
             ),
           ],
         ),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-                children: [
+            : ResponsiveCenter(
+                maxWidth: 860,
+                child: ListView(
+                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                  padding: EdgeInsets.fromLTRB(
+                    Responsive.hPad(context),
+                    8,
+                    Responsive.hPad(context),
+                    32 + MediaQuery.paddingOf(context).bottom,
+                  ),
+                  children: [
                   // Tap-to-open landscape editor preview
                   GlassSurfaceCard(
                     padding: const EdgeInsets.all(14),
@@ -448,12 +467,13 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                       children: [
                         Row(
                           children: [
-                            const Text('按键位置', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                            const Spacer(),
+                            Expanded(
+                              child: Text(l10n.keyPositions, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                            ),
                             FilledButton.tonalIcon(
                               onPressed: _openLandscapeEditor,
                               icon: const Icon(Icons.screen_rotation_rounded, size: 17),
-                              label: const Text('横屏调整'),
+                              label: Text(l10n.landscape),
                               style: FilledButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
                                 visualDensity: VisualDensity.compact,
@@ -521,14 +541,18 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                               color: Colors.black.withValues(alpha: 0.6),
                                               borderRadius: BorderRadius.circular(99),
                                             ),
-                                            child: const Row(
+                                            child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
                                                 Icon(Icons.screen_rotation_rounded, size: 14, color: Colors.white),
                                                 SizedBox(width: 5),
-                                                Text(
-                                                  '点击进入横屏，精确调整位置',
-                                                  style: TextStyle(color: Colors.white, fontSize: 11.5),
+                                                Flexible(
+                                                  child: Text(
+                                                    l10n.landscapeEditorHint,
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(color: Colors.white, fontSize: 11.5),
+                                                  ),
                                                 ),
                                               ],
                                             ),
@@ -549,7 +573,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                             const SizedBox(width: 4),
                             Expanded(
                               child: Text(
-                                '修改会自动保存，回到游戏立即生效，不用重启',
+                                l10n.keyAutoSaveHint,
                                 style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                               ),
                             ),
@@ -568,18 +592,19 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                       children: [
                         Row(
                           children: [
-                            const Text('按键方案', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-                            const Spacer(),
+                            Expanded(
+                              child: Text(l10n.keyLayouts, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                            ),
                             TextButton.icon(
                               onPressed: _createNewPreset,
                               icon: const Icon(Icons.add_rounded, size: 17),
-                              label: const Text('新建'),
+                              label: Text(l10n.createNew),
                             ),
                             if (activePreset != null && activePreset['Id'] != 'profile-default')
                               IconButton(
                                 onPressed: _deleteActivePreset,
                                 icon: Icon(Icons.delete_outline_rounded, size: 19, color: cs.error),
-                                tooltip: '删除当前方案',
+                                tooltip: l10n.deleteActiveProfile,
                               ),
                           ],
                         ),
@@ -627,17 +652,17 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                           children: [
                             Row(
                               children: [
-                                const Expanded(
-                                  child: Text('模组快捷键扫描', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                                Expanded(
+                                  child: Text(l10n.modShortcuts, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                                 ),
                                 TextButton.icon(
                                   onPressed: () {
                                     LauncherApi.instance.haptic();
                                     _load(silent: true);
-                                    widget.onToast('已重新扫描模组快捷键');
+                                    widget.onToast(l10n.rescannedModShortcuts);
                                   },
                                   icon: const Icon(Icons.refresh_rounded, size: 16),
-                                  label: const Text('重新扫描'),
+                                  label: Text(l10n.scanAgain),
                                   style: TextButton.styleFrom(
                                     visualDensity: VisualDensity.compact,
                                     padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -647,8 +672,8 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                             ),
                             Text(
                               grouped.isEmpty
-                                  ? '未扫到模组快捷键：请先启动一次游戏让模组生成配置（装了 GMCM 会自动同步中文名称与改键）'
-                                  : '已从 GMCM 与模组配置扫描出 ${_discovered.length} 个快捷键，点选可加入或移除',
+                                  ? l10n.noShortcutsHint
+                                  : l10n.shortcutCount(_discovered.length),
                               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                             ),
                             if (grouped.isNotEmpty) ...[
@@ -675,7 +700,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                               borderRadius: BorderRadius.circular(6),
                                             ),
                                             child: Text(
-                                              entry.value.any((e) => e['source'] == 'gmcm') ? 'GMCM' : '配置',
+                                              entry.value.any((e) => e['source'] == 'gmcm') ? 'GMCM' : l10n.config,
                                               style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: cs.onSecondaryContainer),
                                             ),
                                           ),
@@ -694,7 +719,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                               ),
                                               child: Text(
                                                 entry.value.every((m) => _isHotkeyInPreset(buttons, m))
-                                                    ? '全部移除' : '全部添加',
+                                                    ? l10n.removeAll : l10n.addAll,
                                                 style: const TextStyle(fontSize: 11.5),
                                               ),
                                             ),
@@ -714,12 +739,11 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                                 final title = (m['displayName'] ?? m['label'] ?? keysText).toString();
                                                 return FilterChip(
                                                   selected: added,
-                                                  selectedColor: cs.secondaryContainer,
                                                   avatar: added ? null : const Icon(Icons.add_circle_outline_rounded, size: 16),
-                                                  tooltip: added ? '点击从当前方案移除' : '点击加入当前方案',
+                                                  tooltip: added ? l10n.removeFromThisLayout : l10n.addToThisLayout,
                                                   label: Text(
                                                     '$title ($keysText)',
-                                                    style: const TextStyle(fontSize: 11.5),
+                                                    style: const TextStyle(fontSize: 12),
                                                   ),
                                                   onSelected: (_) => _toggleButtonFromMod(m),
                                                 );
@@ -744,8 +768,8 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                     child: Column(
                       children: [
                         SwitchListTile(
-                          title: const Text('开启屏幕快捷键', style: TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: const Text('在游戏画面上显示快捷按键，方便打开模组菜单'),
+                          title: Text(l10n.enableOnScreenKeys, style: TextStyle(fontWeight: FontWeight.w600)),
+                          subtitle: Text(l10n.onScreenKeysHint),
                           value: enabled,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['Enabled'] = v),
                         ),
@@ -756,8 +780,9 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                             children: [
                               Row(
                                 children: [
-                                  const Text('按键透明度', style: TextStyle(fontWeight: FontWeight.w600)),
-                                  const Spacer(),
+                                  Expanded(
+                                    child: Text(l10n.keyOpacity, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  ),
                                   Text('${(opacity * 100).round()}%'),
                                 ],
                               ),
@@ -771,8 +796,9 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                               ),
                               Row(
                                 children: [
-                                  const Text('整体按键大小', style: TextStyle(fontWeight: FontWeight.w600)),
-                                  const Spacer(),
+                                  Expanded(
+                                    child: Text(l10n.overallKeySize, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  ),
                                   Text('${(scale * 100).round()}%'),
                                 ],
                               ),
@@ -785,15 +811,17 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                                 onChangeEnd: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['GlobalScale'] = v),
                               ),
                               const SizedBox(height: 4),
-                              Row(
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 12,
                                 children: [
-                                  const Text('按键形状', style: TextStyle(fontWeight: FontWeight.w600)),
-                                  const Spacer(),
+                                  Text(l10n.keyShape, style: const TextStyle(fontWeight: FontWeight.w600)),
                                   SegmentedButton<String>(
                                     showSelectedIcon: false,
-                                    segments: const [
-                                      ButtonSegment(value: 'rounded', label: Text('圆角方块')),
-                                      ButtonSegment(value: 'circle', label: Text('圆形')),
+                                    segments: [
+                                      ButtonSegment(value: 'rounded', label: Text(l10n.rounded, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                      ButtonSegment(value: 'circle', label: Text(l10n.circle, maxLines: 1, overflow: TextOverflow.ellipsis)),
                                     ],
                                     selected: {shape == 'circle' ? 'circle' : 'rounded'},
                                     onSelectionChanged: (s) => _persistConfig(
@@ -808,41 +836,41 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                         ),
                         const Divider(),
                         SwitchListTile(
-                          title: const Text('允许在游戏里长按拖动调位'),
-                          subtitle: const Text('游玩时长按按键即可直接调整位置并自动保存'),
+                          title: Text(l10n.allowDraggingInGame),
+                          subtitle: Text(l10n.dragKeysHint),
                           value: _config['AllowInGameDrag'] != false,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['AllowInGameDrag'] = v),
                         ),
                         const Divider(),
                         SwitchListTile(
-                          title: const Text('进游戏默认隐藏'),
-                          subtitle: const Text('只显示小键盘图标，点击后再展开所有按键'),
+                          title: Text(l10n.collapseAtLaunch),
+                          subtitle: Text(l10n.collapseOnLaunchHint),
                           value: _config['StartCollapsed'] != false,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['StartCollapsed'] = v),
                         ),
                         const Divider(),
                         SwitchListTile(
-                          title: const Text('按下快捷键后自动收起'),
-                          subtitle: const Text('单击快捷键松手后，只显示小键盘图标'),
+                          title: Text(l10n.collapseAfterUse),
+                          subtitle: Text(l10n.collapseAfterUseHint),
                           value: _config['AutoCollapseAfterPress'] != false,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['AutoCollapseAfterPress'] = v),
                         ),
                         const Divider(),
                         SwitchListTile(
-                          title: const Text('打开背包和选项时自动隐藏'),
-                          subtitle: const Text('避免按键挡住游戏原本的菜单按钮'),
+                          title: Text(l10n.hideInInventoryAndOptions),
+                          subtitle: Text(l10n.hideInMenusHint),
                           value: _config['HideInGameMenu'] != false,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['HideInGameMenu'] = v),
                         ),
                         const Divider(),
                         SwitchListTile(
-                          title: const Text('播放剧情时自动隐藏'),
+                          title: Text(l10n.hideDuringCutscenes),
                           value: _config['HideInCutscenes'] != false,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['HideInCutscenes'] = v),
                         ),
                         const Divider(),
                         SwitchListTile(
-                          title: const Text('标题界面自动隐藏'),
+                          title: Text(l10n.hideOnTitleScreen),
                           value: _config['HideOnTitleScreen'] != false,
                           onChanged: (v) => _persistConfig(Map<String, dynamic>.from(_config)..['HideOnTitleScreen'] = v),
                         ),
@@ -850,6 +878,7 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> {
                     ),
                   ),
                 ],
+              ),
               ),
       ),
     );

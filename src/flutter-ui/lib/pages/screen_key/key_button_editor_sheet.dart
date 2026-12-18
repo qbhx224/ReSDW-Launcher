@@ -9,7 +9,10 @@ Future<_EditResult?> _showButtonEditor(
     isScrollControlled: true,
     showDragHandle: true,
     useSafeArea: true,
-    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
+    constraints: BoxConstraints(
+      maxWidth: 560,
+      maxHeight: MediaQuery.of(context).size.height * 0.88,
+    ),
     builder: (ctx) => _KeyButtonEditorSheet(existing: existing),
   );
 }
@@ -22,7 +25,7 @@ class _KeyButtonEditorSheet extends StatefulWidget {
   State<_KeyButtonEditorSheet> createState() => _KeyButtonEditorSheetState();
 }
 
-class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
+class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> with LocalizedState<_KeyButtonEditorSheet> {
   late final TextEditingController _labelCtrl;
   late final TextEditingController _keysCtrl;
   late String _mode;
@@ -34,11 +37,15 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
 
   bool get _isNew => widget.existing == null;
 
+  bool _initialized = false;
+
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _initialized = true;
     final e = widget.existing;
-    _labelCtrl = TextEditingController(text: (e?['Label'] ?? '按键').toString());
+    _labelCtrl = TextEditingController(text: (e?['Label'] ?? l10n.key).toString());
     final keys = e != null && e['Keys'] is List
         ? List<String>.from((e['Keys'] as List).map((x) => x.toString()))
         : ['P'];
@@ -88,28 +95,37 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(context).viewInsets.bottom + 16),
+      padding: EdgeInsets.fromLTRB(20, 0, 20, sheetBottomPadding(context, extra: 16)),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _isNew ? '添加自定义按键' : '编辑按键「${widget.existing!['Label'] ?? ''}」',
+              _isNew ? l10n.addCustomKey : l10n.editKey(widget.existing!['Label'] ?? ''),
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: _labelCtrl,
-              decoration: const InputDecoration(
-                labelText: '按键上显示的文字（如：作弊、查物）',
+              textInputAction: TextInputAction.next,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              decoration: InputDecoration(
+                labelText: l10n.label,
+                hintText: l10n.keyLabelHint,
+                isDense: true,
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _keysCtrl,
-              decoration: const InputDecoration(
-                labelText: '对应的键盘按键（组合键用 + 连接，如 LeftShift+R）',
+              textInputAction: TextInputAction.done,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              decoration: InputDecoration(
+                labelText: l10n.keyBinding,
+                hintText: l10n.bindingHint,
+                helperText: l10n.shortcutHint,
+                isDense: true,
               ),
             ),
             const SizedBox(height: 8),
@@ -123,33 +139,34 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
                     onPressed: () => setState(() => _keysCtrl.text = k),
                   ),
                 ActionChip(
-                  label: const Text('Y (表情)', style: TextStyle(fontSize: 11.5)),
+                  label: Text(l10n.yEmote, style: TextStyle(fontSize: 11.5)),
                   onPressed: () => setState(() {
                     _keysCtrl.text = 'Y';
-                    if (_labelCtrl.text.trim().isEmpty || _labelCtrl.text.trim() == '按键') {
-                      _labelCtrl.text = '表情';
+                    if (_labelCtrl.text.trim().isEmpty || _labelCtrl.text.trim() == l10n.key) {
+                      _labelCtrl.text = l10n.emote;
                     }
                   }),
                 ),
                 ActionChip(
-                  label: const Text('SMAPI 命令', style: TextStyle(fontSize: 11.5)),
+                  label: Text(l10n.smapiCommand, style: TextStyle(fontSize: 11.5)),
                   onPressed: () => setState(() {
                     _keysCtrl.text = 'SMAPI_COMMAND';
-                    if (_labelCtrl.text.trim().isEmpty || _labelCtrl.text.trim() == '按键') {
-                      _labelCtrl.text = '命令';
+                    if (_labelCtrl.text.trim().isEmpty || _labelCtrl.text.trim() == l10n.key) {
+                      _labelCtrl.text = l10n.command;
                     }
                   }),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            const Text('触发方式', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            Text(l10n.behavior, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'Tap', label: Text('点一下')),
-                ButtonSegment(value: 'Hold', label: Text('按住不放')),
-                ButtonSegment(value: 'Toggle', label: Text('点按锁定')),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: 'Tap', label: Text(l10n.tap, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ButtonSegment(value: 'Hold', label: Text(l10n.hold, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ButtonSegment(value: 'Toggle', label: Text(l10n.toggle, maxLines: 1, overflow: TextOverflow.ellipsis)),
               ],
               selected: {_mode},
               onSelectionChanged: (s) => setState(() => _mode = s.first),
@@ -157,7 +174,7 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
             const SizedBox(height: 14),
             Row(
               children: [
-                const Text('按键大小', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(l10n.keySize, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 const Spacer(),
                 Text('${_sizePx.round()}', style: const TextStyle(fontSize: 12.5)),
               ],
@@ -169,41 +186,52 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
               divisions: 24,
               onChanged: (v) => setState(() => _sizePx = v),
             ),
-            const Text('按键颜色', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            Text(l10n.keyColor, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 10,
               runSpacing: 8,
               children: [
                 for (final hex in _colorPalette)
-                  GestureDetector(
-                    onTap: () => setState(() => _colorHex = hex),
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: _parseHex(hex, Colors.blueGrey),
-                        shape: BoxShape.circle,
-                        border: _colorHex.toUpperCase() == hex.toUpperCase()
-                            ? Border.all(color: cs.primary, width: 3)
-                            : null,
-                      ),
-                    ),
+                  Builder(
+                    builder: (_) {
+                      final color = _parseHex(hex, Colors.blueGrey);
+                      final selected = _colorHex.toUpperCase() == hex.toUpperCase();
+                      final checkColor = ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+                          ? Colors.white
+                          : Colors.black87;
+                      return InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => setState(() => _colorHex = hex),
+                        child: Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: selected
+                                ? Border.all(color: cs.onSurface, width: 2.5)
+                                : Border.all(color: cs.outlineVariant.withValues(alpha: 0.6), width: 1),
+                          ),
+                          child: selected ? Icon(Icons.check_rounded, size: 18, color: checkColor) : null,
+                        ),
+                      );
+                    },
                   ),
               ],
             ),
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('显示此按键'),
+              title: Text(l10n.showKey),
               value: _enabled,
               onChanged: (v) => setState(() => _enabled = v),
             ),
             if (_modId.isNotEmpty)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('没装对应模组时自动隐藏'),
-                subtitle: Text('关联模组：$_modId', style: const TextStyle(fontSize: 11.5)),
+                title: Text(l10n.hideWhenLinkedModIsMissing),
+                subtitle: Text(l10n.linkedMod(_modId), style: const TextStyle(fontSize: 11.5)),
                 value: _onlyWhenLoaded,
                 onChanged: (v) => setState(() => _onlyWhenLoaded = v),
               ),
@@ -215,12 +243,12 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> {
                     onPressed: () => Navigator.pop(context, const _EditResult.remove()),
                     style: TextButton.styleFrom(foregroundColor: cs.error),
                     icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: const Text('删除'),
+                    label: Text(l10n.delete),
                   ),
                 const Spacer(),
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
                 const SizedBox(width: 8),
-                FilledButton(onPressed: _submit, child: const Text('保存')),
+                FilledButton(onPressed: _submit, child: Text(l10n.save)),
               ],
             ),
           ],

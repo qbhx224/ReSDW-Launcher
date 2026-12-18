@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using Android.App;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -187,7 +188,7 @@ public static class PathsConfig
         string cleaned = relativeEntry.Replace('\\', '/').TrimStart('/');
         string full = Path.GetFullPath(Path.Combine(normalizedRoot, cleaned));
         if (!full.StartsWith(normalizedRoot, StringComparison.Ordinal))
-            throw new UnauthorizedAccessException($"Blocked zip-slip entry: {relativeEntry}");
+            throw new UnauthorizedAccessException(HostStrings.Format("archive.blockedPath", relativeEntry));
         return full;
     }
 

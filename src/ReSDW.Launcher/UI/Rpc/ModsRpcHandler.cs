@@ -1,5 +1,6 @@
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Services;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.UI.Rpc;
 
@@ -167,7 +168,7 @@ public sealed class ModsRpcHandler
 
             case "parseModConfigText":
                 if (payload["content"] is not JValue { Type: JTokenType.String } content)
-                    throw new RpcException("INVALID_ARGUMENT", "缺少配置文本");
+                    throw new RpcException("INVALID_ARGUMENT", HostStrings.Get("rpc.config"));
                 try
                 {
                     resultTask = Task.FromResult<object?>(ModService.ParseModConfigText(content.ToString()));
@@ -227,8 +228,7 @@ public sealed class ModsRpcHandler
             case "getModProfileShareInfo":
             {
                 string profileId = payload["profileId"]?.ToString() ?? "";
-                var (modCount, totalBytes) = ModProfileService.EstimateProfileBundleInfo(profileId);
-                resultTask = Task.FromResult<object?>(new { ok = true, modCount, totalBytes });
+                resultTask = Task.FromResult<object?>(ModProfileService.PreviewProfileBundle(profileId));
                 return true;
             }
 
@@ -238,14 +238,15 @@ public sealed class ModsRpcHandler
                 bool includeMods = payload["includeMods"]?.Value<bool>() ?? false;
                 if (includeMods)
                 {
-                    var (zipPath, zipName, _) = ModProfileService.ExportProfileBundleForShare(profileId);
-                    _platform.ShareFile(zipPath, zipName, "application/zip", "分享模组方案整合包");
+                    var (zipPath, zipName, _) = ModProfileService.ExportProfileBundleForShare(profileId,
+                        payload["options"]?.ToObject<ModProfileExportOptions>() ?? new());
+                    _platform.ShareFile(zipPath, zipName, "application/zip", HostStrings.Get("rpc.bundle"));
                     resultTask = Task.FromResult<object?>(new { ok = true, fileName = zipName });
                 }
                 else
                 {
                     var (jsonPath, jsonName) = ModProfileService.ExportProfileForShare(profileId);
-                    _platform.ShareFile(jsonPath, jsonName, "application/json", "分享模组方案清单");
+                    _platform.ShareFile(jsonPath, jsonName, "application/json", HostStrings.Get("rpc.profile"));
                     resultTask = Task.FromResult<object?>(new { ok = true, fileName = jsonName });
                 }
                 return true;

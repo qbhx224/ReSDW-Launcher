@@ -3,7 +3,7 @@ part of '../settings_page.dart';
 class _AppearanceSubPage extends StatefulWidget {
   final LauncherSettings initialSettings;
   final SystemThemeData? systemTheme;
-  final Future<void> Function(LauncherSettings updated) onSaveSettings;
+  final SaveSettings onSaveSettings;
 
   const _AppearanceSubPage({
     required this.initialSettings,
@@ -15,7 +15,7 @@ class _AppearanceSubPage extends StatefulWidget {
   State<_AppearanceSubPage> createState() => _AppearanceSubPageState();
 }
 
-class _AppearanceSubPageState extends State<_AppearanceSubPage> {
+class _AppearanceSubPageState extends State<_AppearanceSubPage> with LocalizedState<_AppearanceSubPage> {
   late LauncherSettings _s;
 
   @override
@@ -24,15 +24,14 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
     _s = widget.initialSettings;
   }
 
-  Future<void> _update(LauncherSettings next) async {
+  Future<void> _update(SettingsEdit edit) async {
     LauncherApi.instance.haptic();
-    setState(() => _s = next);
-    await widget.onSaveSettings(next);
+    final saved = await widget.onSaveSettings(edit);
+    if (mounted && saved != null) setState(() => _s = saved);
   }
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final dynamicSupported = widget.systemTheme?.supported == true;
     final bayPreview = isDark ? bayDark : bayLight;
@@ -43,59 +42,56 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> {
       sys: widget.systemTheme,
     );
 
-    return AmbientGlassBackdrop(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('外观与主题', style: TextStyle(fontWeight: FontWeight.w700)),
-        ),
-        body: ResponsiveCenter(
-          maxWidth: 760,
-          child: ListView(
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-            children: [
-              Text('深浅色模式', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-              const SizedBox(height: 10),
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'system', label: Text('跟随系统'), icon: Icon(Icons.brightness_auto_rounded, size: 17)),
-                  ButtonSegment(value: 'light', label: Text('浅色'), icon: Icon(Icons.light_mode_outlined, size: 17)),
-                  ButtonSegment(value: 'dark', label: Text('深色'), icon: Icon(Icons.dark_mode_outlined, size: 17)),
-                ],
-                selected: {_s.darkMode},
-                onSelectionChanged: (set) => _update(_s.copyWith(darkMode: set.first)),
-              ),
-              const SizedBox(height: 22),
-
-              Text('主题配色', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant)),
-              const SizedBox(height: 10),
-              _PaletteCard(
-                title: '蔚蓝海湾',
-                subtitle: '默认推荐 · 清透舒爽的海蓝色主题',
-                selected: _s.theme == 'bay',
-                swatches: [bayPreview.primary, bayPreview.primaryContainer, bayPreview.tertiary],
-                onTap: () => _update(_s.copyWith(theme: 'bay')),
-              ),
-              const SizedBox(height: 10),
-              _PaletteCard(
-                title: '熔岩晚霞',
-                subtitle: '温暖明快的落日橙红主题',
-                selected: _s.theme == 'lava',
-                swatches: [lavaPreview.primary, lavaPreview.primaryContainer, lavaPreview.tertiary],
-                onTap: () => _update(_s.copyWith(theme: 'lava')),
-              ),
-              const SizedBox(height: 10),
-              _PaletteCard(
-                title: dynamicSupported ? '跟随壁纸配色' : '林间晨雾',
-                subtitle: dynamicSupported ? '自动提取手机壁纸颜色，与系统融为一体' : '柔和清新的林间暖灰绿',
-                selected: _s.theme == 'md3',
-                swatches: [md3Preview.primary, md3Preview.primaryContainer, md3Preview.tertiary],
-                onTap: () => _update(_s.copyWith(theme: 'md3')),
-              ),
+    return SubPageScaffold(
+      title: l10n.appearance,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(title: l10n.displayMode),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: 'system', label: Text(l10n.systemMode), icon: Icon(Icons.brightness_auto_rounded, size: 17)),
+              ButtonSegment(value: 'light', label: Text(l10n.light), icon: Icon(Icons.light_mode_outlined, size: 17)),
+              ButtonSegment(value: 'dark', label: Text(l10n.dark), icon: Icon(Icons.dark_mode_outlined, size: 17)),
             ],
+            selected: {_s.darkMode},
+            onSelectionChanged: (set) => _update((s) => s.copyWith(darkMode: set.first)),
           ),
-        ),
+          const SizedBox(height: 22),
+
+          SectionHeader(title: l10n.colorTheme),
+          _PaletteCard(
+            title: l10n.azureBay,
+            subtitle: l10n.bayThemeHint,
+            selected: _s.theme == 'bay',
+            swatches: [bayPreview.primary, bayPreview.primaryContainer, bayPreview.tertiary],
+            onTap: () => _update((s) => s.copyWith(theme: 'bay')),
+          ),
+          const SizedBox(height: 10),
+          _PaletteCard(
+            title: l10n.lavaSunset,
+            subtitle: l10n.lavaThemeHint,
+            selected: _s.theme == 'lava',
+            swatches: [lavaPreview.primary, lavaPreview.primaryContainer, lavaPreview.tertiary],
+            onTap: () => _update((s) => s.copyWith(theme: 'lava')),
+          ),
+          const SizedBox(height: 10),
+          _PaletteCard(
+            title: dynamicSupported ? l10n.wallpaperColors : l10n.forestMist,
+            subtitle: dynamicSupported ? l10n.wallpaperThemeHint : l10n.forestThemeHint,
+            selected: _s.theme == 'md3',
+            swatches: [md3Preview.primary, md3Preview.primaryContainer, md3Preview.tertiary],
+            onTap: () => _update((s) => s.copyWith(theme: 'md3')),
+          ),
+          const SizedBox(height: 22),
+
+          SectionHeader(title: l10n.language),
+          LauncherLanguageDropdown(
+            value: _s.language,
+            onChanged: (lang) => _update((s) => s.copyWith(language: lang)),
+          ),
+        ],
       ),
     );
   }

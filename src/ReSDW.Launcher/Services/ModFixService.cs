@@ -2,6 +2,7 @@ using System.IO.Compression;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using ReSDW.Launcher.Core;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Services;
 
@@ -119,7 +120,7 @@ public static class ModFixService
             if (!seenIds.Add(pluginId)) continue;
 
             string dir = Path.GetDirectoryName(file) ?? PathsConfig.ModFixesDir;
-            string name = pluginId;
+            string name = ModCompatService.PluginName(pluginId);
             string desc = "";
             string targetModId = "";
             string version = "1.0.0";
@@ -132,8 +133,8 @@ public static class ModFixService
                 try
                 {
                     var obj = JObject.Parse(File.ReadAllText(infoPath));
-                    name = obj["name"]?.ToString() ?? name;
-                    desc = obj["description"]?.ToString() ?? desc;
+                    name = LocalizedMetadata.PluginText(obj, pluginId, "name", name);
+                    desc = LocalizedMetadata.PluginText(obj, pluginId, "description");
                     targetModId = obj["targetModId"]?.ToString() ?? targetModId;
                     version = obj["version"]?.ToString() ?? version;
                     hotReload = obj["hotReload"]?.Value<bool>() ?? false;
@@ -187,7 +188,7 @@ public static class ModFixService
     public static string? FindPluginDirectory(string pluginId) =>
         Path.GetDirectoryName(FindPluginFiles(pluginId).FirstOrDefault());
 
-    private static IEnumerable<string> FindPluginFiles(string pluginId)
+    internal static IEnumerable<string> FindPluginFiles(string pluginId)
     {
         string root = PathsConfig.ModFixesDir;
         if (string.IsNullOrWhiteSpace(pluginId) || !Directory.Exists(root))
@@ -210,13 +211,13 @@ public static class ModFixService
     public static void DeletePlugin(string pluginId)
     {
         if (string.IsNullOrWhiteSpace(pluginId))
-            throw new ArgumentException("无效的兼容性补丁 ID");
+            throw new ArgumentException(HostStrings.Get("patch.invalidId"));
 
         lock (PluginMutationLock)
         {
             string? pluginDir = FindPluginDirectory(pluginId);
             if (pluginDir == null)
-                throw new FileNotFoundException($"找不到补丁插件: {pluginId}");
+                throw new FileNotFoundException(HostStrings.Format("patch.missing", pluginId));
 
             string rootFull = Path.GetFullPath(PathsConfig.ModFixesDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
@@ -244,7 +245,7 @@ public static class ModFixService
     public static void TogglePlugin(string pluginId, bool enable)
     {
         if (string.IsNullOrWhiteSpace(pluginId))
-            throw new ArgumentException("无效的补丁插件 ID");
+            throw new ArgumentException(HostStrings.Get("patch.invalidId"));
 
         lock (PluginMutationLock)
         {
@@ -252,7 +253,7 @@ public static class ModFixService
             string? currentPath = FindPluginFiles(pluginId).FirstOrDefault();
 
             if (currentPath == null)
-                throw new FileNotFoundException($"找不到兼容性补丁：{pluginId}");
+                throw new FileNotFoundException(HostStrings.Format("patch.missing", pluginId));
 
             bool disabled = currentPath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase);
             if (enable != disabled)
@@ -273,7 +274,7 @@ public static class ModFixService
             try
             {
                 using var zip = ZipFile.OpenRead(archiveFilePath);
-                onProgress?.Invoke("正在安装兼容性补丁…", 65, 0, 0);
+                onProgress?.Invoke(HostStrings.Get("patch.installing"), 65, 0, 0);
                 lock (PluginMutationLock)
                 {
                     return InstallFixEntries(zip);
@@ -290,16 +291,16 @@ public static class ModFixService
         Directory.CreateDirectory(stageDir);
         try
         {
-            onProgress?.Invoke("正在解压兼容性补丁…", 30, 0, 0);
+            onProgress?.Invoke(HostStrings.Get("patch.extracting"), 30, 0, 0);
             ArchiveExtractor.ExtractSafe(archiveFilePath, stageDir, skipEntry: null, onProgress: (done, total) =>
             {
                 int pct = total > 0 ? 30 + (int)Math.Round(done * 50.0 / total) : 55;
                 string msg = total > 0
-                    ? $"正在解压兼容性补丁（{done} / {total}）…"
-                    : $"正在解压兼容性补丁（已解压 {done} 个）…";
+                    ? HostStrings.Format("patch.progress", done, total)
+                    : HostStrings.Format("patch.extracted", done);
                 onProgress?.Invoke(msg, Math.Clamp(pct, 30, 80), done, total);
             });
-            onProgress?.Invoke("正在写入兼容性补丁…", 88, 0, 0);
+            onProgress?.Invoke(HostStrings.Get("patch.writing"), 88, 0, 0);
             string tempZip = Path.Combine(PathsConfig.StagingDir, $"fix-repack-{Guid.NewGuid():N}.zip");
             try
             {
@@ -352,7 +353,7 @@ public static class ModFixService
             if (pluginTargets.TryGetValue(pluginId, out string? previous))
             {
                 if (!string.Equals(Path.GetDirectoryName(previous), targetDir, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"插件「{pluginId}」安装路径冲突：压缩包在不同目录包含同名 DLL。");
+                    throw new InvalidOperationException(HostStrings.Format("patch.duplicate", pluginId));
                 continue;
             }
 
@@ -381,7 +382,7 @@ public static class ModFixService
 
         int dllCount = pluginTargets.Count;
         if (dllCount == 0 && !File.Exists(Path.Combine(root, SharedLibName)))
-            throw new InvalidOperationException("压缩包内未找到任何兼容补丁 DLL");
+            throw new InvalidOperationException(HostStrings.Get("patch.noDll"));
 
         PathsConfig.AppendLauncherLog($"Imported {dllCount} ModFix plugin DLL(s) from archive");
         return dllCount;
@@ -402,7 +403,7 @@ public static class ModFixService
             if (!installedDir.Equals(targetDir, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
-                    $"插件「{pluginId}」安装路径冲突。旧版位于「{installedDir}」，新包目标为「{targetDir}」。请先卸载旧版再安装新版。");
+                    HostStrings.Format("patch.conflict", pluginId, installedDir, targetDir));
             }
 
             if (installedPath.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase))

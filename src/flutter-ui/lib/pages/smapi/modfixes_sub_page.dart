@@ -17,7 +17,7 @@ class _ModFixesSubPage extends StatefulWidget {
   State<_ModFixesSubPage> createState() => _ModFixesSubPageState();
 }
 
-class _ModFixesSubPageState extends State<_ModFixesSubPage> {
+class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<_ModFixesSubPage> {
   late List<ModFixPlugin> _fixes;
   StreamSubscription<NativeEvent>? _eventSub;
 
@@ -108,7 +108,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
           setState(() => _registry = reg);
           final latest = reg.plugins.where((p) => p.id.toLowerCase() == item.id.toLowerCase()).firstOrNull;
           if (latest != null && latest.status == 'up_to_date') {
-            widget.onToast('「${item.name}」已是最新版 (v${latest.version})');
+            widget.onToast(l10n.patchUpToDate(l10n.patchName(item.id, item.name), latest.version));
             return;
           }
         }
@@ -118,11 +118,12 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     setState(() => _downloadingPct[item.id] = 5);
     try {
       await LauncherApi.instance.smapi.installOnlineModFix(item.id);
-      widget.onToast(item.status == 'update_available' ? '已更新「${item.name}」' : '已安装「${item.name}」');
+      final name = l10n.patchName(item.id, item.name);
+      widget.onToast(item.status == 'update_available' ? l10n.updated(name) : l10n.patchInstalledMessage(name));
       await _reload();
       await _loadOnlineRegistry(force: false);
     } catch (e) {
-      widget.onToast('下载「${item.name}」失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotDownload(l10n.patchName(item.id, item.name), formatRpcError(e, l10n)));
     } finally {
       if (mounted) setState(() => _downloadingPct.remove(item.id));
     }
@@ -140,7 +141,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
         setState(() => _registry = reg);
       }
     } catch (e) {
-      widget.onToast('检查更新失败：${formatRpcError(e)}');
+      widget.onToast(l10n.updateCheckFailed(formatRpcError(e, l10n)));
       if (mounted) setState(() => _checkingUpdates = false);
       return;
     } finally {
@@ -150,23 +151,23 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     if (!mounted || reg == null) return;
     final updatable = reg.plugins.where((p) => p.installed && p.status == 'update_available').toList();
     if (updatable.isEmpty) {
-      widget.onToast('已安装的 ${_fixes.length} 个补丁均已是最新版本');
+      widget.onToast(l10n.allInstalledPatchesUpToDate(_fixes.length));
       return;
     }
 
     final lines = updatable
-        .map((p) => '· ${p.name.isNotEmpty ? p.name : p.id}：v${p.installedVersion} → v${p.version}')
+        .map((p) => '· ${l10n.patchName(p.id, p.name)}: v${p.installedVersion} → v${p.version}')
         .join('\n');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('发现 ${updatable.length} 个补丁可更新'),
+        title: Text(l10n.patchUpdateCount(updatable.length)),
         content: SingleChildScrollView(child: Text(lines)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('暂不更新')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.skipUpdate)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('立即更新 (${updatable.length})'),
+            child: Text(l10n.updateNowCount(updatable.length)),
           ),
         ],
       ),
@@ -190,13 +191,13 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
           okCount++;
         } catch (e) {
           widget.onToast(
-            '「${item.name}」${isUpdateOnly ? '更新' : '安装'}失败：${formatRpcError(e)}',
+            l10n.patchOperationFailed(l10n.patchName(item.id, item.name), isUpdateOnly ? l10n.update : l10n.install, formatRpcError(e, l10n)),
           );
         } finally {
           if (mounted) setState(() => _downloadingPct.remove(item.id));
         }
       }
-      widget.onToast('已完成 $okCount / ${targets.length} 个兼容性补丁${isUpdateOnly ? '更新' : '安装'}');
+      widget.onToast(l10n.patchBatchResult(okCount, targets.length, isUpdateOnly ? l10n.update : l10n.install));
       await _reload();
       await _loadOnlineRegistry(force: false);
     } finally {
@@ -227,7 +228,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       await LauncherApi.instance.smapi.toggleModFix(item.id, val);
       await widget.onRefresh();
     } catch (e) {
-      widget.onToast('切换插件失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotTogglePlugin(formatRpcError(e, l10n)));
       await _reload();
     }
   }
@@ -253,7 +254,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
           .toList();
       final hotReload = payload['hotReload'] == true || item.hotReload;
       if (schema.isEmpty) {
-        widget.onToast('此插件暂无可调整的配置项');
+        widget.onToast(l10n.noSettingsForThisPlugin);
         return;
       }
       await showModalBottomSheet<void>(
@@ -266,31 +267,31 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
           hotReload: hotReload,
           schema: schema,
           initialConfig: cfg,
-          onSaved: () => widget.onToast('已保存「${item.name}」设置'),
+          onSaved: () => widget.onToast(l10n.pluginSettingsSaved(l10n.patchName(item.id, item.name))),
           onError: widget.onToast,
         ),
       );
     } catch (e) {
-      widget.onToast('读取补丁设置失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotReadPatchSettings(formatRpcError(e, l10n)));
     }
   }
 
   Future<void> _deletePlugin(ModFixPlugin item) async {
-    final displayName = item.name.isNotEmpty ? item.name : item.id;
+    final displayName = l10n.patchName(item.id, item.name);
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('卸载兼容性补丁'),
-        content: Text('确定卸载「$displayName」吗？该插件的配置及关联数据（如快存备份或快捷键预设）也会一并清理，不会影响你的模组与主存档。'),
+        title: Text(l10n.uninstallPatch),
+        content: Text(l10n.uninstallPatchDetail(displayName)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: Theme.of(ctx).colorScheme.error,
               foregroundColor: Theme.of(ctx).colorScheme.onError,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('卸载'),
+            child: Text(l10n.uninstall),
           ),
         ],
       ),
@@ -299,10 +300,10 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.smapi.deleteModFix(item.id);
-      widget.onToast('已卸载「$displayName」');
+      widget.onToast(l10n.uninstalled(displayName));
       await _reload();
     } catch (e) {
-      widget.onToast('卸载失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotUninstall(formatRpcError(e, l10n)));
     }
   }
 
@@ -311,7 +312,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     try {
       await LauncherApi.instance.smapi.pickAndImportModFix();
     } catch (e) {
-      widget.onToast('无法打开文件选择器：${formatRpcError(e)}');
+      widget.onToast(l10n.cannotOpenFilePicker(formatRpcError(e, l10n)));
     }
   }
 
@@ -330,12 +331,15 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: const Text('兼容性补丁', style: TextStyle(fontWeight: FontWeight.w700)),
+          title: AutoMarqueeText(
+            l10n.patchesPageTitle,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
           actions: [
             if (_tab == 0 && _fixes.isNotEmpty) ...[
               HeaderActionButton(
                 icon: Icons.system_update_alt_rounded,
-                tooltip: '检查已安装补丁更新',
+                tooltip: l10n.checkForPatchUpdates,
                 showBadge: (_registry != null
                         ? _registry!.plugins.where((p) => p.installed && p.status == 'update_available').length
                         : widget.initialPluginUpdateCount) >
@@ -347,14 +351,14 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
             if (_tab == 1) ...[
               HeaderActionButton(
                 icon: Icons.refresh_rounded,
-                tooltip: '刷新在线列表',
+                tooltip: l10n.reloadCatalog,
                 onPressed: _loadingOnline ? null : () => _loadOnlineRegistry(force: true, refreshLocal: true),
               ),
               const SizedBox(width: 8),
             ],
             HeaderActionButton(
               icon: Icons.add_rounded,
-              tooltip: '本地导入补丁 ZIP',
+              tooltip: l10n.importPatchZip,
               onPressed: _importPlugin,
             ),
             const SizedBox(width: 14),
@@ -373,12 +377,12 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                       ButtonSegment(
                         value: 0,
                         icon: const Icon(Icons.inventory_2_outlined, size: 17),
-                        label: Text('已安装 (${_fixes.length})'),
+                        label: Text(l10n.installedCount(_fixes.length), maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
-                      const ButtonSegment(
+                      ButtonSegment(
                         value: 1,
                         icon: Icon(Icons.cloud_download_outlined, size: 17),
-                        label: Text('在线下载中心'),
+                        label: Text(l10n.catalog, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ),
                     ],
                     selected: {_tab},
@@ -397,22 +401,32 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
   }
 
   Widget _buildInstalledTab(ColorScheme cs) {
+    final hPad = Responsive.hPad(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     if (_fixes.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      return RefreshIndicator(
+        onRefresh: _reload,
+        child: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32 + bottomInset),
           children: [
-            const EmptyStateCard(
-              icon: Icons.build_circle_outlined,
-              title: '暂未安装兼容性补丁',
-              subtitle: '前往「在线下载中心」自由挑选需要的补丁，或点击右上角 + 号导入本地压缩包。',
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: () => _switchTab(1),
-              icon: const Icon(Icons.cloud_download_outlined, size: 18),
-              label: const Text('前往在线下载中心'),
+            ResponsiveCenter(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  EmptyStateCard(
+                    icon: Icons.build_circle_outlined,
+                    title: l10n.noPatchesInstalled,
+                    subtitle: l10n.noPatchesHint,
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: () => _switchTab(1),
+                    icon: const Icon(Icons.cloud_download_outlined, size: 18),
+                    label: Text(l10n.browseCatalog),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -423,7 +437,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       onRefresh: _reload,
       child: ListView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(Responsive.hPad(context), 4, Responsive.hPad(context), 36),
+        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 32 + bottomInset),
         children: [
           ResponsiveCenter(
             child: ResponsiveTwoColumn(
@@ -457,17 +471,13 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
     return Opacity(
       opacity: dimmed ? 0.72 : 1.0,
       child: GlassSurfaceCard(
-        borderRadius: 20,
-        padding: EdgeInsets.zero,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onToggleExpand,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+        borderRadius: 22,
+        padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+        onTap: onToggleExpand,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     LetterAvatar(letter: title, size: 38, active: active),
@@ -478,8 +488,8 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                         children: [
                           Text(
                             title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            maxLines: expanded ? null : 1,
+                            overflow: expanded ? null : TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
@@ -561,16 +571,14 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                   ),
               ],
             ),
-          ),
-        ),
       ),
     );
   }
 
   Widget _buildInstalledPluginCard(ColorScheme cs, ModFixPlugin f) {
-    final displayName = f.name.isNotEmpty ? f.name : f.id;
+    final displayName = l10n.patchName(f.id, f.name);
     final expanded = _expandedInstalled.contains(f.id);
-    final metaLine = 'v${f.version}${f.enabled ? '' : ' · 已关闭'}';
+    final metaLine = l10n.patchVersion(f.version, f.enabled ? '' : l10n.disabledSuffix);
 
     return _buildUnifiedPluginCard(
       cs: cs,
@@ -580,7 +588,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       active: f.enabled,
       dimmed: !f.enabled,
       expanded: expanded,
-      badgeLabel: f.configurable ? '可设置' : null,
+      badgeLabel: f.configurable ? l10n.configurable : null,
       onToggleExpand: () {
         LauncherApi.instance.haptic();
         setState(() {
@@ -594,8 +602,8 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Transform.scale(
-            scale: 0.84,
+          Semantics(
+            label: f.name,
             child: Switch(
               value: f.enabled,
               onChanged: (v) => _toggle(f, v),
@@ -634,7 +642,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       icon: const Icon(Icons.tune_rounded, size: 16),
-                      label: const Text('补丁设置', style: TextStyle(fontSize: 12.5)),
+                      label: Text(l10n.patchSettings, style: TextStyle(fontSize: 12.5)),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -650,7 +658,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   icon: const Icon(Icons.delete_outline_rounded, size: 16),
-                  label: const Text('卸载', style: TextStyle(fontSize: 12.5)),
+                  label: Text(l10n.uninstall, style: TextStyle(fontSize: 12.5)),
                 ),
               ],
             ),
@@ -662,34 +670,44 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
 
   Widget _buildOnlineTab(ColorScheme cs) {
     if (_loadingOnline && _registry == null) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             CircularProgressIndicator(),
             SizedBox(height: 12),
-            Text('正在获取在线补丁清单...'),
+            Text(l10n.loadingPatchCatalog),
           ],
         ),
       );
     }
 
+    final hPad = Responsive.hPad(context);
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     if (_onlineError != null && _registry == null) {
-      return Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      return RefreshIndicator(
+        onRefresh: () => _loadOnlineRegistry(force: true, refreshLocal: true),
+        child: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32 + bottomInset),
           children: [
-            EmptyStateCard(
-              icon: Icons.cloud_off_rounded,
-              title: '无法连接补丁仓库',
-              subtitle: _onlineError!,
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              onPressed: () => _loadOnlineRegistry(force: true),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('重试连接'),
+            ResponsiveCenter(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  EmptyStateCard(
+                    icon: Icons.cloud_off_rounded,
+                    title: l10n.cannotConnectToPatchRepository,
+                    subtitle: _onlineError!,
+                  ),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(
+                    onPressed: () => _loadOnlineRegistry(force: true),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: Text(l10n.reconnect),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -698,12 +716,20 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
 
     final reg = _registry;
     if (reg == null || reg.plugins.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(20),
-        child: EmptyStateCard(
-          icon: Icons.cloud_queue_rounded,
-          title: '在线清单暂无可用补丁',
-          subtitle: '请稍后下拉刷新重试。',
+      return RefreshIndicator(
+        onRefresh: () => _loadOnlineRegistry(force: true, refreshLocal: true),
+        child: ListView(
+          physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+          padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 32 + bottomInset),
+          children: [
+            ResponsiveCenter(
+              child: EmptyStateCard(
+                icon: Icons.cloud_queue_rounded,
+                title: l10n.noPatchesAvailable,
+                subtitle: l10n.pullDownToRefreshLater,
+              ),
+            ),
+          ],
         ),
       );
     }
@@ -715,7 +741,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
       onRefresh: () => _loadOnlineRegistry(force: true, refreshLocal: true),
       child: ListView(
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(Responsive.hPad(context), 4, Responsive.hPad(context), 36),
+        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 32 + bottomInset),
         children: [
           ResponsiveCenter(
             child: Column(
@@ -727,7 +753,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        '线路：${reg.activeMirrorName.isNotEmpty ? reg.activeMirrorName : '自动'} · ${reg.plugins.length} 个',
+                        l10n.patchSource(reg.activeMirrorName.isNotEmpty ? reg.activeMirrorName : l10n.automatic, reg.plugins.length),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
@@ -743,7 +769,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.system_update_alt_rounded, size: 16),
-                        label: Text(_batchInstalling ? '更新中...' : '一键更新 (${updatableList.length})'),
+                        label: Text(_batchInstalling ? l10n.updating : l10n.updatePatchCount(updatableList.length)),
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -759,7 +785,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.download_for_offline_outlined, size: 16),
-                        label: Text(_batchInstalling ? '安装中...' : '全部安装 (${missingList.length})'),
+                        label: Text(_batchInstalling ? l10n.installing : l10n.installAllCount(missingList.length)),
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -820,7 +846,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
             Icon(Icons.check_rounded, size: 14, color: cs.onSurfaceVariant),
             const SizedBox(width: 3),
             Text(
-              '已安装',
+              l10n.installed,
               style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
             ),
           ],
@@ -834,7 +860,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        child: const Text('更新', style: TextStyle(fontSize: 12.5)),
+        child: Text(l10n.update, style: TextStyle(fontSize: 12.5)),
       );
     } else {
       trailing = FilledButton.tonal(
@@ -844,13 +870,13 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> {
           minimumSize: Size.zero,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
-        child: const Text('下载', style: TextStyle(fontSize: 12.5)),
+        child: Text(l10n.downloadPatch, style: TextStyle(fontSize: 12.5)),
       );
     }
 
     return _buildUnifiedPluginCard(
       cs: cs,
-      title: item.name.isNotEmpty ? item.name : item.id,
+      title: l10n.patchName(item.id, item.name),
       metaLine: metaLine,
       description: item.description,
       active: item.installed,

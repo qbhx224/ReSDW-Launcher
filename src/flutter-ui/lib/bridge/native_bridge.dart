@@ -2,7 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/services.dart';
 
-String formatRpcError(Object error) => switch (error) {
+import '../l10n/l10n.dart';
+
+/// Defer translating validation errors until the UI displays them.
+class RpcResponseError extends FormatException {
+  final String Function(AppLocalizations) localize;
+
+  const RpcResponseError(this.localize) : super('Invalid RPC response');
+}
+
+String formatRpcError(Object error, [AppLocalizations? l10n]) => switch (error) {
+  RpcResponseError(:final localize) when l10n != null => localize(l10n),
   PlatformException(:final message, :final code) =>
     message != null && message.trim().isNotEmpty ? message : code,
   FormatException(:final message) => message,
@@ -18,16 +28,16 @@ class NativeEvent {
   String get message => (payload['message'] ?? '').toString();
 }
 
-int requireRpcCount(Object? response, String field, String action) {
+int requireRpcCount(Object? response, String field, String Function(AppLocalizations) action) {
   if (response is! Map || response['ok'] != true) {
-    throw FormatException('$action回包无效：服务未确认操作成功');
+    throw RpcResponseError((l10n) => l10n.rpcNotConfirmed(action(l10n)));
   }
   final value = response[field];
   if (value is num && value.isFinite && value >= 0) {
     final count = value.toInt();
     if (count == value) return count;
   }
-  throw FormatException('$action回包无效：$field 必须是非负整数');
+  throw RpcResponseError((l10n) => l10n.rpcInvalidCount(action(l10n), field));
 }
 
 class NativeBridge {

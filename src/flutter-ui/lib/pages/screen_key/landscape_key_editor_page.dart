@@ -15,7 +15,7 @@ class _LandscapeKeyEditorPage extends StatefulWidget {
   State<_LandscapeKeyEditorPage> createState() => _LandscapeKeyEditorPageState();
 }
 
-class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
+class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> with LocalizedState<_LandscapeKeyEditorPage> {
   late Map<String, dynamic> _config;
   Map<String, dynamic>? _preset;
   String? _selectedId;
@@ -71,7 +71,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
     try {
       await LauncherApi.instance.screenKey.savePreset(_preset!);
     } catch (e) {
-      widget.onToast('保存按键位置失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotSavePositions(formatRpcError(e, l10n)));
     }
   }
 
@@ -79,7 +79,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
     try {
       await LauncherApi.instance.screenKey.saveConfig(_config);
     } catch (e) {
-      widget.onToast('保存按键设置失败：${formatRpcError(e)}');
+      widget.onToast(l10n.couldNotSaveKeys(formatRpcError(e, l10n)));
     }
   }
 
@@ -124,7 +124,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
 
   Future<void> _addButton() async {
     if (_preset == null) {
-      widget.onToast('当前没有可编辑的方案');
+      widget.onToast(l10n.noEditableProfile);
       return;
     }
     final res = await _showButtonEditor(context);
@@ -137,7 +137,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
     buttons.add(b);
     _setLocalButtons(buttons);
     await _savePreset();
-    widget.onToast('已添加按键，拖动即可调整位置');
+    widget.onToast(l10n.keyAddedDragToMoveIt);
   }
 
   Future<void> _editButton(Map<String, dynamic> b) async {
@@ -182,7 +182,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
     final scale = ((_config['GlobalScale'] as num?)?.toDouble() ?? 1.0).clamp(0.4, 2.0);
     final shape = (_config['ButtonShape'] ?? 'rounded').toString();
     final buttons = _buttons;
-    final presetName = (_preset?['Name'] ?? '当前方案').toString();
+    final presetName = (_preset?['Name'] ?? l10n.activeProfile).toString();
 
     return PopScope(
       canPop: false,
@@ -315,8 +315,8 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                const Text(
-                                  '拖动调整位置 · 点一下编辑按键',
+                                Text(
+                                  l10n.dragToMoveTapToEdit,
                                   style: TextStyle(color: Colors.white70, fontSize: 10.5),
                                 ),
                               ],
@@ -325,7 +325,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
                             FilledButton.tonalIcon(
                               onPressed: _addButton,
                               icon: const Icon(Icons.add_rounded, size: 18),
-                              label: const Text('添加按键'),
+                              label: Text(l10n.addKey),
                               style: FilledButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -335,7 +335,7 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> {
                             FilledButton.icon(
                               onPressed: _finish,
                               icon: const Icon(Icons.check_rounded, size: 18),
-                              label: const Text('完成'),
+                              label: Text(l10n.done),
                               style: FilledButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
                                 padding: const EdgeInsets.symmetric(horizontal: 14),

@@ -110,7 +110,7 @@ class LogAnalysisResult {
     final effectiveLines = parsedLines.isNotEmpty
         ? parsedLines
         : (filteredText.isEmpty
-            ? const <LogLine>[LogLine(text: '(暂无匹配的日志记录)', level: 'info')]
+            ? const <LogLine>[]
             : filteredText.split('\n').map((t) => LogLine(text: t, level: 'info')).toList());
     return LogAnalysisResult(
       lines: effectiveLines,
@@ -254,7 +254,7 @@ class SystemApi {
     if (res is Map) {
       return AiDiagnosisResult.fromJson(Map<String, dynamic>.from(res));
     }
-    throw Exception('AI 诊断返回了无效结果');
+    throw RpcResponseError((l10n) => l10n.invalidAiDiagnosis);
   }
 
   Future<List<String>> fetchAiModels({required String baseUrl, String? apiKey}) async {
@@ -298,7 +298,7 @@ class SystemApi {
         fallbackUrl: (res['fallbackUrl'] ?? '').toString(),
       );
     }
-    throw StateError('启动器更新响应格式异常');
+    throw RpcResponseError((l10n) => l10n.invalidUpdateResponse);
   }
 
   Future<({bool needsPermission, String apkPath})> installDownloadedLauncherApk(String apkPath) async {
@@ -309,7 +309,7 @@ class SystemApi {
         apkPath: (res['apkPath'] ?? apkPath).toString(),
       );
     }
-    throw StateError('安装包调起响应格式异常');
+    throw RpcResponseError((l10n) => l10n.invalidInstallerResponse);
   }
 
   Future<void> syncSystemBars({required bool isDark, required String background}) async {

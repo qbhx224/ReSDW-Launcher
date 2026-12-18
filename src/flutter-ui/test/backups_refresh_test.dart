@@ -58,7 +58,7 @@ void main() {
         await tester.pumpWidget(
           ReSdwApp(
             initialBootstrap: BootstrapState.fromJson({
-              'settings': {'onboardingCompleted': true},
+              'settings': {'onboardingCompleted': true, 'language': 'zh_Hans'},
               'snapshot': {'status': status, 'backups': backups},
               'isLive': true,
             }),
@@ -93,7 +93,7 @@ void main() {
         if (!restore) {
           expect(find.text('还没有备份记录'), findsOneWidget);
           requests.clear();
-          await tester.pageBack();
+          await tester.tap(find.byType(BackButton));
           await tester.pumpAndSettle();
           expect(find.textContaining('暂无备份'), findsOneWidget);
           await tester.tap(find.text('备份管理'));

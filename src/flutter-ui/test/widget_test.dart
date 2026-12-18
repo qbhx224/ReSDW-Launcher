@@ -39,7 +39,7 @@ void main() {
               case 'getLauncherSnapshot':
                 return snapshot.future;
               case 'getSettings':
-                return '{"onboardingCompleted":true}';
+                return '{"onboardingCompleted":true,"language":"zh_Hans"}';
               case 'listBackups':
                 return '[]';
               default:
@@ -86,6 +86,11 @@ void main() {
         expect(
             requests.where((method) => method == 'getLauncherSnapshot'), hasLength(1));
         expect(requests, containsAll(['listBackups', 'getDiagnostics']));
+        final loc = MaterialLocalizations.of(tester.element(find.byType(StartPage)));
+        expect(loc.copyButtonLabel, '复制');
+        expect(loc.cutButtonLabel, '剪切');
+        expect(loc.pasteButtonLabel, '粘贴');
+        expect(loc.selectAllButtonLabel, '全选');
       },
     );
   }

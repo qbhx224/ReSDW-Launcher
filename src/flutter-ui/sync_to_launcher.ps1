@@ -72,6 +72,8 @@ if (-not ($SkipFlutterBuild -and $SkipChecks)) {
         if (-not (Test-Path -LiteralPath '.dart_tool\package_config.json' -PathType Leaf)) {
             Invoke-Flutter @('pub', 'get')
         }
+        New-Item -ItemType Directory -Force -Path 'build' | Out-Null
+        Invoke-Flutter @('gen-l10n')
         if (-not $SkipChecks) {
             Invoke-Flutter @('analyze')
             Invoke-Flutter @('test')

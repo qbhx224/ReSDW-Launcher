@@ -2,6 +2,7 @@ using System.IO.Compression;
 using SharpCompress.Archives;
 using SharpCompress.Archives.Rar;
 using SharpCompress.Common;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -60,8 +61,8 @@ public static class ArchiveExtractor
         }
 
         // Surface explicit user-facing errors from Rust (encrypted/multipart RAR or ZipSlip) immediately
-        if (!string.IsNullOrWhiteSpace(rustError) && IsTerminalArchiveError(rustError))
-            throw new InvalidOperationException(rustError);
+        if (NativeErrorMessage(rustError) is { } message)
+            throw new InvalidOperationException(message);
 
         if (IsRarFile(archivePath))
             return ExtractRarSafe(archivePath, outDir, skipEntry, onProgress);
@@ -79,10 +80,15 @@ public static class ArchiveExtractor
         return ExtractSharpCompressSafe(archivePath, outDir, skipEntry, onProgress);
     }
 
-    private static bool IsTerminalArchiveError(string error) =>
-        error.Contains("已加密", StringComparison.Ordinal)
-        || error.Contains("分卷", StringComparison.Ordinal)
-        || error.Contains("Blocked unsafe archive path", StringComparison.OrdinalIgnoreCase);
+    internal static string? NativeErrorMessage(string? error)
+    {
+        // These markers are part of the existing native archive error protocol.
+        if (error == null) return null;
+        if (error.Contains("已加密", StringComparison.Ordinal)) return HostStrings.Get("archive.encryptedRar");
+        if (error.Contains("分卷", StringComparison.Ordinal)) return HostStrings.Get("archive.multipart");
+        return error.Contains("Blocked unsafe archive path", StringComparison.OrdinalIgnoreCase)
+            ? HostStrings.Get("archive.unsafe") : null;
+    }
 
     public static bool TryInspectRarEntries(
         string archivePath,
@@ -102,14 +108,14 @@ public static class ArchiveExtractor
         {
             using var archive = RarArchive.OpenArchive(archivePath);
             if (archive.IsMultipartVolume())
-                throw new InvalidOperationException("暂不支持分卷 RAR 压缩包（如 .part1.rar），请先合并或重新打包为单个压缩包后再导入。");
+                throw new InvalidOperationException(HostStrings.Get("archive.multipart"));
 
             foreach (var entry in archive.Entries)
             {
                 if (entry.IsDirectory || string.IsNullOrWhiteSpace(entry.Key))
                     continue;
                 if (entry.IsEncrypted)
-                    throw new InvalidOperationException("此 RAR 压缩包已加密，请先取消密码后再导入。");
+                    throw new InvalidOperationException(HostStrings.Get("archive.encryptedRar"));
 
                 string rel = entry.Key.Replace('\\', '/').TrimStart('/');
                 if (string.IsNullOrWhiteSpace(rel))
@@ -148,7 +154,7 @@ public static class ArchiveExtractor
         }
         catch (CryptographicException ex)
         {
-            throw new InvalidOperationException("此 RAR 压缩包已加密，请先取消密码后再导入。", ex);
+            throw new InvalidOperationException(HostStrings.Get("archive.encryptedRar"), ex);
         }
         catch (InvalidOperationException)
         {
@@ -202,13 +208,13 @@ public static class ArchiveExtractor
         {
             using var archive = RarArchive.OpenArchive(archivePath);
             if (archive.IsMultipartVolume())
-                throw new InvalidOperationException("暂不支持分卷 RAR 压缩包（如 .part1.rar），请先合并或重新打包为单个压缩包后再导入。");
+                throw new InvalidOperationException(HostStrings.Get("archive.multipart"));
 
             return ExtractSharpCompressArchive(archive, outDir, skipEntry, onProgress);
         }
         catch (CryptographicException ex)
         {
-            throw new InvalidOperationException("此 RAR 压缩包已加密，请先取消密码后再导入。", ex);
+            throw new InvalidOperationException(HostStrings.Get("archive.encryptedRar"), ex);
         }
     }
 
@@ -225,7 +231,7 @@ public static class ArchiveExtractor
         }
         catch (CryptographicException ex)
         {
-            throw new InvalidOperationException("此压缩包已加密，请先取消密码后再导入。", ex);
+            throw new InvalidOperationException(HostStrings.Get("archive.encrypted"), ex);
         }
     }
 
@@ -246,7 +252,7 @@ public static class ArchiveExtractor
         foreach (var entry in entries)
         {
             if (entry.IsEncrypted)
-                throw new InvalidOperationException("此压缩包已加密，请先取消密码后再导入。");
+                throw new InvalidOperationException(HostStrings.Get("archive.encrypted"));
 
             string rel = entry.Key!.Replace('\\', '/').TrimStart('/');
             if (string.IsNullOrWhiteSpace(rel) || skipEntry?.Invoke(rel) == true)

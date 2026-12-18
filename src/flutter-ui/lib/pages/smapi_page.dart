@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api/launcher_api.dart';
+import '../l10n/l10n.dart';
 import '../models/models.dart';
 import '../theme/palettes.dart';
 import '../utils/formatters.dart';
@@ -22,7 +23,7 @@ class SmapiPage extends StatelessWidget {
   final String latestSmapiVersion;
   final int pluginUpdateCount;
   final Future<void> Function() onRefresh;
-  final Future<void> Function(LauncherSettings updated) onSaveSettings;
+  final SaveSettings onSaveSettings;
   final void Function(String msg) onToast;
   final ValueChanged<String> onViewMod;
 
@@ -42,16 +43,17 @@ class SmapiPage extends StatelessWidget {
   });
 
   Future<void> _resetClone(BuildContext context) async {
+    final l10n = context.l10n;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('重新准备游戏文件'),
-        content: const Text(
-          '将重新提取游戏本体文件并重建运行缓存，适合解决更新游戏后进不去或文件异常的情况。你的模组和存档完全不会丢失。',
+        title: Text(l10n.rebuildGameFiles),
+        content: Text(
+          l10n.rebuildGameDetail,
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('确认修复')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.repairNow)),
         ],
       ),
     );
@@ -59,10 +61,10 @@ class SmapiPage extends StatelessWidget {
     LauncherApi.instance.haptic('confirm');
     try {
       await LauncherApi.instance.system.resetCloneState();
-      onToast('已重置完成，下次启动游戏时会自动重新准备');
+      onToast(l10n.rebuildGameScheduled);
       await onRefresh();
     } catch (e) {
-      onToast('操作失败：${formatRpcError(e)}');
+      onToast(l10n.actionFailed(formatRpcError(e, l10n)));
     }
   }
 
@@ -100,14 +102,13 @@ class SmapiPage extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (screenKeyPlugin != null) ...[
-          _HubTile(
+          HubNavigationTile(
             icon: Icons.keyboard_alt_outlined,
             iconBg: cs.primaryContainer,
-            iconFg: cs.onPrimaryContainer,
-            title: screenKeyPlugin.name.isNotEmpty ? screenKeyPlugin.name : '屏幕快捷键',
-            subtitle: '自定义游戏内悬浮按键与预设方案',
+            iconColor: cs.onPrimaryContainer,
+            title: context.l10n.onScreenKeys,
+            subtitle: context.l10n.screenKeysSubtitle,
             onTap: () {
-              LauncherApi.instance.haptic();
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => ScreenKeyPage(onToast: onToast),
@@ -117,17 +118,16 @@ class SmapiPage extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        _HubTile(
+        HubNavigationTile(
           icon: Icons.build_circle_outlined,
           iconBg: cs.secondaryContainer,
-          iconFg: cs.onSecondaryContainer,
-          title: '兼容性补丁',
+          iconColor: cs.onSecondaryContainer,
+          title: context.l10n.compatibilityPatches,
           subtitle: modFixes.isEmpty
-              ? '前往下载中心挑选或导入兼容性补丁'
-              : '已开启 $enabledFixes / ${modFixes.length} 个 · 支持在线下载',
+              ? context.l10n.downloadOrImportCompatibilityPatches
+              : context.l10n.patchesSubtitle(enabledFixes, modFixes.length),
           showBadge: pluginUpdateCount > 0,
           onTap: () {
-            LauncherApi.instance.haptic();
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => _ModFixesSubPage(
@@ -141,14 +141,13 @@ class SmapiPage extends StatelessWidget {
           },
         ),
         const SizedBox(height: 10),
-        _HubTile(
+        HubNavigationTile(
           icon: Icons.tune_rounded,
           iconBg: cs.secondaryContainer,
-          iconFg: cs.onSecondaryContainer,
-          title: '流畅度与兼容设置',
-          subtitle: '防卡顿优化、启动检查与机型适配',
+          iconColor: cs.onSecondaryContainer,
+          title: context.l10n.performanceAndCompatibility,
+          subtitle: context.l10n.performanceSubtitle,
           onTap: () {
-            LauncherApi.instance.haptic();
             Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => _RuntimePatchesSubPage(
@@ -160,16 +159,15 @@ class SmapiPage extends StatelessWidget {
           },
         ),
         const SizedBox(height: 10),
-        _HubTile(
+        HubNavigationTile(
           icon: Icons.article_outlined,
           iconBg: errCount > 0 ? cs.errorContainer : cs.tertiaryContainer,
-          iconFg: errCount > 0 ? cs.onErrorContainer : cs.onTertiaryContainer,
-          title: '运行日志与排错',
+          iconColor: errCount > 0 ? cs.onErrorContainer : cs.onTertiaryContainer,
+          title: context.l10n.logsAndTroubleshooting,
           subtitle: errCount > 0 || warnCount > 0
-              ? '发现 $errCount 条错误 · $warnCount 条提醒'
-              : '查看运行记录，闪退时可一键求助',
+              ? context.l10n.diagnosticCounts(errCount, warnCount)
+              : context.l10n.logSubtitle,
           onTap: () async {
-            LauncherApi.instance.haptic();
             final route = MaterialPageRoute<String>(
               builder: (logsContext) => _LogsSubPage(
                 initialDiag: diag,
@@ -220,85 +218,14 @@ class SmapiPage extends StatelessWidget {
           right: 0,
           child: PinnedBlurHeader(
             child: ResponsiveCenter(
-              child: const ScreenHeader(
+              child: ScreenHeader(
                 title: 'SMAPI',
-                subtitle: '兼容性补丁、运行选项与问题排查',
+                subtitle: context.l10n.smapiSubtitle,
               ),
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-
-class _HubTile extends StatelessWidget {
-  final IconData icon;
-  final Color iconBg;
-  final Color iconFg;
-  final String title;
-  final String subtitle;
-  final bool showBadge;
-  final VoidCallback onTap;
-
-  const _HubTile({
-    required this.icon,
-    required this.iconBg,
-    required this.iconFg,
-    required this.title,
-    required this.subtitle,
-    this.showBadge = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return GlassSurfaceCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: iconBg,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: Icon(icon, color: iconFg, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-          if (showBadge) ...[
-            Container(
-              width: 8,
-              height: 8,
-              margin: const EdgeInsets.only(right: 6),
-              decoration: BoxDecoration(
-                color: cs.error,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ],
-          Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
-        ],
-      ),
     );
   }
 }
@@ -318,6 +245,8 @@ class _Pill extends StatelessWidget {
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: fg),
       ),
     );

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:resdw_flutter_ui/l10n/l10n.dart';
 import 'package:resdw_flutter_ui/models/models.dart';
 import 'package:resdw_flutter_ui/pages/mods_page.dart';
 
@@ -172,7 +173,11 @@ Widget _page(List<ModItem> mods, {
   String initialFilter = 'all',
   Future<void> Function()? onModsChanged,
   void Function(String)? onToast,
-}) => MaterialApp(home: Scaffold(body: ModsPage(
+}) => MaterialApp(
+        locale: const Locale('zh'),
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: Scaffold(body: ModsPage(
   mods: mods,
   initialFilter: initialFilter,
   onRefresh: () async {},

@@ -44,7 +44,7 @@ class _StardewHudBackdrop extends StatelessWidget {
             CustomPaint(painter: _GridPainter(Colors.white.withValues(alpha: 0.05))),
             Center(
               child: Text(
-                enabled ? '空白处为可自由摆放按键的游戏画面' : '屏幕快捷键已关闭',
+                enabled ? context.l10n.placeKeysInTheEmptyArea : context.l10n.onScreenKeysOff,
                 style: TextStyle(fontSize: fs, color: Colors.white.withValues(alpha: 0.28)),
               ),
             ),
@@ -79,7 +79,7 @@ class _StardewHudBackdrop extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 3),
                       child: Text(
-                        '物品栏',
+                        context.l10n.inventory,
                         style: TextStyle(
                           fontSize: fs * 0.82,
                           fontWeight: FontWeight.w700,
@@ -105,14 +105,14 @@ class _StardewHudBackdrop extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: large
                         ? [
-                            Text('时间 · 日期 · 金币',
+                            Text(context.l10n.timeDateGold,
                                 maxLines: 1,
                                 overflow: TextOverflow.clip,
                                 style: TextStyle(
                                     fontSize: fs * 0.82,
                                     fontWeight: FontWeight.w700,
                                     color: parchmentDark)),
-                            Text('星期二 2日   上午 6:40',
+                            Text(context.l10n.hudTimeExample,
                                 maxLines: 1,
                                 overflow: TextOverflow.clip,
                                 style: TextStyle(fontSize: fs * 0.84, color: parchmentDark)),
@@ -125,7 +125,7 @@ class _StardewHudBackdrop extends StatelessWidget {
                             FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
-                              child: Text('时间 · 日期',
+                              child: Text(context.l10n.timeDate,
                                   maxLines: 1,
                                   style: TextStyle(
                                       fontSize: fs * 0.82,
@@ -154,7 +154,7 @@ class _StardewHudBackdrop extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final label in const ['任务', '菜单'])
+                  for (final label in [context.l10n.quests, context.l10n.menu])
                     Padding(
                       padding: const EdgeInsets.only(left: 5),
                       child: SizedBox(
@@ -217,7 +217,7 @@ class _StardewHudBackdrop extends StatelessWidget {
             Positioned(
               right: w * 0.058,
               bottom: h * 0.05,
-              child: Text('体力条',
+              child: Text(context.l10n.energy,
                   style: TextStyle(fontSize: fs * 0.8, color: Colors.white.withValues(alpha: 0.5))),
             ),
           ],

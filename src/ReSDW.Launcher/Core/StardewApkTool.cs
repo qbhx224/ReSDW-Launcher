@@ -3,6 +3,7 @@ using Android.App;
 using Android.Content.PM;
 using Android.OS;
 using Newtonsoft.Json;
+using ReSDW.Launcher.Localization;
 
 namespace ReSDW.Launcher.Core;
 
@@ -82,13 +83,13 @@ public static class StardewApkTool
 
     private static string BuildUnsupportedMessage(ApkProbe probe) => GetUnsupportedReason(probe) switch
     {
-        "not_installed" => "未检测到《星露谷物语》，请先安装游戏本体",
-        "not_64bit_device" => "当前设备/进程非 64 位（arm64-v8a），暂不支持启动 SMAPI",
-        "version_too_old" => $"当前星露谷版本 ({probe.VersionString}) 过旧，请更新至 {MinSupportedVersion} 及以上",
-        "apk_unreadable" => $"检测到星露谷 {probe.VersionString}，但无法读取游戏安装包内容，请重新安装游戏本体后重试",
-        "missing_arm64_32bit" => $"检测到星露谷 {probe.VersionString} 为 32 位（armeabi-v7a）安装包，请重新安装 64 位（arm64-v8a）完整安装包",
-        "missing_arm64" => $"检测到星露谷 {probe.VersionString} 缺少 64 位（arm64-v8a）分包，请使用分包安装器完整安装 APKS / XAPK",
-        "missing_content" => $"检测到星露谷 {probe.VersionString} 缺少游戏资源分包（Content），请重新完整安装游戏本体",
+        "not_installed" => HostStrings.Get("game.notInstalled"),
+        "not_64bit_device" => HostStrings.Get("game.unsupported"),
+        "version_too_old" => HostStrings.Format("game.update", probe.VersionString, MinSupportedVersion),
+        "apk_unreadable" => HostStrings.Format("game.unreadable", probe.VersionString),
+        "missing_arm64_32bit" => HostStrings.Format("game.wrongAbi", probe.VersionString),
+        "missing_arm64" => HostStrings.Format("game.splitMissing", probe.VersionString),
+        "missing_content" => HostStrings.Format("game.assetsMissing", probe.VersionString),
         _ => string.Empty
     };
 
@@ -106,7 +107,7 @@ public static class StardewApkTool
             probe = _lastProbe = ProbeLocked(saveDiskCache: false);
 
         if (probe.BaseApkPath == null)
-            throw new InvalidOperationException("未检测到《星露谷物语》，请先安装游戏本体");
+            throw new InvalidOperationException(HostStrings.Get("game.notInstalled"));
         if (!IsSupported(probe))
             throw new InvalidOperationException(BuildUnsupportedMessage(probe));
     }
