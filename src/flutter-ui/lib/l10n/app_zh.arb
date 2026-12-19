@@ -911,8 +911,8 @@
   "privacyIdentity": "任何个人身份信息、账号密码或联系方式",
   "privacyDevice": "手机唯一标识、定位信息、使用行为统计或广告数据",
   "storageAndNetworkAccess": "安全与联网说明",
-  "privacyStorage": "所有模组、存档与设置仅保存在本机应用空间内，不会上传至服务器",
-  "networkUsage": "游玩与本地管理均可离线使用；仅在下载或更新 SMAPI 与补丁、线路测速，或你主动使用 AI 排错时才会访问网络",
+  "privacyStorage": "模组、存档、偏好与你填写的 AI 密钥均保存在本机私有空间，不会自动上传至服务器；仅在你主动使用 AI 排错或异地联机时才发送必要数据",
+  "networkUsage": "日常游玩与本地管理均可离线使用；启动时会静默检查版本更新，其余仅在下载 SMAPI 与补丁、线路测速、检查 Mod 更新，或你主动使用 AI 排错与异地联机时访问网络",
   "gameRequirements": "游戏本体说明",
   "gameFilesNotice": "本启动器仅用于加载和管理模组，不包含任何游戏本体文件",
   "installGameNotice": "开始游玩前，请确保手机已安装受支持版本的《星露谷物语》",
@@ -1523,7 +1523,7 @@
       }
     }
   },
-  "reportReady": "已生成测试诊断包，请选择分享目标",
+  "reportReady": "已生成诊断包，请选择分享目标",
   "couldNotExportReport": "导出诊断包失败：{error}",
   "@couldNotExportReport": {
     "placeholders": {
@@ -1603,16 +1603,16 @@
     }
   },
   "authorRole": "ReSDW Launcher 设计与开发维护",
-  "qqBetaGroup": "QQ 测试交流群",
-  "betaGroupHint": "点击直达加群 · 获取测试通知与问题反馈",
+  "qqBetaGroup": "QQ 交流群",
+  "betaGroupHint": "点击直达加群 · 交流玩法与问题反馈",
   "qqGroupLink": "QQ 群链接",
   "copyInviteLink": "复制加群链接",
-  "githubHint": "github.com/qbhx224 · 1.0 正式版将开源发布",
-  "githubProfile": "GitHub 主页",
+  "githubHint": "开源项目仓库 · GPLv3 协议",
+  "githubProfile": "GitHub 仓库",
   "feedbackAndDiagnostics": "问题反馈与诊断",
-  "diagnosticsHint": "测试中遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要直接发到测试群。",
+  "diagnosticsHint": "遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要，方便在交流群或 GitHub Issues 反馈。",
   "preparingReport": "正在打包诊断信息...",
-  "exportDiagnosticReport": "一键导出测试诊断包",
+  "exportDiagnosticReport": "一键导出诊断包",
   "credits": "鸣谢",
   "creditsDetail": "• Pathoschild SMAPI 与安卓移植社区\n• SMAPI-Android 与兼容性补丁\n• Flutter、.NET 与 Rust 开源生态",
   "manageSaveAndModBackups": "管理存档与模组备份",
@@ -2793,5 +2793,35 @@
   "coopSelfHostTitle": "自建 EasyTier 节点指南",
   "coopSelfHostBody": "准备一台带公网 IP 的云服务器（1核1G即可），安全组放行 TCP/UDP 11010 端口后运行下方 Docker 命令：\n\n启动后在自定义节点中填入：\ntcp://你的服务器IP或域名:11010\n\n若需穿透严格校园网/公司网，可用 Nginx/Caddy 反代为 wss://你的域名:443。",
   "coopCopyCommand": "复制 Docker 命令",
-  "coopCommandCopied": "已复制 Docker 命令"
+  "coopCommandCopied": "已复制 Docker 命令",
+  "supportDevelopment": "支持开发",
+  "supportDevelopmentHint": "自愿赞赏 · 支付宝直达或微信赞赏码",
+  "donateSubtitle": "ReSDW 永久免费开源，欢迎自愿请作者喝杯咖啡",
+  "donateAlipay": "支付宝",
+  "donateWeChat": "微信赞赏",
+  "donateAlipayHint": "点击下方按钮直接调起支付宝付款，或保存二维码扫码",
+  "donateWeChatHint": "点击下方按钮自动保存赞赏码到相册并打开微信扫一扫，选择相册第 1 张即可",
+  "donateOpenAlipay": "打开支付宝打赏",
+  "donateSaveAndOpenWeChat": "保存并打开微信扫一扫",
+  "donateSaveQr": "保存二维码",
+  "donateAlipayOpened": "正在打开支付宝...",
+  "donateAlipayFallback": "未检测到支付宝，已改用浏览器打开",
+  "donateWeChatOpened": "赞赏码已保存到相册，请在扫一扫中选择相册第 1 张",
+  "donateWeChatSavedOnly": "赞赏码已保存到相册，未检测到微信请手动打开扫一扫",
+  "donateQrSaved": "二维码已保存到系统相册（Pictures/ReSDW）",
+  "donateActionFailed": "操作失败：{error}",
+  "@donateActionFailed": {
+    "placeholders": {
+      "error": {
+        "type": "Object"
+      }
+    }
+  },
+  "donateDisclaimer": "本软件永久免费开源，无任何付费功能限制；请认准官方渠道，谨防二次打包替换收款码。",
+  "v100MilestoneTitle": "v1.0.0 正式版发布与开源",
+  "v100MilestoneNotes": "启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。",
+  "v100OnboardingPrivacyTitle": "引导页与隐私说明完善",
+  "v100OnboardingPrivacyNotes": "引导页第 1 页语言切换移至右上角按钮并移除第 3 页重复语言设置；隐私告示同步补全更新检查、AI 排错与异地联机的真实联网说明。",
+  "v100CommunitySupportTitle": "关于页与自愿赞赏",
+  "v100CommunitySupportNotes": "关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。"
 }

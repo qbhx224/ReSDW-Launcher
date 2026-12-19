@@ -22,6 +22,8 @@
         <package android:name="com.chucklefish.stardewvalleysamsung" />
         <package android:name="com.larus.nova" />
         <package android:name="com.deepseek.chat" />
+        <package android:name="com.eg.android.AlipayGphone" />
+        <package android:name="com.tencent.mm" />
     </queries>
 
     <application

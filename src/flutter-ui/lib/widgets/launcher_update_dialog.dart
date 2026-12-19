@@ -6,10 +6,11 @@ import '../models/models.dart';
 import '../utils/formatters.dart';
 
 const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
-const String kAuthorGithubUrl = 'https://github.com/qbhx224';
+const String kAuthorGithubUrl = 'https://github.com/qbhx224/ReSDW-Launcher';
+const String kAlipayDonateQrUrl = 'https://qr.alipay.com/fkx16197prisiqogiooyhf9';
 
-const String kCurrentReleaseVersion = '0.9.0-beta.9';
-const String kCurrentReleaseDate = '2026-12-18';
+const String kCurrentReleaseVersion = '1.0.0';
+const String kCurrentReleaseDate = '2026-12-19';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -35,6 +36,25 @@ class ReleaseChangelogEntry {
 }
 
 List<ReleaseChangelogEntry> _releaseChangelogs(AppLocalizations l10n) => [
+  ReleaseChangelogEntry(
+    version: '1.0.0',
+    date: '2026-12-19',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v100MilestoneTitle,
+        detail: l10n.v100MilestoneNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v100OnboardingPrivacyTitle,
+        detail: l10n.v100OnboardingPrivacyNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v100CommunitySupportTitle,
+        detail: l10n.v100CommunitySupportNotes,
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '0.9.0-beta.9',
     date: '2026-12-18',
@@ -268,11 +288,6 @@ List<ReleaseChangelogEntry> _releaseChangelogs(AppLocalizations l10n) => [
   ),
 ];
 
-List<String> _releaseNotes(AppLocalizations l10n) => [
-  l10n.betaRequirements,
-  l10n.betaBackupNote,
-];
-
 final RegExp _leadingBulletRe = RegExp(r'^[\s•·\-\*]+');
 
 ReleaseChangelogEntry resolveReleaseChangelog({
@@ -445,20 +460,6 @@ Future<void> showCurrentChangelogDialog(
                   ),
                 ),
               ],
-              const Divider(height: 18),
-              Text(
-                l10n.beforeTesting,
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 6),
-              for (final note in _releaseNotes(l10n))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    '• $note',
-                    style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.5),
-                  ),
-                ),
             ],
           ),
         ),

@@ -277,6 +277,27 @@ class SystemApi {
     await NativeBridge.instance.call('openUrl', {'url': url});
   }
 
+  Future<bool> openAlipayDonate(String qrUrl) async {
+    final res = await NativeBridge.instance.call('openAlipayDonate', {'qrUrl': qrUrl});
+    return res is Map && res['openedApp'] == true;
+  }
+
+  Future<({bool saved, bool openedApp})> saveDonateImage({
+    required String base64Data,
+    required String fileName,
+    bool openWeChatScan = false,
+  }) async {
+    final res = await NativeBridge.instance.call('saveDonateImage', {
+      'base64': base64Data,
+      'fileName': fileName,
+      'openWeChatScan': openWeChatScan,
+    });
+    if (res is Map) {
+      return (saved: res['saved'] == true, openedApp: res['openedApp'] == true);
+    }
+    return (saved: false, openedApp: false);
+  }
+
   Future<String> exportDiagnosticBundle() async {
     final res = await NativeBridge.instance.call('exportDiagnosticBundle');
     return res is Map ? (res['fileName'] ?? '').toString() : '';

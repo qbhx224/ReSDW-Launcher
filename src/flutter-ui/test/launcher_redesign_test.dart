@@ -49,7 +49,7 @@ void main() {
 
     expect(find.text('游戏本体说明'), findsOneWidget);
     expect(
-      find.textContaining('所有模组、存档与设置仅保存在本机应用空间内，不会上传至服务器'),
+      find.textContaining('保存在本机私有空间，不会自动上传至服务器'),
       findsOneWidget,
     );
     _expectCleanCopy();
@@ -253,28 +253,30 @@ void main() {
     expect(find.text('检查更新'), findsOneWidget);
     expect(find.text('更新日志'), findsOneWidget);
     expect(find.text('作者：千杯寒雪'), findsOneWidget);
-    expect(find.text('QQ 测试交流群'), findsOneWidget);
+    expect(find.text('QQ 交流群'), findsOneWidget);
     expect(find.text('GitHub'), findsOneWidget);
+    expect(find.text('支持开发'), findsOneWidget);
     _expectCleanCopy();
 
     await tester.tap(find.text('更新日志'));
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v0.9.0-beta.9')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v1.0.0')),
       findsOneWidget,
     );
-    expect(find.textContaining('异地联机（Beta，默认关闭）'), findsOneWidget);
+    expect(find.textContaining('v1.0.0 正式版发布与开源'), findsOneWidget);
+    expect(find.text('测试须知'), findsNothing);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('一键导出测试诊断包'),
+      find.text('一键导出诊断包'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('一键导出测试诊断包'), findsOneWidget);
+    expect(find.text('一键导出诊断包'), findsOneWidget);
   });
 
   testWidgets('About links, diagnostic export and update check invoke native RPCs', (
@@ -317,6 +319,12 @@ void main() {
       if (method == 'exportDiagnosticBundle') {
         return jsonEncode({'ok': true, 'fileName': 'resdw-diagnostics-test.zip'});
       }
+      if (method == 'openAlipayDonate') {
+        return jsonEncode({'ok': true, 'openedApp': true});
+      }
+      if (method == 'saveDonateImage') {
+        return jsonEncode({'ok': true, 'saved': true, 'openedApp': true});
+      }
       return jsonEncode({'ok': true});
     });
     addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
@@ -354,11 +362,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
-      find.text('QQ 测试交流群'),
+      find.text('QQ 交流群'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('QQ 测试交流群'));
+    await tester.tap(find.text('QQ 交流群'));
     await tester.pump();
     await tester.scrollUntilVisible(
       find.text('GitHub'),
@@ -368,7 +376,25 @@ void main() {
     await tester.tap(find.text('GitHub'));
     await tester.pump();
 
-    final diagBtn = find.text('一键导出测试诊断包');
+    await tester.scrollUntilVisible(
+      find.text('支持开发'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('支持开发'));
+    await tester.pumpAndSettle();
+    expect(find.text('打开支付宝打赏'), findsOneWidget);
+    await tester.tap(find.text('打开支付宝打赏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('微信赞赏'));
+    await tester.pumpAndSettle();
+    expect(find.text('保存并打开微信扫一扫'), findsOneWidget);
+    await tester.tap(find.text('保存并打开微信扫一扫'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('保存并打开微信扫一扫'))).pop();
+    await tester.pumpAndSettle();
+
+    final diagBtn = find.text('一键导出诊断包');
     await tester.scrollUntilVisible(
       diagBtn,
       200,
@@ -399,7 +425,15 @@ void main() {
       isTrue,
     );
     expect(
-      calls.any((c) => c.$1 == 'openUrl' && c.$2['url'] == 'https://github.com/qbhx224'),
+      calls.any((c) => c.$1 == 'openUrl' && c.$2['url'] == 'https://github.com/qbhx224/ReSDW-Launcher'),
+      isTrue,
+    );
+    expect(
+      calls.any((c) => c.$1 == 'openAlipayDonate' && c.$2['qrUrl'] == kAlipayDonateQrUrl),
+      isTrue,
+    );
+    expect(
+      calls.any((c) => c.$1 == 'saveDonateImage' && c.$2['openWeChatScan'] == true),
       isTrue,
     );
     expect(calls.any((c) => c.$1 == 'exportDiagnosticBundle'), isTrue);

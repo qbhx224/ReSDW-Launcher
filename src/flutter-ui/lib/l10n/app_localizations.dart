@@ -1632,13 +1632,13 @@ abstract class AppLocalizations {
   /// No description provided for @privacyStorage.
   ///
   /// In zh, this message translates to:
-  /// **'所有模组、存档与设置仅保存在本机应用空间内，不会上传至服务器'**
+  /// **'模组、存档、偏好与你填写的 AI 密钥均保存在本机私有空间，不会自动上传至服务器；仅在你主动使用 AI 排错或异地联机时才发送必要数据'**
   String get privacyStorage;
 
   /// No description provided for @networkUsage.
   ///
   /// In zh, this message translates to:
-  /// **'游玩与本地管理均可离线使用；仅在下载或更新 SMAPI 与补丁、线路测速，或你主动使用 AI 排错时才会访问网络'**
+  /// **'日常游玩与本地管理均可离线使用；启动时会静默检查版本更新，其余仅在下载 SMAPI 与补丁、线路测速、检查 Mod 更新，或你主动使用 AI 排错与异地联机时访问网络'**
   String get networkUsage;
 
   /// No description provided for @gameRequirements.
@@ -3102,7 +3102,7 @@ abstract class AppLocalizations {
   /// No description provided for @reportReady.
   ///
   /// In zh, this message translates to:
-  /// **'已生成测试诊断包，请选择分享目标'**
+  /// **'已生成诊断包，请选择分享目标'**
   String get reportReady;
 
   /// No description provided for @couldNotExportReport.
@@ -3228,13 +3228,13 @@ abstract class AppLocalizations {
   /// No description provided for @qqBetaGroup.
   ///
   /// In zh, this message translates to:
-  /// **'QQ 测试交流群'**
+  /// **'QQ 交流群'**
   String get qqBetaGroup;
 
   /// No description provided for @betaGroupHint.
   ///
   /// In zh, this message translates to:
-  /// **'点击直达加群 · 获取测试通知与问题反馈'**
+  /// **'点击直达加群 · 交流玩法与问题反馈'**
   String get betaGroupHint;
 
   /// No description provided for @qqGroupLink.
@@ -3252,13 +3252,13 @@ abstract class AppLocalizations {
   /// No description provided for @githubHint.
   ///
   /// In zh, this message translates to:
-  /// **'github.com/qbhx224 · 1.0 正式版将开源发布'**
+  /// **'开源项目仓库 · GPLv3 协议'**
   String get githubHint;
 
   /// No description provided for @githubProfile.
   ///
   /// In zh, this message translates to:
-  /// **'GitHub 主页'**
+  /// **'GitHub 仓库'**
   String get githubProfile;
 
   /// No description provided for @feedbackAndDiagnostics.
@@ -3270,7 +3270,7 @@ abstract class AppLocalizations {
   /// No description provided for @diagnosticsHint.
   ///
   /// In zh, this message translates to:
-  /// **'测试中遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要直接发到测试群。'**
+  /// **'遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要，方便在交流群或 GitHub Issues 反馈。'**
   String get diagnosticsHint;
 
   /// No description provided for @preparingReport.
@@ -3282,7 +3282,7 @@ abstract class AppLocalizations {
   /// No description provided for @exportDiagnosticReport.
   ///
   /// In zh, this message translates to:
-  /// **'一键导出测试诊断包'**
+  /// **'一键导出诊断包'**
   String get exportDiagnosticReport;
 
   /// No description provided for @credits.
@@ -6145,6 +6145,144 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已复制 Docker 命令'**
   String get coopCommandCopied;
+
+  /// No description provided for @supportDevelopment.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持开发'**
+  String get supportDevelopment;
+
+  /// No description provided for @supportDevelopmentHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'自愿赞赏 · 支付宝直达或微信赞赏码'**
+  String get supportDevelopmentHint;
+
+  /// No description provided for @donateSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'ReSDW 永久免费开源，欢迎自愿请作者喝杯咖啡'**
+  String get donateSubtitle;
+
+  /// No description provided for @donateAlipay.
+  ///
+  /// In zh, this message translates to:
+  /// **'支付宝'**
+  String get donateAlipay;
+
+  /// No description provided for @donateWeChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'微信赞赏'**
+  String get donateWeChat;
+
+  /// No description provided for @donateAlipayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击下方按钮直接调起支付宝付款，或保存二维码扫码'**
+  String get donateAlipayHint;
+
+  /// No description provided for @donateWeChatHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击下方按钮自动保存赞赏码到相册并打开微信扫一扫，选择相册第 1 张即可'**
+  String get donateWeChatHint;
+
+  /// No description provided for @donateOpenAlipay.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开支付宝打赏'**
+  String get donateOpenAlipay;
+
+  /// No description provided for @donateSaveAndOpenWeChat.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存并打开微信扫一扫'**
+  String get donateSaveAndOpenWeChat;
+
+  /// No description provided for @donateSaveQr.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存二维码'**
+  String get donateSaveQr;
+
+  /// No description provided for @donateAlipayOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在打开支付宝...'**
+  String get donateAlipayOpened;
+
+  /// No description provided for @donateAlipayFallback.
+  ///
+  /// In zh, this message translates to:
+  /// **'未检测到支付宝，已改用浏览器打开'**
+  String get donateAlipayFallback;
+
+  /// No description provided for @donateWeChatOpened.
+  ///
+  /// In zh, this message translates to:
+  /// **'赞赏码已保存到相册，请在扫一扫中选择相册第 1 张'**
+  String get donateWeChatOpened;
+
+  /// No description provided for @donateWeChatSavedOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'赞赏码已保存到相册，未检测到微信请手动打开扫一扫'**
+  String get donateWeChatSavedOnly;
+
+  /// No description provided for @donateQrSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'二维码已保存到系统相册（Pictures/ReSDW）'**
+  String get donateQrSaved;
+
+  /// No description provided for @donateActionFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作失败：{error}'**
+  String donateActionFailed(Object error);
+
+  /// No description provided for @donateDisclaimer.
+  ///
+  /// In zh, this message translates to:
+  /// **'本软件永久免费开源，无任何付费功能限制；请认准官方渠道，谨防二次打包替换收款码。'**
+  String get donateDisclaimer;
+
+  /// No description provided for @v100MilestoneTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'v1.0.0 正式版发布与开源'**
+  String get v100MilestoneTitle;
+
+  /// No description provided for @v100MilestoneNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。'**
+  String get v100MilestoneNotes;
+
+  /// No description provided for @v100OnboardingPrivacyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'引导页与隐私说明完善'**
+  String get v100OnboardingPrivacyTitle;
+
+  /// No description provided for @v100OnboardingPrivacyNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'引导页第 1 页语言切换移至右上角按钮并移除第 3 页重复语言设置；隐私告示同步补全更新检查、AI 排错与异地联机的真实联网说明。'**
+  String get v100OnboardingPrivacyNotes;
+
+  /// No description provided for @v100CommunitySupportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于页与自愿赞赏'**
+  String get v100CommunitySupportTitle;
+
+  /// No description provided for @v100CommunitySupportNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。'**
+  String get v100CommunitySupportNotes;
 }
 
 class _AppLocalizationsDelegate

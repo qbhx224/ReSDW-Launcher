@@ -222,14 +222,18 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
     }
   }
 
-  Future<void> _copyExternalUrl(String url, String label) async {
-    LauncherApi.instance.haptic();
-    try {
-      await LauncherApi.instance.system.copyText(url);
-      widget.onToast(l10n.copied(label));
-    } catch (e) {
-      widget.onToast(l10n.copyFailed(formatRpcError(e, l10n)));
-    }
+  void _showDonateSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (_) => _DonateSheet(onToast: widget.onToast),
+    );
   }
 
   @override
@@ -373,11 +377,6 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                       title: l10n.qqBetaGroup,
                       subtitle: l10n.betaGroupHint,
                       onTap: () => _openExternalUrl(kQqGroupInviteUrl, l10n.qqGroupLink),
-                      trailing: IconButton(
-                        tooltip: l10n.copyInviteLink,
-                        icon: Icon(Icons.copy_rounded, size: 18, color: cs.onSurfaceVariant),
-                        onPressed: () => _copyExternalUrl(kQqGroupInviteUrl, l10n.qqGroupLink),
-                      ),
                     ),
                     const Divider(height: 16),
                     _AboutLinkRow(
@@ -387,6 +386,19 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                       title: 'GitHub',
                       subtitle: l10n.githubHint,
                       onTap: () => _openExternalUrl(kAuthorGithubUrl, l10n.githubProfile),
+                    ),
+                    const Divider(height: 16),
+                    _AboutLinkRow(
+                      icon: Icons.volunteer_activism_outlined,
+                      iconBg: cs.errorContainer,
+                      iconFg: cs.onErrorContainer,
+                      title: l10n.supportDevelopment,
+                      subtitle: l10n.supportDevelopmentHint,
+                      onTap: () {
+                        LauncherApi.instance.haptic();
+                        _showDonateSheet(context);
+                      },
+                      trailing: Icon(Icons.chevron_right_rounded, size: 20, color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -502,6 +514,202 @@ class _AboutLinkRow extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: row,
+    );
+  }
+}
+
+class _DonateSheet extends StatefulWidget {
+  final void Function(String msg) onToast;
+
+  const _DonateSheet({required this.onToast});
+
+  @override
+  State<_DonateSheet> createState() => _DonateSheetState();
+}
+
+class _DonateSheetState extends State<_DonateSheet> with LocalizedState<_DonateSheet> {
+  String _channel = 'alipay';
+  bool _busy = false;
+
+  Future<void> _openAlipay() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    LauncherApi.instance.haptic('confirm');
+    try {
+      final openedApp = await LauncherApi.instance.system.openAlipayDonate(kAlipayDonateQrUrl);
+      if (!mounted) return;
+      widget.onToast(openedApp ? l10n.donateAlipayOpened : l10n.donateAlipayFallback);
+    } catch (e) {
+      if (!mounted) return;
+      widget.onToast(l10n.donateActionFailed(formatRpcError(e, l10n)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveImage({required bool openWeChatScan}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    LauncherApi.instance.haptic('confirm');
+    try {
+      final isAlipay = _channel == 'alipay';
+      final assetPath = isAlipay ? 'assets/donate/alipay.jpg' : 'assets/donate/wechat.png';
+      final fileName = isAlipay ? 'ReSDW_Alipay_Donate.jpg' : 'ReSDW_WeChat_Donate.png';
+      final data = await rootBundle.load(assetPath);
+      final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final res = await LauncherApi.instance.system.saveDonateImage(
+        base64Data: base64Encode(bytes),
+        fileName: fileName,
+        openWeChatScan: openWeChatScan,
+      );
+      if (!mounted) return;
+      if (openWeChatScan) {
+        widget.onToast(res.openedApp ? l10n.donateWeChatOpened : l10n.donateWeChatSavedOnly);
+      } else {
+        widget.onToast(l10n.donateQrSaved);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      widget.onToast(l10n.donateActionFailed(formatRpcError(e, l10n)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isAlipay = _channel == 'alipay';
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, sheetBottomPadding(context, extra: 20)),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: cs.errorContainer,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.volunteer_activism_rounded, size: 21, color: cs.onErrorContainer),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          l10n.supportDevelopment,
+                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          l10n.donateSubtitle,
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: 'alipay',
+                      icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
+                      label: Text(l10n.donateAlipay, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                    ButtonSegment(
+                      value: 'wechat',
+                      icon: const Icon(Icons.qr_code_2_rounded, size: 17),
+                      label: Text(l10n.donateWeChat, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ],
+                  selected: {_channel},
+                  onSelectionChanged: (sel) {
+                    LauncherApi.instance.haptic();
+                    setState(() => _channel = sel.first);
+                  },
+                ),
+              ),
+              const SizedBox(height: 14),
+              GlassSurfaceCard(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.45)),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.asset(
+                            isAlipay ? 'assets/donate/alipay.jpg' : 'assets/donate/wechat.png',
+                            height: 220,
+                            fit: BoxFit.contain,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      isAlipay ? l10n.donateAlipayHint : l10n.donateWeChatHint,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.45),
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : (isAlipay ? _openAlipay : () => _saveImage(openWeChatScan: true)),
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(
+                              isAlipay ? Icons.open_in_new_rounded : Icons.qr_code_scanner_rounded,
+                              size: 18,
+                            ),
+                      label: Text(isAlipay ? l10n.donateOpenAlipay : l10n.donateSaveAndOpenWeChat),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _saveImage(openWeChatScan: false),
+                      icon: const Icon(Icons.download_rounded, size: 18),
+                      label: Text(l10n.donateSaveQr),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                l10n.donateDisclaimer,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, height: 1.45),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

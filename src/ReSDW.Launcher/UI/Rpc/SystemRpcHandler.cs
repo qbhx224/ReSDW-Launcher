@@ -140,6 +140,37 @@ public sealed class SystemRpcHandler
                 return true;
             }
 
+            case "openAlipayDonate":
+            {
+                string qrUrl = (payload["qrUrl"]?.ToString() ?? "").Trim();
+                if (!Uri.TryCreate(qrUrl, UriKind.Absolute, out var parsed) ||
+                    parsed.Scheme != Uri.UriSchemeHttps ||
+                    !string.Equals(parsed.Host, "qr.alipay.com", StringComparison.OrdinalIgnoreCase))
+                    throw new ArgumentException(HostStrings.Get("rpc.url"));
+                resultTask = OpenAlipayDonateAsync(qrUrl);
+                return true;
+            }
+
+            case "saveDonateImage":
+            {
+                string base64 = (payload["base64"]?.ToString() ?? "").Trim();
+                string rawName = (payload["fileName"]?.ToString() ?? "ReSDW_Donate.png").Trim();
+                bool openWeChatScan = payload["openWeChatScan"]?.Value<bool>() == true;
+                if (string.IsNullOrWhiteSpace(base64))
+                    throw new ArgumentException("Image payload is empty.");
+                byte[] bytes = Convert.FromBase64String(base64);
+                if (bytes.Length == 0 || bytes.Length > 2 * 1024 * 1024)
+                    throw new ArgumentException("Image payload size is invalid.");
+                string safeName = Path.GetFileName(rawName);
+                if (string.IsNullOrWhiteSpace(safeName)) safeName = "ReSDW_Donate.png";
+                string mimeType = safeName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                                  safeName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+                    ? "image/jpeg"
+                    : "image/png";
+                resultTask = SaveDonateImageAsync(bytes, safeName, mimeType, openWeChatScan);
+                return true;
+            }
+
             case "exportDiagnosticBundle":
                 resultTask = Task.Run<object?>(() =>
                 {
@@ -210,6 +241,18 @@ public sealed class SystemRpcHandler
             openedApp,
             openedUrl = openedApp ? "" : fallbackUrl
         };
+    }
+
+    private async Task<object?> OpenAlipayDonateAsync(string qrUrl)
+    {
+        bool openedApp = await _platform.TryOpenAlipayQrAsync(qrUrl);
+        return new { ok = true, openedApp };
+    }
+
+    private async Task<object?> SaveDonateImageAsync(byte[] bytes, string fileName, string mimeType, bool openWeChatScan)
+    {
+        bool openedApp = await _platform.SaveImageToGalleryAndMaybeOpenWeChatScanAsync(bytes, fileName, mimeType, openWeChatScan);
+        return new { ok = true, saved = true, openedApp, fileName };
     }
 
     internal static void StartStartupPrewarm()

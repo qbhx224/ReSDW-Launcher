@@ -110,6 +110,139 @@ public sealed class AndroidPlatformBridge
         return tcs.Task;
     }
 
+    public Task<bool> TryOpenAlipayQrAsync(string qrUrl)
+    {
+        var act = _host.HostActivity;
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        act.RunOnUiThread(() =>
+        {
+            try
+            {
+                string schemeUrl = $"alipays://platformapi/startapp?saId=10000007&qrcode={Uri.EscapeDataString(qrUrl)}";
+                var schemeIntent = new Intent(Intent.ActionView, Android.Net.Uri.Parse(schemeUrl));
+                schemeIntent.AddFlags(ActivityFlags.NewTask);
+                try
+                {
+                    if (act.PackageManager != null && schemeIntent.ResolveActivity(act.PackageManager) != null)
+                    {
+                        act.StartActivity(schemeIntent);
+                        tcs.TrySetResult(true);
+                        return;
+                    }
+                }
+                catch { }
+
+                var fallbackIntent = new Intent(Intent.ActionView, Android.Net.Uri.Parse(qrUrl));
+                fallbackIntent.AddFlags(ActivityFlags.NewTask);
+                act.StartActivity(fallbackIntent);
+                tcs.TrySetResult(false);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        });
+        return tcs.Task;
+    }
+
+    public Task<bool> SaveImageToGalleryAndMaybeOpenWeChatScanAsync(byte[] imageBytes, string fileName, string mimeType, bool openWeChatScan)
+    {
+        var act = _host.HostActivity;
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        act.RunOnUiThread(() =>
+        {
+            try
+            {
+                SaveImageToPublicPictures(act, imageBytes, fileName, mimeType);
+                if (!openWeChatScan)
+                {
+                    tcs.TrySetResult(false);
+                    return;
+                }
+
+                bool opened = false;
+                try
+                {
+                    var scanIntent = new Intent(Intent.ActionView);
+                    scanIntent.SetComponent(new ComponentName("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"));
+                    scanIntent.PutExtra("LauncherUI.From.Scaner.Shortcut", true);
+                    scanIntent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop);
+                    act.StartActivity(scanIntent);
+                    opened = true;
+                }
+                catch
+                {
+                    try
+                    {
+                        var launch = act.PackageManager?.GetLaunchIntentForPackage("com.tencent.mm");
+                        if (launch != null)
+                        {
+                            launch.AddFlags(ActivityFlags.NewTask);
+                            act.StartActivity(launch);
+                            opened = true;
+                        }
+                    }
+                    catch { }
+                }
+
+                tcs.TrySetResult(opened);
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetException(ex);
+            }
+        });
+        return tcs.Task;
+    }
+
+    private static void SaveImageToPublicPictures(Activity act, byte[] imageBytes, string fileName, string mimeType)
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            var resolver = act.ContentResolver ?? throw new InvalidOperationException("ContentResolver unavailable");
+            var values = new ContentValues();
+            values.Put(Android.Provider.MediaStore.IMediaColumns.DisplayName, fileName);
+            values.Put(Android.Provider.MediaStore.IMediaColumns.MimeType, mimeType);
+            values.Put(Android.Provider.MediaStore.IMediaColumns.RelativePath, $"{Android.OS.Environment.DirectoryPictures}/ReSDW");
+            values.Put(Android.Provider.MediaStore.IMediaColumns.IsPending, 1);
+
+            var externalUri = Android.Provider.MediaStore.Images.Media.ExternalContentUri
+                ?? throw new InvalidOperationException("ExternalContentUri unavailable");
+            var itemUri = resolver.Insert(externalUri, values)
+                ?? throw new IOException("Failed to create gallery entry");
+
+            try
+            {
+                using (var stream = resolver.OpenOutputStream(itemUri) ?? throw new IOException("Failed to open gallery stream"))
+                {
+                    stream.Write(imageBytes, 0, imageBytes.Length);
+                    stream.Flush();
+                }
+
+                var done = new ContentValues();
+                done.Put(Android.Provider.MediaStore.IMediaColumns.IsPending, 0);
+                resolver.Update(itemUri, done, null, null);
+            }
+            catch
+            {
+                try { resolver.Delete(itemUri, null, null); } catch { }
+                throw;
+            }
+            return;
+        }
+
+#pragma warning disable CA1422
+        var picturesRoot = Android.OS.Environment.GetExternalStoragePublicDirectory(Android.OS.Environment.DirectoryPictures)?.AbsolutePath
+            ?? act.GetExternalFilesDir(Android.OS.Environment.DirectoryPictures)?.AbsolutePath
+            ?? act.CacheDir!.AbsolutePath;
+#pragma warning restore CA1422
+        string outDir = Path.Combine(picturesRoot, "ReSDW");
+        Directory.CreateDirectory(outDir);
+        string outPath = Path.Combine(outDir, fileName);
+        File.WriteAllBytes(outPath, imageBytes);
+        Android.Media.MediaScannerConnection.ScanFile(act, new[] { outPath }, new[] { mimeType }, null);
+    }
+
     public bool CanRequestPackageInstalls()
     {
         if (!OperatingSystem.IsAndroidVersionAtLeast(26)) return true;

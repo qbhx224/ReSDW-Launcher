@@ -340,16 +340,20 @@ void main() {
     }
   });
 
-  testWidgets('Onboarding follows system language and switches via dropdown', (tester) async {
+  testWidgets('Onboarding follows system language and switches via top-right button', (tester) async {
     tester.platformDispatcher.localesTestValue = const [Locale('zh', 'TW')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
     final writes = await _pumpApp(tester, 'system', onboarded: false);
     expect(find.text('下一步'), findsOneWidget);
     expect(find.text('跟隨系統'), findsOneWidget);
+    final langButton = find.byType(PopupMenuButton<String>);
+    expect(langButton, findsOneWidget);
+    final buttonRect = tester.getRect(langButton);
+    final screenSize = tester.view.physicalSize / tester.view.devicePixelRatio;
+    expect(buttonRect.top, lessThan(120));
+    expect(buttonRect.right, greaterThan(screenSize.width * 0.6));
     for (final (choice, next) in [('简体中文', '下一步'), ('English', 'Next')]) {
-      await tester.ensureVisible(find.byType(DropdownButton<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.tap(langButton);
       await tester.pumpAndSettle();
       await _tap(tester, choice);
       expect(find.text(next), findsOneWidget);
@@ -358,11 +362,13 @@ void main() {
     expect(writes.last['onboardingCompleted'], isFalse);
     await _tap(tester, 'Next');
     expect(find.text('Privacy and usage'), findsOneWidget);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
     await tester.tap(find.byType(Checkbox));
     await tester.pumpAndSettle();
     await _tap(tester, 'Agree and continue');
     expect(find.text('Setup and appearance'), findsOneWidget);
-    expect(find.byType(DropdownButton<String>), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
     await _tap(tester, 'Next');
     expect(find.text('All set!'), findsOneWidget);
   });

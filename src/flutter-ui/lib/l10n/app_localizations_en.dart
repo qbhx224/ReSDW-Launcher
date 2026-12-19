@@ -1033,11 +1033,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyStorage =>
-      'Mods, saves and settings stay in local app storage and are never uploaded.';
+      'Mods, saves, preferences, and your own AI API key stay in local app storage and are never uploaded automatically. Necessary data is only sent when you actively run AI diagnosis or enable Remote Co-op.';
 
   @override
   String get networkUsage =>
-      'You can play and manage files offline. Downloads, updates, speed tests and optional AI troubleshooting use the network.';
+      'You can play and manage files offline. The launcher checks for updates on startup; other network requests only happen for SMAPI/plugin downloads, mirror speed tests, mod update checks, optional AI diagnosis, and optional Remote Co-op.';
 
   @override
   String get gameRequirements => 'Game requirements';
@@ -1998,10 +1998,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authorRole => 'ReSDW Launcher design, development and support';
 
   @override
-  String get qqBetaGroup => 'QQ beta group';
+  String get qqBetaGroup => 'QQ Community';
 
   @override
-  String get betaGroupHint => 'Join for announcements and feedback';
+  String get betaGroupHint => 'Join for community chat and feedback';
 
   @override
   String get qqGroupLink => 'QQ group link';
@@ -2010,17 +2010,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copyInviteLink => 'Copy invite link';
 
   @override
-  String get githubHint => 'github.com/qbhx224 · Source available at 1.0';
+  String get githubHint => 'Open-source repository · GPLv3';
 
   @override
-  String get githubProfile => 'GitHub profile';
+  String get githubProfile => 'GitHub repository';
 
   @override
   String get feedbackAndDiagnostics => 'Feedback and diagnostics';
 
   @override
   String get diagnosticsHint =>
-      'For crashes, mod issues or launch failures, share a redacted report with the beta group. It includes launcher and SMAPI logs, crash reports and device details.';
+      'For crashes, mod issues or launch failures, export a redacted report with launcher and SMAPI logs, crash records and device details to share in the community group or GitHub Issues.';
 
   @override
   String get preparingReport => 'Preparing report…';
@@ -3782,4 +3782,86 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get coopCommandCopied => 'Docker command copied';
+
+  @override
+  String get supportDevelopment => 'Support development';
+
+  @override
+  String get supportDevelopmentHint => 'Voluntary tip via Alipay or WeChat';
+
+  @override
+  String get donateSubtitle =>
+      'ReSDW is permanently free and open-source. Tips are completely optional.';
+
+  @override
+  String get donateAlipay => 'Alipay';
+
+  @override
+  String get donateWeChat => 'WeChat';
+
+  @override
+  String get donateAlipayHint =>
+      'Tap below to open Alipay directly, or save the QR code to scan.';
+
+  @override
+  String get donateWeChatHint =>
+      'Tap below to save the code to Photos and open WeChat Scanner, then pick the first image.';
+
+  @override
+  String get donateOpenAlipay => 'Open Alipay';
+
+  @override
+  String get donateSaveAndOpenWeChat => 'Save & open WeChat Scan';
+
+  @override
+  String get donateSaveQr => 'Save QR code';
+
+  @override
+  String get donateAlipayOpened => 'Opening Alipay...';
+
+  @override
+  String get donateAlipayFallback =>
+      'Alipay not detected; opened in browser instead.';
+
+  @override
+  String get donateWeChatOpened =>
+      'Saved to Photos. Pick the first image in WeChat Scanner.';
+
+  @override
+  String get donateWeChatSavedOnly =>
+      'Saved to Photos. WeChat not detected—open Scanner manually.';
+
+  @override
+  String get donateQrSaved => 'QR code saved to Photos (Pictures/ReSDW)';
+
+  @override
+  String donateActionFailed(Object error) {
+    return 'Action failed: $error';
+  }
+
+  @override
+  String get donateDisclaimer =>
+      'ReSDW is permanently free and open-source with no paywalled features. Make sure you use an official build.';
+
+  @override
+  String get v100MilestoneTitle => 'v1.0.0 stable release & open source';
+
+  @override
+  String get v100MilestoneNotes =>
+      'ReSDW Launcher reaches v1.0.0 stable and opens its source under GPLv3 at github.com/qbhx224/ReSDW-Launcher, alongside SMAPI 4.5.2.3 and updated trilingual Compatibility Plugins.';
+
+  @override
+  String get v100OnboardingPrivacyTitle =>
+      'Onboarding & privacy notice refinement';
+
+  @override
+  String get v100OnboardingPrivacyNotes =>
+      'Moved the onboarding language switcher to a top-right button on page 1, removed the duplicate language setting on page 3, and updated the privacy notice to cover update checks, AI diagnosis, and Remote Co-op.';
+
+  @override
+  String get v100CommunitySupportTitle => 'Official links & voluntary support';
+
+  @override
+  String get v100CommunitySupportNotes =>
+      'Updated About page links and feedback wording for the official release, and added an optional Support Development sheet with direct Alipay launch and WeChat Scanner helper.';
 }

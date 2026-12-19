@@ -955,11 +955,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storageAndNetworkAccess => '安全与联网说明';
 
   @override
-  String get privacyStorage => '所有模组、存档与设置仅保存在本机应用空间内，不会上传至服务器';
+  String get privacyStorage =>
+      '模组、存档、偏好与你填写的 AI 密钥均保存在本机私有空间，不会自动上传至服务器；仅在你主动使用 AI 排错或异地联机时才发送必要数据';
 
   @override
   String get networkUsage =>
-      '游玩与本地管理均可离线使用；仅在下载或更新 SMAPI 与补丁、线路测速，或你主动使用 AI 排错时才会访问网络';
+      '日常游玩与本地管理均可离线使用；启动时会静默检查版本更新，其余仅在下载 SMAPI 与补丁、线路测速、检查 Mod 更新，或你主动使用 AI 排错与异地联机时访问网络';
 
   @override
   String get gameRequirements => '游戏本体说明';
@@ -1790,7 +1791,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get reportReady => '已生成测试诊断包，请选择分享目标';
+  String get reportReady => '已生成诊断包，请选择分享目标';
 
   @override
   String couldNotExportReport(Object error) {
@@ -1869,10 +1870,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get authorRole => 'ReSDW Launcher 设计与开发维护';
 
   @override
-  String get qqBetaGroup => 'QQ 测试交流群';
+  String get qqBetaGroup => 'QQ 交流群';
 
   @override
-  String get betaGroupHint => '点击直达加群 · 获取测试通知与问题反馈';
+  String get betaGroupHint => '点击直达加群 · 交流玩法与问题反馈';
 
   @override
   String get qqGroupLink => 'QQ 群链接';
@@ -1881,23 +1882,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copyInviteLink => '复制加群链接';
 
   @override
-  String get githubHint => 'github.com/qbhx224 · 1.0 正式版将开源发布';
+  String get githubHint => '开源项目仓库 · GPLv3 协议';
 
   @override
-  String get githubProfile => 'GitHub 主页';
+  String get githubProfile => 'GitHub 仓库';
 
   @override
   String get feedbackAndDiagnostics => '问题反馈与诊断';
 
   @override
   String get diagnosticsHint =>
-      '测试中遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要直接发到测试群。';
+      '遇到闪退、模组异常或启动失败时，可一键打包脱敏后的启动器日志、崩溃记录、SMAPI 日志与环境摘要，方便在交流群或 GitHub Issues 反馈。';
 
   @override
   String get preparingReport => '正在打包诊断信息...';
 
   @override
-  String get exportDiagnosticReport => '一键导出测试诊断包';
+  String get exportDiagnosticReport => '一键导出诊断包';
 
   @override
   String get credits => '鸣谢';
@@ -3556,6 +3557,80 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get coopCommandCopied => '已复制 Docker 命令';
+
+  @override
+  String get supportDevelopment => '支持开发';
+
+  @override
+  String get supportDevelopmentHint => '自愿赞赏 · 支付宝直达或微信赞赏码';
+
+  @override
+  String get donateSubtitle => 'ReSDW 永久免费开源，欢迎自愿请作者喝杯咖啡';
+
+  @override
+  String get donateAlipay => '支付宝';
+
+  @override
+  String get donateWeChat => '微信赞赏';
+
+  @override
+  String get donateAlipayHint => '点击下方按钮直接调起支付宝付款，或保存二维码扫码';
+
+  @override
+  String get donateWeChatHint => '点击下方按钮自动保存赞赏码到相册并打开微信扫一扫，选择相册第 1 张即可';
+
+  @override
+  String get donateOpenAlipay => '打开支付宝打赏';
+
+  @override
+  String get donateSaveAndOpenWeChat => '保存并打开微信扫一扫';
+
+  @override
+  String get donateSaveQr => '保存二维码';
+
+  @override
+  String get donateAlipayOpened => '正在打开支付宝...';
+
+  @override
+  String get donateAlipayFallback => '未检测到支付宝，已改用浏览器打开';
+
+  @override
+  String get donateWeChatOpened => '赞赏码已保存到相册，请在扫一扫中选择相册第 1 张';
+
+  @override
+  String get donateWeChatSavedOnly => '赞赏码已保存到相册，未检测到微信请手动打开扫一扫';
+
+  @override
+  String get donateQrSaved => '二维码已保存到系统相册（Pictures/ReSDW）';
+
+  @override
+  String donateActionFailed(Object error) {
+    return '操作失败：$error';
+  }
+
+  @override
+  String get donateDisclaimer => '本软件永久免费开源，无任何付费功能限制；请认准官方渠道，谨防二次打包替换收款码。';
+
+  @override
+  String get v100MilestoneTitle => 'v1.0.0 正式版发布与开源';
+
+  @override
+  String get v100MilestoneNotes =>
+      '启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。';
+
+  @override
+  String get v100OnboardingPrivacyTitle => '引导页与隐私说明完善';
+
+  @override
+  String get v100OnboardingPrivacyNotes =>
+      '引导页第 1 页语言切换移至右上角按钮并移除第 3 页重复语言设置；隐私告示同步补全更新检查、AI 排错与异地联机的真实联网说明。';
+
+  @override
+  String get v100CommunitySupportTitle => '关于页与自愿赞赏';
+
+  @override
+  String get v100CommunitySupportNotes =>
+      '关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4508,11 +4583,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get storageAndNetworkAccess => '安全與連線說明';
 
   @override
-  String get privacyStorage => '所有模組、存檔與設定僅儲存在本機應用程式空間內，不會上傳至伺服器';
+  String get privacyStorage =>
+      '模組、存檔、偏好設定與你填寫的 AI 金鑰皆儲存在本機私有空間，不會自動上傳至伺服器；僅在你主動使用 AI 排錯或遠端連線時才傳送必要資料';
 
   @override
   String get networkUsage =>
-      '遊玩與管理本機檔案皆可離線進行。下載或更新 SMAPI 與補丁、測試下載速度或主動使用 AI 疑難排解時才會連線。';
+      '日常遊玩與本機管理皆可離線進行；啟動時會靜默檢查版本更新，其餘僅在下載 SMAPI 與補丁、線路測速、檢查模組更新，或你主動使用 AI 排錯與遠端連線時連線';
 
   @override
   String get gameRequirements => '遊戲本體說明';
@@ -5343,7 +5419,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get reportReady => '已產生測試診斷報告，請選擇分享目標';
+  String get reportReady => '已產生診斷報告，請選擇分享目標';
 
   @override
   String couldNotExportReport(Object error) {
@@ -5422,10 +5498,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get authorRole => 'ReSDW Launcher 設計與開發維護';
 
   @override
-  String get qqBetaGroup => 'QQ 測試交流群';
+  String get qqBetaGroup => 'QQ 交流群';
 
   @override
-  String get betaGroupHint => '加入群組，接收測試通知或回報問題';
+  String get betaGroupHint => '點擊加入群組 · 交流玩法與問題回報';
 
   @override
   String get qqGroupLink => 'QQ 群連結';
@@ -5434,23 +5510,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get copyInviteLink => '複製加入群組連結';
 
   @override
-  String get githubHint => 'github.com/qbhx224 · 1.0 正式版將公開原始碼';
+  String get githubHint => '開源專案儲存庫 · GPLv3 授權';
 
   @override
-  String get githubProfile => 'GitHub 主頁';
+  String get githubProfile => 'GitHub 儲存庫';
 
   @override
   String get feedbackAndDiagnostics => '問題回報與診斷';
 
   @override
   String get diagnosticsHint =>
-      '測試時若遇到閃退、模組異常或無法啟動，可將移除敏感資訊的啟動器記錄、當機報告、SMAPI 記錄與環境摘要打包，分享至測試群組。';
+      '遇到閃退、模組異常或無法啟動時，可一鍵打包移除敏感資訊的啟動器記錄、當機報告、SMAPI 記錄與環境摘要，方便在交流群或 GitHub Issues 回報。';
 
   @override
   String get preparingReport => '正在打包診斷資訊...';
 
   @override
-  String get exportDiagnosticReport => '一鍵匯出測試診斷報告';
+  String get exportDiagnosticReport => '一鍵匯出診斷報告';
 
   @override
   String get credits => '鳴謝';
@@ -7108,4 +7184,78 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get coopCommandCopied => '已複製 Docker 指令';
+
+  @override
+  String get supportDevelopment => '支持開發';
+
+  @override
+  String get supportDevelopmentHint => '自願贊助 · 支付寶直達或微信讚賞碼';
+
+  @override
+  String get donateSubtitle => 'ReSDW 永久免費開源，歡迎自願請作者喝杯咖啡';
+
+  @override
+  String get donateAlipay => '支付寶';
+
+  @override
+  String get donateWeChat => '微信讚賞';
+
+  @override
+  String get donateAlipayHint => '點擊下方按鈕直接開啟支付寶付款，或儲存 QR 碼掃描';
+
+  @override
+  String get donateWeChatHint => '點擊下方按鈕自動儲存讚賞碼至相簿並開啟微信掃一掃，選擇相簿第 1 張即可';
+
+  @override
+  String get donateOpenAlipay => '開啟支付寶贊助';
+
+  @override
+  String get donateSaveAndOpenWeChat => '儲存並開啟微信掃一掃';
+
+  @override
+  String get donateSaveQr => '儲存 QR 碼';
+
+  @override
+  String get donateAlipayOpened => '正在開啟支付寶...';
+
+  @override
+  String get donateAlipayFallback => '未偵測到支付寶，已改用瀏覽器開啟';
+
+  @override
+  String get donateWeChatOpened => '讚賞碼已儲存至相簿，請在掃一掃中選擇相簿第 1 張';
+
+  @override
+  String get donateWeChatSavedOnly => '讚賞碼已儲存至相簿，未偵測到微信請手動開啟掃一掃';
+
+  @override
+  String get donateQrSaved => 'QR 碼已儲存至系統相簿（Pictures/ReSDW）';
+
+  @override
+  String donateActionFailed(Object error) {
+    return '操作失敗：$error';
+  }
+
+  @override
+  String get donateDisclaimer => '本軟體永久免費開源，無任何付費功能限制；請認準官方管道，謹防二次打包替換收款碼。';
+
+  @override
+  String get v100MilestoneTitle => 'v1.0.0 正式版發佈與開源';
+
+  @override
+  String get v100MilestoneNotes =>
+      '啟動器正式進入 1.0.0 穩定階段並以 GPLv3 開源發佈至 GitHub（qbhx224/ReSDW-Launcher），同步上線 SMAPI 4.5.2.3 與全套三語相容性補丁基線。';
+
+  @override
+  String get v100OnboardingPrivacyTitle => '引導頁與隱私說明完善';
+
+  @override
+  String get v100OnboardingPrivacyNotes =>
+      '引導頁第 1 頁語言切換移至右上角按鈕並移除第 3 頁重複語言設定；隱私告知同步補全更新檢查、AI 排錯與遠端連線的實際連線說明。';
+
+  @override
+  String get v100CommunitySupportTitle => '關於頁與自願贊助';
+
+  @override
+  String get v100CommunitySupportNotes =>
+      '關於軟體頁面更新為正式開源儲存庫與交流群文案，並新增自願支持開發彈窗（支援支付寶一鍵直達與微信讚賞碼自動存圖跳掃一掃）。';
 }

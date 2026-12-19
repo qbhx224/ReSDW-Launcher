@@ -110,16 +110,21 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
           body: Column(
             children: [
               SizedBox(height: topPad + 8),
-              if (widget.isReplay)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 16),
-                    child: TextButton.icon(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                      label: Text(l10n.closeGuide),
-                    ),
+              if (_page == 0 || widget.isReplay)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      if (_page == 0) _buildLanguageButton(context),
+                      if (_page == 0 && widget.isReplay) const SizedBox(width: 8),
+                      if (widget.isReplay)
+                        TextButton.icon(
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                          label: Text(l10n.closeGuide),
+                        ),
+                    ],
                   ),
                 ),
               Expanded(
@@ -171,6 +176,76 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
                   child: _buildBottomBar(context),
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLanguageButton(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final options = l10n.languageOptions;
+    final selected = options.containsKey(_s.language) ? _s.language : 'system';
+    final label = options[selected] ?? l10n.systemDefault;
+
+    return PopupMenuButton<String>(
+      initialValue: selected,
+      tooltip: l10n.language,
+      position: PopupMenuPosition.under,
+      offset: const Offset(0, 6),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      color: cs.surfaceContainerHigh,
+      onSelected: (next) {
+        if (next == selected) return;
+        LauncherApi.instance.haptic();
+        _update((s) => s.copyWith(language: next));
+      },
+      itemBuilder: (ctx) => [
+        for (final entry in options.entries)
+          PopupMenuItem<String>(
+            value: entry.key,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    entry.value,
+                    style: TextStyle(
+                      fontWeight: entry.key == selected ? FontWeight.w700 : FontWeight.w500,
+                      color: entry.key == selected ? cs.primary : cs.onSurface,
+                    ),
+                  ),
+                ),
+                if (entry.key == selected) ...[
+                  const SizedBox(width: 12),
+                  Icon(Icons.check_rounded, size: 18, color: cs.primary),
+                ],
+              ],
+            ),
+          ),
+      ],
+      child: Material(
+        color: cs.surfaceContainerHigh.withValues(alpha: 0.85),
+        shape: StadiumBorder(
+          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.language_rounded, size: 17, color: cs.primary),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: cs.onSurface,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 17, color: cs.onSurfaceVariant),
             ],
           ),
         ),
@@ -241,13 +316,6 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            LauncherLanguageDropdown(
-              value: _s.language,
-              onChanged: (lang) {
-                _update((s) => s.copyWith(language: lang));
-              },
             ),
           ],
         ),
@@ -471,14 +539,6 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
                 _update((s) => s.copyWith(darkMode: sel.first));
               },
             ),
-          ),
-          const SizedBox(height: 18),
-          SectionHeader(title: l10n.language),
-          LauncherLanguageDropdown(
-            value: _s.language,
-            onChanged: (lang) {
-              _update((s) => s.copyWith(language: lang));
-            },
           ),
         ],
       ),
