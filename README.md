@@ -11,7 +11,7 @@
 [![Game](https://img.shields.io/badge/Stardew%20Valley-1.6.15.3%2B-f4a261?style=flat-square)](#运行环境要求与首次启动)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](./LICENSE)
 
-界面语言：简体中文 · 繁體中文 · English
+**简体中文** · [繁體中文](./README.zh-Hant.md) · [English](./README.en.md)
 
 </div>
 
