@@ -14,4 +14,5 @@ ReSDW Launcher is built on top of open-source libraries for the Android Stardew 
 8. **stb_image_write (`libstb_png_writer.so`)** — Sean Barrett (`MIT` / Public Domain)
 9. **SkiaSharp** — Microsoft / Skia (`MIT` / `BSD-3-Clause`)
 10. **SharpCompress** — Adam Hathcock (`MIT`)
-11. **Rust crates** (`zip`, `lz4_flex`, `rayon`, `serde`, `serde_json`, `sevenz-rust2`, `unrar`) — `MIT` / `Apache-2.0` / `UnRAR`
+11. **EasyTier (`libeasytier_ffi.so`, v2.6.4)** — EasyTier Contributors (`LGPL-3.0`, full license text in [EasyTier-LICENSE.txt](./ReSDW.Launcher/ThirdParty/native/EasyTier-LICENSE.txt))
+12. **Rust crates** (`encoding_rs`, `lz4_flex`, `rayon`, `serde`, `serde_json`, `sevenz-rust`, `unrar-rs`, `walkdir`, `zip`) — `MIT` / `Apache-2.0` / `UnRAR`
