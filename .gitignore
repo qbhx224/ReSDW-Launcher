@@ -1,0 +1,46 @@
+# Raw APKs & binary analysis dumps (large local artifacts)
+*.apk
+*.apks
+analysis/
+test-mods/
+
+# Signing keystores & local signing secrets (keep local, never commit)
+*.keystore
+*.jks
+signing.local.props
+
+# .NET build outputs
+**/bin/
+**/obj/
+.vs/
+
+# Rust build outputs
+src/rust-core/target/
+
+# Web UI dependencies
+src/web-ui/node_modules/
+
+# Flutter / Gradle build caches
+src/flutter-ui/.dart_tool/
+src/flutter-ui/build/
+src/flutter-ui/.android/
+src/flutter-ui/.ios/
+src/flutter-ui/.flutter-plugins
+src/flutter-ui/.flutter-plugins-dependencies
+src/ReSDW.Launcher/ThirdParty/flutter/
+
+# OS / IDE noise
+.DS_Store
+Thumbs.db
+*.user
+
+# Local promo video workspace (Remotion project & renders)
+promo-video/
+.remotion/
+
+# Local icon design drafts (final icons live in Resources/)
+src/ReSDW.Launcher/Branding/
+
+# Local diagnostic helpers & internal planning docs
+tools/
+docs/

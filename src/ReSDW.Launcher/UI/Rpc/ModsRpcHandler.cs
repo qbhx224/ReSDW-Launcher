@@ -1,0 +1,291 @@
+using Newtonsoft.Json.Linq;
+using ReSDW.Launcher.Services;
+using ReSDW.Launcher.Localization;
+
+namespace ReSDW.Launcher.UI.Rpc;
+
+/// <summary>
+/// Handles Mods and Mod Profiles domain RPCs.
+/// </summary>
+public sealed class ModsRpcHandler
+{
+    private readonly AndroidPlatformBridge _platform;
+
+    public ModsRpcHandler(AndroidPlatformBridge platform)
+    {
+        _platform = platform;
+    }
+
+    public bool TryDispatch(string method, JObject payload, out Task<object?> resultTask)
+    {
+        switch (method)
+        {
+            case "getCachedModUpdates":
+                resultTask = Task.Run<object?>(() => ModUpdateService.GetCachedUpdates());
+                return true;
+
+            case "checkModUpdates":
+                resultTask = Task.Run<object?>(async () => await ModUpdateService.CheckUpdatesAsync());
+                return true;
+
+            case "ignoreModUpdate":
+                resultTask = Task.Run<object?>(() => ModUpdateService.IgnoreModUpdate(
+                    payload["uniqueId"]?.ToString() ?? "", payload["mode"]?.ToString() ?? "", payload["version"]?.ToString()));
+                return true;
+
+            case "ignoreModUpdatesBatch":
+                resultTask = Task.Run<object?>(() =>
+                {
+                    string mode = payload["mode"]?.ToString() ?? "";
+                    var items = (payload["items"] as JArray ?? new JArray())
+                        .OfType<JObject>()
+                        .Select(o => (
+                            UniqueId: o["uniqueId"]?.ToString() ?? "",
+                            Version: o["version"]?.ToString()))
+                        .ToList();
+                    return ModUpdateService.IgnoreModUpdatesBatch(items, mode);
+                });
+                return true;
+
+            case "unignoreModUpdate":
+                resultTask = Task.Run<object?>(() => ModUpdateService.UnignoreModUpdate(payload["uniqueId"]?.ToString() ?? ""));
+                return true;
+
+            case "checkLaunchCompat":
+                resultTask = Task.FromResult<object?>(ModCompatService.CheckCriticalModsForLaunch(
+                    payload["profileId"]?.ToString(), payload["saveFolderName"]?.ToString()));
+                return true;
+
+            case "enableCompatPlugin":
+                ModFixService.TogglePlugin(payload["pluginId"]?.ToString() ?? "", enable: true);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "installCompatPlugin":
+                resultTask = InstallCompatPluginAsync(payload["pluginId"]?.ToString() ?? "");
+                return true;
+
+            case "toggleMod":
+                ModService.ToggleMod(
+                    payload["folderPath"]?.ToString() ?? "",
+                    payload["enable"]?.Value<bool>() ?? true);
+                ModProfileService.SyncActiveProfileAfterManualToggle();
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "toggleMods":
+            {
+                var paths = payload["folderPaths"]?.ToObject<string[]>() ?? [];
+                bool enable = payload["enable"]?.Value<bool>() ?? true;
+                int changed = 0;
+                try
+                {
+                    foreach (var path in paths.Distinct(StringComparer.Ordinal))
+                        if (ModService.ToggleMod(path, enable)) changed++;
+                }
+                finally
+                {
+                    if (changed > 0) ModProfileService.SyncActiveProfileAfterManualToggle();
+                }
+                resultTask = Task.FromResult<object?>(new { ok = true, count = changed });
+                return true;
+            }
+
+            case "enableModById":
+            {
+                bool enabled = ModService.EnableModByUniqueId(payload["uniqueId"]?.ToString() ?? "");
+                ModProfileService.SyncActiveProfileAfterManualToggle();
+                resultTask = Task.FromResult<object?>(new { ok = enabled });
+                return true;
+            }
+
+            case "deleteMods":
+            {
+                var paths = payload["folderPaths"]?.ToObject<List<string>>() ?? new List<string>();
+                int deleted = ModService.DeleteModsSafely(paths);
+                ModProfileService.SyncActiveProfileAfterManualToggle();
+                resultTask = Task.FromResult<object?>(new { ok = true, deleted });
+                return true;
+            }
+
+            case "applyPendingTranslation":
+            {
+                string pendingId = payload["pendingId"]?.ToString() ?? "";
+                string targetUniqueId = payload["targetUniqueId"]?.ToString() ?? "";
+                var res = ModTranslationService.ApplyPendingTranslation(pendingId, targetUniqueId);
+                resultTask = Task.FromResult<object?>(res);
+                return true;
+            }
+
+            case "cancelPendingTranslation":
+            {
+                string pendingId = payload["pendingId"]?.ToString() ?? "";
+                bool ok = ModTranslationService.CancelPendingTranslation(pendingId);
+                resultTask = Task.FromResult<object?>(new { ok });
+                return true;
+            }
+
+            case "backupMod":
+            {
+                string zipName = ModService.BackupMod(payload["folderPath"]?.ToString() ?? "");
+                resultTask = Task.FromResult<object?>(new { ok = true, backupPath = zipName });
+                return true;
+            }
+
+            case "backupMods":
+            {
+                var paths = payload["folderPaths"]?.ToObject<List<string>>() ?? new List<string>();
+                var (zipName, count) = ModService.BackupMods(paths);
+                resultTask = Task.FromResult<object?>(new { ok = true, backupPath = zipName, count });
+                return true;
+            }
+
+            case "pickAndImportMod":
+                _platform.StartSafPicker(AndroidPlatformBridge.RequestPickModArchive);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "modDirectoryExists":
+                resultTask = Task.FromResult<object?>(new
+                {
+                    ok = true,
+                    exists = ModService.ModDirectoryExists(payload["folderPath"]?.ToString() ?? "")
+                });
+                return true;
+
+            case "readModConfig":
+                resultTask = Task.FromResult<object?>(new
+                {
+                    ok = true,
+                    content = ModService.ReadModConfig(payload["folderPath"]?.ToString() ?? "")
+                });
+                return true;
+
+            case "readModConfigStructured":
+                resultTask = Task.FromResult<object?>(
+                    ModService.ReadModConfigStructured(payload["folderPath"]?.ToString() ?? ""));
+                return true;
+
+            case "parseModConfigText":
+                if (payload["content"] is not JValue { Type: JTokenType.String } content)
+                    throw new RpcException("INVALID_ARGUMENT", HostStrings.Get("rpc.config"));
+                try
+                {
+                    resultTask = Task.FromResult<object?>(ModService.ParseModConfigText(content.ToString()));
+                }
+                catch (FormatException ex)
+                {
+                    throw new RpcException("INVALID_FORMAT", ex.Message, ex);
+                }
+                return true;
+
+            case "writeModConfig":
+                ModService.WriteModConfig(
+                    payload["folderPath"]?.ToString() ?? "",
+                    payload["content"]?.ToString() ?? "");
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "setModAlias":
+            {
+                string uniqueId = payload["uniqueId"]?.ToString() ?? "";
+                string alias = payload["alias"]?.ToString() ?? "";
+                string saved = ModService.SetModAlias(uniqueId, alias);
+                resultTask = Task.FromResult<object?>(new { ok = true, alias = saved });
+                return true;
+            }
+
+            // --- Mod Profiles ---
+            case "getModProfiles":
+                resultTask = Task.FromResult<object?>(ModProfileService.LoadStore());
+                return true;
+
+            case "createModProfile":
+            {
+                var p = ModProfileService.CreateProfileFromCurrent(payload["name"]?.ToString() ?? "");
+                resultTask = Task.FromResult<object?>(new { ok = true, profile = p });
+                return true;
+            }
+
+            case "snapshotModProfile":
+            {
+                var p = ModProfileService.SnapshotCurrentIntoProfile(payload["profileId"]?.ToString() ?? "");
+                resultTask = Task.FromResult<object?>(new { ok = true, profile = p });
+                return true;
+            }
+
+            case "updateModProfile":
+            {
+                var p = ModProfileService.UpdateProfile(
+                    payload["profileId"]?.ToString() ?? "",
+                    payload["name"]?.ToString() ?? "",
+                    payload["enabledModIds"]?.ToObject<List<string>>() ?? new List<string>(),
+                    payload["applyNow"]?.Value<bool>() ?? false);
+                resultTask = Task.FromResult<object?>(new { ok = true, profile = p });
+                return true;
+            }
+
+            case "getModProfileShareInfo":
+            {
+                string profileId = payload["profileId"]?.ToString() ?? "";
+                resultTask = Task.FromResult<object?>(ModProfileService.PreviewProfileBundle(profileId));
+                return true;
+            }
+
+            case "exportAndShareModProfile":
+            {
+                string profileId = payload["profileId"]?.ToString() ?? "";
+                bool includeMods = payload["includeMods"]?.Value<bool>() ?? false;
+                if (includeMods)
+                {
+                    var (zipPath, zipName, _) = ModProfileService.ExportProfileBundleForShare(profileId,
+                        payload["options"]?.ToObject<ModProfileExportOptions>() ?? new());
+                    _platform.ShareFile(zipPath, zipName, "application/zip", HostStrings.Get("rpc.bundle"));
+                    resultTask = Task.FromResult<object?>(new { ok = true, fileName = zipName });
+                }
+                else
+                {
+                    var (jsonPath, jsonName) = ModProfileService.ExportProfileForShare(profileId);
+                    _platform.ShareFile(jsonPath, jsonName, "application/json", HostStrings.Get("rpc.profile"));
+                    resultTask = Task.FromResult<object?>(new { ok = true, fileName = jsonName });
+                }
+                return true;
+            }
+
+            case "pickAndImportModProfile":
+                _platform.StartSafPicker(AndroidPlatformBridge.RequestPickModProfile);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "applyModProfile":
+            {
+                var (name, en, dis) = ModProfileService.ApplyProfile(payload["profileId"]?.ToString() ?? "");
+                resultTask = Task.FromResult<object?>(new { ok = true, name, enabledCount = en, disabledCount = dis });
+                return true;
+            }
+
+            case "deleteModProfile":
+                ModProfileService.DeleteProfile(payload["profileId"]?.ToString() ?? "");
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "bindSaveProfile":
+                ModProfileService.BindSaveToProfile(
+                    payload["folderName"]?.ToString() ?? "",
+                    payload["profileId"]?.ToString());
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            default:
+                resultTask = Task.FromResult<object?>(null);
+                return false;
+        }
+    }
+
+    private static async Task<object?> InstallCompatPluginAsync(string pluginId)
+    {
+        string name = await OnlineRegistryService.InstallOnlinePluginAsync(pluginId);
+        ModFixService.TogglePlugin(pluginId, enable: true);
+        return new { ok = true, name };
+    }
+}

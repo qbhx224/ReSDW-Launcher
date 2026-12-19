@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="SharpCompress" Version="0.48.0" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/ArchiveExtractor.cs" Link="ArchiveExtractor.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ArchiveImportService.cs" Link="ArchiveImportService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/SaveService.cs" Link="SaveService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModService.cs" Link="ModService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModTranslationService.cs" Link="ModTranslationService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModUpdateService.cs" Link="ModUpdateService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModCompatService.cs" Link="ModCompatService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModFixService.cs" Link="ModFixService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModProfileExtrasService.cs" Link="ModProfileExtrasService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ModProfileService.cs" Link="ModProfileService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/ScreenKeyService.cs" Link="ScreenKeyService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/PluginConfigService.cs" Link="PluginConfigService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/PathsConfig.cs" Link="PathsConfig.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/AtomicFile.cs" Link="AtomicFile.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/SmapiCoreManager.cs" Link="SmapiCoreManager.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/StorageMaintenance.cs" Link="StorageMaintenance.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Core/NativeCoreInterop.cs" Link="NativeCoreInterop.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Localization/*.cs" Link="Localization/%(Filename)%(Extension)" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/LauncherSettings.cs" Link="LauncherSettings.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/OnlineRegistryService.cs" Link="OnlineRegistryService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/Coop*.cs" Exclude="../../src/ReSDW.Launcher/Services/CoopKeepAliveService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Native/EasyTierNative.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/AiDiagnosisService.cs" Link="AiDiagnosisService.cs" />
+    <EmbeddedResource Include="../../src/ReSDW.Launcher/Localization/host_*.json" LogicalName="ReSDW.Launcher.Localization.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../src/ReSDW.Launcher/Assets/mod-compat-baseline.json" LogicalName="ReSDW.Launcher.mod-compat-baseline.json" />
+  </ItemGroup>
+  <!-- Run this console-based harness under dotnet test as well as dotnet run. -->
+  <Target Name="RunManifestTests" AfterTargets="VSTest" DependsOnTargets="Build">
+    <Exec Command="dotnet &quot;$(TargetPath)&quot;" />
+  </Target>
+</Project>
