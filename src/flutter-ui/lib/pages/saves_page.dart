@@ -153,10 +153,8 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
+                                AutoMarqueeText(
                                   p.displayName(l10n),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                                 ),
                                 const SizedBox(height: 2),
@@ -383,10 +381,8 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                         Row(
                           children: [
                             Flexible(
-                              child: Text(
+                              child: AutoMarqueeText(
                                 farmTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                               ),
                             ),
@@ -415,10 +411,8 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                               Icon(Icons.person_outline_rounded, size: 13, color: cs.onSurfaceVariant),
                               const SizedBox(width: 3),
                               Flexible(
-                                child: Text(
+                                child: AutoMarqueeText(
                                   save.playerName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                                 ),
                               ),
@@ -468,10 +462,8 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                                         : cs.secondaryContainer,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  child: Text(
+                                  child: AutoMarqueeText(
                                     boundProfile.id == 'default' ? l10n.defaultProfile : boundProfile.displayName(l10n),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
@@ -536,10 +528,8 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                                         l10n.modProfile,
                                         style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
                                       ),
-                                      Text(
+                                      AutoMarqueeText(
                                         boundProfile?.displayName(l10n) ?? l10n.defaultAllMods,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                       ),
                                     ],
@@ -606,17 +596,13 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text(
+                                              AutoMarqueeText(
                                                 l10n.quickSaveTime(save.quickSave!.formattedTime(l10n)),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                               ),
                                               const SizedBox(height: 2),
-                                              Text(
+                                              AutoMarqueeText(
                                                 l10n.quickSaveStats(save.quickSave!.displayLocation, save.quickSave!.stamina.round(), save.quickSave!.health),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                                               ),
                                             ],
@@ -665,19 +651,15 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              Text(
+                                              AutoMarqueeText(
                                                 l10n.morningBackup,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                                               ),
                                               const SizedBox(height: 2),
-                                              Text(
+                                              AutoMarqueeText(
                                                 save.morningBackupTime.isNotEmpty
                                                     ? l10n.morningProgress(save.morningBackupTime)
                                                     : l10n.automaticBackupFrom6Am,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                                               ),
                                             ],
@@ -710,7 +692,7 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                 ),
                                 icon: const Icon(Icons.ios_share_rounded, size: 16),
-                                label: Text(l10n.exportAndShare, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                label: AutoMarqueeText(l10n.exportAndShare),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -721,7 +703,7 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                 ),
                                 icon: const Icon(Icons.backup_outlined, size: 16),
-                                label: Text(l10n.backUpLocally, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                label: AutoMarqueeText(l10n.backUpLocally),
                               ),
                             ),
                             const SizedBox(width: 8),

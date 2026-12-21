@@ -262,10 +262,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v1.0.0')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v1.0.1-beta')),
       findsOneWidget,
     );
-    expect(find.textContaining('v1.0.0 正式版发布与开源'), findsOneWidget);
+    expect(find.textContaining('Beta 测试通道与 SMAPI 4.5.2.5-beta1'), findsOneWidget);
     expect(find.text('测试须知'), findsNothing);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));

@@ -474,6 +474,8 @@
   "rule.reason.selph.ExtraAnimalConfig": "手機版的畜棚互動位元組碼與 PC 版存在差異，原版相關位元組碼補丁無法直接比對。",
   "rule.title.SunberryTeam.SBVSMAPI": "需要 Sunberry Village 相容性補丁",
   "rule.reason.SunberryTeam.SBVSMAPI": "Android Mono 執行階段會提前執行 TarotManager 靜態建構函式，導致 BuffIcons 資產尚未註冊即載入而引發啟動當機。",
+  "rule.title.Spiderbuttons.CMF": "需要自訂博物館框架相容性補丁",
+  "rule.reason.Spiderbuttons.CMF": "手機版的博物館與失落之書介面位元組碼與 PC 版存在差異，原版相關位元組碼補丁無法直接比對。",
   "rule.title.spacechase0.GenericModConfigMenu": "需要模組設定選單相容性補丁",
   "rule.reason.spacechase0.GenericModConfigMenu": "模組設定選單的部分觸控互動需要針對 Android 進行調整。",
   "rule.title.PeacefulEnd.FashionSense": "需要時尚裝扮和介面相容性補丁",
@@ -495,8 +497,8 @@
   "rule.reason.Pathoschild.TractorMod": "拖拉機模組需要新版 SMAPI 映射 Android 版的音訊介面。",
   "rule.title.Pathoschild.ContentPatcher": "已實測相容",
   "rule.reason.Pathoschild.ContentPatcher": "已在 Android 環境實測。",
-  "rule.reason.focustense.StardewUI": "已在 Android 環境實測；需 SMAPI 4.5.2.7 及以上修復選單繪製時的動態欄位存取權限問題。",
-  "rule.suggestion.focustense.StardewUI": "請確保 SMAPI 核心已更新至 4.5.2.7 或更高版本。",
+  "rule.reason.focustense.StardewUI": "已在 Android 環境實測；需 SMAPI 4.5.2.5 及以上修復選單繪製時的動態欄位存取權限問題。",
+  "rule.suggestion.focustense.StardewUI": "請確保 SMAPI 核心已更新至 4.5.2.5 或更高版本。",
   "rule.title.ZeroMeters.SAAT.API": "與 Android 音訊架構不相容",
   "rule.reason.ZeroMeters.SAAT.API": "依賴 PC 端獨有的 NVorbis 與 ISoundBank.GetCueDefinition 介面，Android 版星露谷不包含該音訊實現。",
   "rule.suggestion.ZeroMeters.SAAT.API": "請移除 SAAT.API 與 SAAT.Mod；星露谷 1.6 原生已支援 Data/AudioChanges 音訊替換。",
@@ -605,5 +607,8 @@
   "launch.loadingMods": "正在載入 SMAPI 模組與遊戲內容…",
   "launch.startupReady": "啟動完成",
   "smapi.changelog.4.5.2.10": "每日存檔備份改為暫存目錄與暫存壓縮檔原子寫入，中斷後自動清理殘留並支援下次啟動重試；補丁載入掃描跳過 QuickSaves、rolling 等資料子目錄以提升啟動速度；地圖屬性快取對外回傳獨立副本防止模組互相篡改；補丁每影格與渲染步進回呼去重並逐項異常隔離；統一快取播放與串流播放對多聲道（含 5.1/6 聲道）OGG 音訊的立體聲下混處理。",
-  "launcher.changelog.0.9.0-beta.8": "• 自訂 AI 日誌排錯與體驗重排：設定頁新增「AI 日誌排錯」，支援 DeepSeek、Kimi、矽基流動、智譜 GLM 或自訂介面並自動拉取模型清單；依日誌指紋持久化快取結果節省 token，日誌頁重排並優先喚起豆包 / DeepSeek 用戶端。\n• 存檔安全、備份原子化與啟動防誤觸：隱藏農場恢復清晨備份改為原地恢復並保留模組附加檔案；首次匯入校驗主存檔檔案並點名提示殘缺項；手動存檔／模組備份改為原子寫入防半成品；啟動準備期間攔截手動啟停或刪除模組。\n• 平鋪壓縮包安裝與低記憶體串流解壓：修復根目錄直接放 manifest.json 的平鋪模組壓縮包（如 Sunberry Village）無法安裝的問題；Rust 掃描器支援全欄位不分大小寫解析，首次準備資源改為串流分塊解壓顯著降低記憶體峰值。\n• 介面精簡與配套升級建議：最佳化設定頁二級標題單行顯示，備份頁僅保留「存檔」與「模組」篩選；升級後建議同步更新 SMAPI 核心至 4.5.2.10，並在「相容性補丁」更新「重型模組最佳化」2.2.1、「多人連線增強」2.0.2、「螢幕按鍵」2.2.1、「智慧存檔」2.0.2 與新增的「Sunberry Village 修復」1.0.0。"
+  "launcher.changelog.0.9.0-beta.8": "• 自訂 AI 日誌排錯與體驗重排：設定頁新增「AI 日誌排錯」，支援 DeepSeek、Kimi、矽基流動、智譜 GLM 或自訂介面並自動拉取模型清單；依日誌指紋持久化快取結果節省 token，日誌頁重排並優先喚起豆包 / DeepSeek 用戶端。\n• 存檔安全、備份原子化與啟動防誤觸：隱藏農場恢復清晨備份改為原地恢復並保留模組附加檔案；首次匯入校驗主存檔檔案並點名提示殘缺項；手動存檔／模組備份改為原子寫入防半成品；啟動準備期間攔截手動啟停或刪除模組。\n• 平鋪壓縮包安裝與低記憶體串流解壓：修復根目錄直接放 manifest.json 的平鋪模組壓縮包（如 Sunberry Village）無法安裝的問題；Rust 掃描器支援全欄位不分大小寫解析，首次準備資源改為串流分塊解壓顯著降低記憶體峰值。\n• 介面精簡與配套升級建議：最佳化設定頁二級標題單行顯示，備份頁僅保留「存檔」與「模組」篩選；升級後建議同步更新 SMAPI 核心至 4.5.2.10，並在「相容性補丁」更新「重型模組最佳化」2.2.1、「多人連線增強」2.0.2、「螢幕按鍵」2.2.1、「智慧存檔」2.0.2 與新增的「Sunberry Village 修復」1.0.0。",
+  "registry.betaEmptyPasscode": "請輸入內測口令。",
+  "registry.betaClosed": "目前未開放 Beta 測試通道。",
+  "registry.betaInvalidPasscode": "內測口令無效或已過期。"
 }

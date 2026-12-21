@@ -687,10 +687,9 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> with LocalizedState<Scree
                                       Row(
                                         children: [
                                           Expanded(
-                                            child: Text(
+                                            child: AutoMarqueeText(
                                               (entry.value.first['modName'] ?? entry.key).toString(),
                                               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                           Container(
@@ -820,8 +819,8 @@ class _ScreenKeyPageState extends State<ScreenKeyPage> with LocalizedState<Scree
                                   SegmentedButton<String>(
                                     showSelectedIcon: false,
                                     segments: [
-                                      ButtonSegment(value: 'rounded', label: Text(l10n.rounded, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                                      ButtonSegment(value: 'circle', label: Text(l10n.circle, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                                      ButtonSegment(value: 'rounded', label: AutoMarqueeText(l10n.rounded)),
+                                      ButtonSegment(value: 'circle', label: AutoMarqueeText(l10n.circle)),
                                     ],
                                     selected: {shape == 'circle' ? 'circle' : 'rounded'},
                                     onSelectionChanged: (s) => _persistConfig(

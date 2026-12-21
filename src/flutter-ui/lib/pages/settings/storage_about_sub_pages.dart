@@ -152,11 +152,175 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
   OnlineLauncherInfo? _updateInfo;
   bool _checkingUpdate = false;
   bool _exportingDiag = false;
+  bool _isBetaChannel = false;
+  bool _updatingBetaChannel = false;
+  int _iconTapCount = 0;
+  DateTime? _lastIconTap;
 
   @override
   void initState() {
     super.initState();
     _updateInfo = widget.initialUpdateInfo;
+    _loadBetaChannelStatus();
+  }
+
+  Future<void> _loadBetaChannelStatus() async {
+    final isBeta = await LauncherApi.instance.smapi.getIsBetaChannel();
+    if (mounted) {
+      setState(() => _isBetaChannel = isBeta);
+    }
+  }
+
+  void _onAppIconTap() {
+    LauncherApi.instance.haptic();
+    if (_isBetaChannel) {
+      _showBetaManageDialog();
+      return;
+    }
+    final now = DateTime.now();
+    if (_lastIconTap == null || now.difference(_lastIconTap!) > const Duration(seconds: 2)) {
+      _iconTapCount = 1;
+    } else {
+      _iconTapCount += 1;
+    }
+    _lastIconTap = now;
+
+    const requiredTaps = 5;
+    if (_iconTapCount >= requiredTaps) {
+      _iconTapCount = 0;
+      _showBetaPasscodeDialog();
+    } else if (_iconTapCount >= 3) {
+      widget.onToast(l10n.betaTapRemaining(requiredTaps - _iconTapCount));
+    }
+  }
+
+  Future<void> _showBetaPasscodeDialog() async {
+    final controller = TextEditingController();
+    String? errorText;
+    bool submitting = false;
+
+    final unlocked = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          final cs = Theme.of(dialogCtx).colorScheme;
+          return AlertDialog(
+            title: Text(l10n.betaChannelTitle),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.betaChannelDesc,
+                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, height: 1.45),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  enabled: !submitting,
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: l10n.betaPasscodeLabel,
+                    hintText: l10n.betaPasscodeHint,
+                    errorText: errorText,
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: submitting ? null : () => Navigator.of(dialogCtx).pop(false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: submitting
+                    ? null
+                    : () async {
+                        final code = controller.text.trim();
+                        if (code.isEmpty) {
+                          setDialogState(() => errorText = l10n.betaPasscodeEmpty);
+                          return;
+                        }
+                        setDialogState(() {
+                          submitting = true;
+                          errorText = null;
+                        });
+                        try {
+                          await LauncherApi.instance.smapi.unlockBetaChannel(code);
+                          if (dialogCtx.mounted) Navigator.of(dialogCtx).pop(true);
+                        } catch (e) {
+                          if (dialogCtx.mounted) {
+                            setDialogState(() {
+                              submitting = false;
+                              errorText = formatRpcError(e, l10n);
+                            });
+                          }
+                        }
+                      },
+                child: submitting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(l10n.betaUnlockAction),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
+
+    if (unlocked == true && mounted) {
+      setState(() => _isBetaChannel = true);
+      widget.onToast(l10n.betaChannelUnlocked);
+      await _checkForUpdates();
+    }
+  }
+
+  Future<void> _showBetaManageDialog() async {
+    final exit = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(l10n.betaChannelActiveTitle),
+        content: Text(l10n.betaChannelExitConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton.tonal(
+            onPressed: () => Navigator.of(dialogCtx).pop(true),
+            child: Text(l10n.betaExitAction),
+          ),
+        ],
+      ),
+    );
+    if (exit == true && mounted) {
+      await _exitBetaChannel();
+    }
+  }
+
+  Future<void> _exitBetaChannel() async {
+    if (_updatingBetaChannel) return;
+    setState(() => _updatingBetaChannel = true);
+    try {
+      await LauncherApi.instance.smapi.exitBetaChannel();
+      if (!mounted) return;
+      setState(() {
+        _isBetaChannel = false;
+        _updateInfo = null;
+      });
+      widget.onToast(l10n.betaChannelExited);
+    } catch (e) {
+      if (mounted) widget.onToast(formatRpcError(e, l10n));
+    } finally {
+      if (mounted) setState(() => _updatingBetaChannel = false);
+    }
   }
 
   Future<void> _checkForUpdates() async {
@@ -254,31 +418,60 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                 padding: const EdgeInsets.all(20),
                 child: Column(
                   children: [
-                    Container(
-                      width: 74,
-                      height: 74,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
-                        boxShadow: [
-                          BoxShadow(
-                            color: cs.primary.withValues(alpha: 0.16),
-                            blurRadius: 16,
-                            offset: const Offset(0, 6),
+                    GestureDetector(
+                      onTap: _onAppIconTap,
+                      behavior: HitTestBehavior.opaque,
+                      child: Container(
+                        width: 74,
+                        height: 74,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: [
+                            BoxShadow(
+                              color: cs.primary.withValues(alpha: 0.16),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Image.asset(
+                            'assets/icons/app_icon.png',
+                            fit: BoxFit.cover,
                           ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(22),
-                        child: Image.asset(
-                          'assets/icons/app_icon.png',
-                          fit: BoxFit.cover,
                         ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'ReSDW Launcher',
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        const Text(
+                          'ReSDW Launcher',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                        ),
+                        if (_isBetaChannel)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: cs.tertiaryContainer,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              'BETA',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: cs.onTertiaryContainer,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -304,6 +497,36 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                           ? l10n.supportedVersion(status!.minSupportedGameVersion)
                           : l10n.gameTitle,
                     ),
+                    if (_isBetaChannel) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: cs.tertiaryContainer.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(Icons.science_rounded, size: 18, color: cs.onTertiaryContainer),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                l10n.betaChannelBanner,
+                                style: TextStyle(fontSize: 12.5, color: cs.onTertiaryContainer),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _updatingBetaChannel ? null : _showBetaManageDialog,
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                              child: Text(l10n.betaExitAction),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     Row(
                       children: [
@@ -629,12 +852,12 @@ class _DonateSheetState extends State<_DonateSheet> with LocalizedState<_DonateS
                     ButtonSegment(
                       value: 'alipay',
                       icon: const Icon(Icons.account_balance_wallet_outlined, size: 17),
-                      label: Text(l10n.donateAlipay, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      label: AutoMarqueeText(l10n.donateAlipay),
                     ),
                     ButtonSegment(
                       value: 'wechat',
                       icon: const Icon(Icons.qr_code_2_rounded, size: 17),
-                      label: Text(l10n.donateWeChat, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      label: AutoMarqueeText(l10n.donateWeChat),
                     ),
                   ],
                   selected: {_channel},

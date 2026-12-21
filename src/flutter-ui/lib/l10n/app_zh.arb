@@ -2387,7 +2387,7 @@
   "betaRequirements": "仅支持 64 位（ARM64）Android 9 及以上设备，需先在手机上安装《星露谷物语》1.6.15.3 及以上版本。",
   "betaBackupNote": "当前为小规模测试版，建议测试前先给重要存档做一次备份。",
   "noLocalNotes": "当前版本暂无本地更新日志，可点击「检查更新」联网获取最新说明。",
-  "betaDate": "小规模测试版 · {date}",
+  "betaDate": "测试版 · {date}",
   "@betaDate": {
     "placeholders": {
       "date": {
@@ -2395,7 +2395,16 @@
       }
     }
   },
-  "limitedBeta": "小规模测试版",
+  "limitedBeta": "测试版",
+  "stableDate": "正式版 · {date}",
+  "@stableDate": {
+    "placeholders": {
+      "date": {
+        "type": "Object"
+      }
+    }
+  },
+  "stableRelease": "正式版",
   "currentReleaseNotes": "当前版本更新日志",
   "beforeTesting": "测试须知",
   "downloadVerifiedWithSha256": "安装包已下载并通过 SHA-256 校验",
@@ -2819,9 +2828,39 @@
   },
   "donateDisclaimer": "本软件永久免费开源，无任何付费功能限制；请认准官方渠道，谨防二次打包替换收款码。",
   "v100MilestoneTitle": "v1.0.0 正式版发布与开源",
-  "v100MilestoneNotes": "启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。",
+  "v100MilestoneNotes": "启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.5 与全套三语兼容性补丁基线。",
   "v100OnboardingPrivacyTitle": "引导页与隐私说明完善",
   "v100OnboardingPrivacyNotes": "引导页第 1 页语言切换移至右上角按钮并移除第 3 页重复语言设置；隐私告示同步补全更新检查、AI 排错与异地联机的真实联网说明。",
   "v100CommunitySupportTitle": "关于页与自愿赞赏",
-  "v100CommunitySupportNotes": "关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。"
+  "v100CommunitySupportNotes": "关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。",
+  "betaTapRemaining": "再点击 {count} 次打开内测通道",
+  "@betaTapRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "betaChannelTitle": "解锁 Beta 测试通道",
+  "betaChannelDesc": "仅限内测人员使用，可提前获取测试版启动器、SMAPI 核心与兼容性补丁。开启前建议先备份存档。",
+  "betaPasscodeLabel": "内测口令",
+  "betaPasscodeHint": "请输入测试群公布的内测口令",
+  "betaPasscodeEmpty": "请输入内测口令",
+  "betaUnlockAction": "验证并开启",
+  "betaChannelUnlocked": "已开启 Beta 测试通道",
+  "betaChannelActiveTitle": "Beta 测试通道已开启",
+  "betaChannelBanner": "当前处于 Beta 测试通道",
+  "betaChannelExitConfirm": "退出后将切回稳定版更新源。若已安装测试版 SMAPI，可前往 SMAPI 页面一键恢复稳定版核心。",
+  "betaExitAction": "退出测试",
+  "betaChannelExited": "已退出 Beta 测试通道，切回稳定版",
+  "fontSize": "界面字体大小",
+  "fontSizeReset": "恢复默认",
+  "fontSizePreviewTitle": "字体大小预览",
+  "fontSizePreviewBody": "调整仅作用于启动器界面文字，不影响《星露谷物语》游戏内字体。",
+  "v101BetaChannelTitle": "Beta 测试通道与 SMAPI 4.5.2.5-beta1",
+  "v101BetaChannelNotes": "关于软件页连续点击 5 次应用图标可凭内测口令开启/退出 Beta 通道；同步适配 SMAPI 4.5.2.5-beta1（PC 1.6 菜单垫片、音乐 OGG 流式解码、45 秒解码纹理缓存、精简核心包及回前台主线程安全调度）与 Custom Museum Framework 兼容性补丁。",
+  "v101BetaUiTitle": "字体大小滑块与全局自动滚动",
+  "v101BetaUiNotes": "外观设置新增 0.80x–2.00x 启动器字体大小滑块与实时预览；重构并全量接入 AutoMarqueeText，单行文字超出可用宽度时自动往返滚动。",
+  "v101BetaFixesTitle": "存档导入与细节修复",
+  "v101BetaFixesNotes": "修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。"
 }

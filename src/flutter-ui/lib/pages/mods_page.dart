@@ -1005,10 +1005,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
-                                  child: Text(
+                                  child: AutoMarqueeText(
                                     l10n.selectedCount(_selectedPaths.length),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                                   ),
                                 ),
@@ -1533,10 +1531,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          AutoMarqueeText(
                             _displayName(mod),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
@@ -1549,15 +1545,15 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                             runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text('v${mod.version}', maxLines: 1, overflow: TextOverflow.ellipsis, style: metadataStyle),
+                              AutoMarqueeText('v${mod.version}', style: metadataStyle),
                               if (update != null)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(6)),
-                                  child: Text('↗ v${update.latestVersion}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  child: AutoMarqueeText('↗ v${update.latestVersion}',
                                     style: TextStyle(fontSize: 10, color: cs.onPrimaryContainer, fontWeight: FontWeight.w700)),
                                 ),
-                              Text('· ${mod.author}', maxLines: 1, overflow: TextOverflow.ellipsis, style: metadataStyle),
+                              AutoMarqueeText('· ${mod.author}', style: metadataStyle),
                               if (mod.isContentPack)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
@@ -1716,10 +1712,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                                         mainAxisAlignment: MainAxisAlignment.end,
                                         children: [
                                           Flexible(
-                                            child: Text(
+                                            child: AutoMarqueeText(
                                               nexusId,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w600,

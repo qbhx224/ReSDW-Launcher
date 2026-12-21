@@ -24,8 +24,8 @@ class _ModPageHeader extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.l10n.manageMods, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              AutoMarqueeText(context.l10n.manageMods,
+                style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
               const SizedBox(height: 4),
               Tooltip(
                 message: context.l10n.switchModProfile,
@@ -42,7 +42,7 @@ class _ModPageHeader extends StatelessWidget {
                         children: [
                           Icon(Icons.layers_outlined, color: cs.primary, size: 14),
                           const SizedBox(width: 4),
-                          Flexible(child: Text(profileName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          Flexible(child: AutoMarqueeText(profileName,
                             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
                           Text(' · $enabledSummary', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11)),
                           Icon(Icons.arrow_drop_down_rounded, size: 16, color: cs.onSurfaceVariant),

@@ -27,6 +27,7 @@ public static class SmapiCoreManager
     private const string CandidatePrefix = ".smapi-candidate-";
     private const string BackupPrefix = ".smapi-backup-";
     private static readonly string[] RequiredDependencies = ["SMAPI.Toolkit.dll", "SMAPI.Toolkit.CoreInterfaces.dll"];
+    private static readonly string[] DeprecatedCoreAssemblies = ["System.CodeDom.dll", "System.Management.dll"];
 
     private sealed record UpdateTransaction(
         [property: JsonProperty("state")] string State,
@@ -369,6 +370,7 @@ public static class SmapiCoreManager
                 string name = Path.GetFileName(relative);
                 if (name.Equals(CoreDllName, StringComparison.OrdinalIgnoreCase) ||
                     RequiredDependencies.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+                    DeprecatedCoreAssemblies.Contains(name, StringComparer.OrdinalIgnoreCase) ||
                     (replacements.ContainsKey(destination) && !IsUserConfig(name)))
                     continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);

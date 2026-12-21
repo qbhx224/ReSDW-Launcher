@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>org.qbhx.resdwlauncher</ApplicationId>
-    <ApplicationVersion>109</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <ApplicationVersion>110</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.1-beta</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>28</SupportedOSPlatformVersion>
     <TargetPlatformVersion>35.0</TargetPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>

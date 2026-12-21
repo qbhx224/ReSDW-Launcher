@@ -318,18 +318,14 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> with LocalizedStat
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
+                                AutoMarqueeText(
                                   name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 13.8, fontWeight: FontWeight.w600),
                                 ),
                                 if (uid != name) ...[
                                   const SizedBox(height: 2),
-                                  Text(
+                                  AutoMarqueeText(
                                     uid,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontFamily: 'monospace',
@@ -464,10 +460,8 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> with LocalizedStat
           Row(
             children: [
               Expanded(
-                child: Text(
+                child: AutoMarqueeText(
                   l10n.modProfiles(_state.profiles.length),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -564,14 +558,12 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> with LocalizedStat
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            AutoMarqueeText(
                               p.displayName(l10n),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 2),
-                            Text(
+                            AutoMarqueeText(
                               p.id == 'vanilla'
                                   ? l10n.profileVanilla(active ? l10n.currentProfileSuffix : '')
                                   : p.id == 'default'
@@ -579,8 +571,6 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> with LocalizedStat
                                       : missingIds.isNotEmpty
                                           ? l10n.profileMissingMods(p.enabledModIds.length - missingIds.length, missingIds.length, active ? l10n.currentProfileSuffix : '')
                                           : l10n.profileEnabledMods(p.enabledModIds.length, active ? l10n.currentProfileSuffix : ''),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: missingIds.isNotEmpty ? cs.error : cs.onSurfaceVariant,
@@ -857,16 +847,12 @@ class _EditModProfileSheetState extends State<_EditModProfileSheet> with Localiz
                           dense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          title: Text(
+                          title: AutoMarqueeText(
                             mod.name.isNotEmpty ? mod.name : mod.uniqueId,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                           ),
-                          subtitle: Text(
+                          subtitle: AutoMarqueeText(
                             'v${mod.version} · ${mod.author}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
                           ),
                           onChanged: (v) {

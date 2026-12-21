@@ -69,4 +69,26 @@ class SmapiApi {
     });
     return raw is Map ? Map<String, dynamic>.from(raw) : null;
   }
+
+  Future<bool> getIsBetaChannel() async {
+    try {
+      final raw = await NativeBridge.instance.call('getUpdateChannelStatus');
+      if (raw is Map) {
+        return raw['isBeta'] == true ||
+            (raw['channel']?.toString().toLowerCase() == 'beta');
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<String> unlockBetaChannel(String passcode) async {
+    final raw = await NativeBridge.instance.call('unlockBetaChannel', {
+      'passcode': passcode,
+    });
+    return raw is Map ? (raw['label'] ?? 'Beta').toString() : 'Beta';
+  }
+
+  Future<void> exitBetaChannel() async {
+    await NativeBridge.instance.call('exitBetaChannel');
+  }
 }

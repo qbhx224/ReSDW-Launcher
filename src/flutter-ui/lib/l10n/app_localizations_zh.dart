@@ -2963,11 +2963,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String betaDate(Object date) {
-    return '小规模测试版 · $date';
+    return '测试版 · $date';
   }
 
   @override
-  String get limitedBeta => '小规模测试版';
+  String get limitedBeta => '测试版';
+
+  @override
+  String stableDate(Object date) {
+    return '正式版 · $date';
+  }
+
+  @override
+  String get stableRelease => '正式版';
 
   @override
   String get currentReleaseNotes => '当前版本更新日志';
@@ -3616,7 +3624,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v100MilestoneNotes =>
-      '启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。';
+      '启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.5 与全套三语兼容性补丁基线。';
 
   @override
   String get v100OnboardingPrivacyTitle => '引导页与隐私说明完善';
@@ -3631,6 +3639,82 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v100CommunitySupportNotes =>
       '关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。';
+
+  @override
+  String betaTapRemaining(int count) {
+    return '再点击 $count 次打开内测通道';
+  }
+
+  @override
+  String get betaChannelTitle => '解锁 Beta 测试通道';
+
+  @override
+  String get betaChannelDesc =>
+      '仅限内测人员使用，可提前获取测试版启动器、SMAPI 核心与兼容性补丁。开启前建议先备份存档。';
+
+  @override
+  String get betaPasscodeLabel => '内测口令';
+
+  @override
+  String get betaPasscodeHint => '请输入测试群公布的内测口令';
+
+  @override
+  String get betaPasscodeEmpty => '请输入内测口令';
+
+  @override
+  String get betaUnlockAction => '验证并开启';
+
+  @override
+  String get betaChannelUnlocked => '已开启 Beta 测试通道';
+
+  @override
+  String get betaChannelActiveTitle => 'Beta 测试通道已开启';
+
+  @override
+  String get betaChannelBanner => '当前处于 Beta 测试通道';
+
+  @override
+  String get betaChannelExitConfirm =>
+      '退出后将切回稳定版更新源。若已安装测试版 SMAPI，可前往 SMAPI 页面一键恢复稳定版核心。';
+
+  @override
+  String get betaExitAction => '退出测试';
+
+  @override
+  String get betaChannelExited => '已退出 Beta 测试通道，切回稳定版';
+
+  @override
+  String get fontSize => '界面字体大小';
+
+  @override
+  String get fontSizeReset => '恢复默认';
+
+  @override
+  String get fontSizePreviewTitle => '字体大小预览';
+
+  @override
+  String get fontSizePreviewBody => '调整仅作用于启动器界面文字，不影响《星露谷物语》游戏内字体。';
+
+  @override
+  String get v101BetaChannelTitle => 'Beta 测试通道与 SMAPI 4.5.2.5-beta1';
+
+  @override
+  String get v101BetaChannelNotes =>
+      '关于软件页连续点击 5 次应用图标可凭内测口令开启/退出 Beta 通道；同步适配 SMAPI 4.5.2.5-beta1（PC 1.6 菜单垫片、音乐 OGG 流式解码、45 秒解码纹理缓存、精简核心包及回前台主线程安全调度）与 Custom Museum Framework 兼容性补丁。';
+
+  @override
+  String get v101BetaUiTitle => '字体大小滑块与全局自动滚动';
+
+  @override
+  String get v101BetaUiNotes =>
+      '外观设置新增 0.80x–2.00x 启动器字体大小滑块与实时预览；重构并全量接入 AutoMarqueeText，单行文字超出可用宽度时自动往返滚动。';
+
+  @override
+  String get v101BetaFixesTitle => '存档导入与细节修复';
+
+  @override
+  String get v101BetaFixesNotes =>
+      '修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -6590,11 +6674,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String betaDate(Object date) {
-    return '小規模測試版 · $date';
+    return '測試版 · $date';
   }
 
   @override
-  String get limitedBeta => '小規模測試版';
+  String get limitedBeta => '測試版';
+
+  @override
+  String stableDate(Object date) {
+    return '正式版 · $date';
+  }
+
+  @override
+  String get stableRelease => '正式版';
 
   @override
   String get currentReleaseNotes => '目前版本版本記錄';
@@ -7243,7 +7335,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get v100MilestoneNotes =>
-      '啟動器正式進入 1.0.0 穩定階段並以 GPLv3 開源發佈至 GitHub（qbhx224/ReSDW-Launcher），同步上線 SMAPI 4.5.2.3 與全套三語相容性補丁基線。';
+      '啟動器正式進入 1.0.0 穩定階段並以 GPLv3 開源發佈至 GitHub（qbhx224/ReSDW-Launcher），同步上線 SMAPI 4.5.2.5 與全套三語相容性補丁基線。';
 
   @override
   String get v100OnboardingPrivacyTitle => '引導頁與隱私說明完善';
@@ -7258,4 +7350,80 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get v100CommunitySupportNotes =>
       '關於軟體頁面更新為正式開源儲存庫與交流群文案，並新增自願支持開發彈窗（支援支付寶一鍵直達與微信讚賞碼自動存圖跳掃一掃）。';
+
+  @override
+  String betaTapRemaining(int count) {
+    return '再點擊 $count 次開啟內測通道';
+  }
+
+  @override
+  String get betaChannelTitle => '解鎖 Beta 測試通道';
+
+  @override
+  String get betaChannelDesc =>
+      '僅限內測人員使用，可提前取得測試版啟動器、SMAPI 核心與相容性補丁。開啟前建議先備份存檔。';
+
+  @override
+  String get betaPasscodeLabel => '內測口令';
+
+  @override
+  String get betaPasscodeHint => '請輸入測試群公佈的內測口令';
+
+  @override
+  String get betaPasscodeEmpty => '請輸入內測口令';
+
+  @override
+  String get betaUnlockAction => '驗證並開啟';
+
+  @override
+  String get betaChannelUnlocked => '已開啟 Beta 測試通道';
+
+  @override
+  String get betaChannelActiveTitle => 'Beta 測試通道已開啟';
+
+  @override
+  String get betaChannelBanner => '目前處於 Beta 測試通道';
+
+  @override
+  String get betaChannelExitConfirm =>
+      '退出後將切回穩定版更新來源。若已安裝測試版 SMAPI，可前往 SMAPI 頁面一鍵恢復穩定版核心。';
+
+  @override
+  String get betaExitAction => '退出測試';
+
+  @override
+  String get betaChannelExited => '已退出 Beta 測試通道，切回穩定版';
+
+  @override
+  String get fontSize => '介面字體大小';
+
+  @override
+  String get fontSizeReset => '恢復預設';
+
+  @override
+  String get fontSizePreviewTitle => '字體大小預覽';
+
+  @override
+  String get fontSizePreviewBody => '調整僅套用於啟動器介面文字，不影響《星露谷物語》遊戲內字體。';
+
+  @override
+  String get v101BetaChannelTitle => 'Beta 測試通道與 SMAPI 4.5.2.5-beta1';
+
+  @override
+  String get v101BetaChannelNotes =>
+      '關於軟體頁連續點擊 5 次應用圖示可憑內測口令開啟/退出 Beta 通道；同步適配 SMAPI 4.5.2.5-beta1（PC 1.6 選單墊片、音樂 OGG 串流解碼、45 秒解碼紋理快取、精簡核心包及回前景主執行緒安全排程）與 Custom Museum Framework 相容性補丁。';
+
+  @override
+  String get v101BetaUiTitle => '字體大小滑桿與全域自動捲動';
+
+  @override
+  String get v101BetaUiNotes =>
+      '外觀設定新增 0.80x–2.00x 啟動器字體大小滑桿與即時預覽；重構並全量接入 AutoMarqueeText，單行文字超出可用寬度時自動往返捲動。';
+
+  @override
+  String get v101BetaFixesTitle => '存檔匯入與細節修復';
+
+  @override
+  String get v101BetaFixesNotes =>
+      '修復從重新命名或含時間戳備份資料夾匯入存檔時的主存檔名稱辨識，修正正式版更新日誌標籤顯示並補充 Custom Museum Framework 相容規則。';
 }

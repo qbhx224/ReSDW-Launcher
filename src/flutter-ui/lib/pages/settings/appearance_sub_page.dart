@@ -17,17 +17,24 @@ class _AppearanceSubPage extends StatefulWidget {
 
 class _AppearanceSubPageState extends State<_AppearanceSubPage> with LocalizedState<_AppearanceSubPage> {
   late LauncherSettings _s;
+  late double _draftFontScale;
 
   @override
   void initState() {
     super.initState();
     _s = widget.initialSettings;
+    _draftFontScale = _s.fontScale.clamp(0.80, 2.00).toDouble();
   }
 
   Future<void> _update(SettingsEdit edit) async {
     LauncherApi.instance.haptic();
     final saved = await widget.onSaveSettings(edit);
-    if (mounted && saved != null) setState(() => _s = saved);
+    if (mounted && saved != null) {
+      setState(() {
+        _s = saved;
+        _draftFontScale = saved.fontScale.clamp(0.80, 2.00).toDouble();
+      });
+    }
   }
 
   @override
@@ -83,6 +90,83 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> with LocalizedSt
             selected: _s.theme == 'md3',
             swatches: [md3Preview.primary, md3Preview.primaryContainer, md3Preview.tertiary],
             onTap: () => _update((s) => s.copyWith(theme: 'md3')),
+          ),
+          const SizedBox(height: 22),
+
+          SectionHeader(title: l10n.fontSize),
+          GlassSurfaceCard(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '${_draftFontScale.toStringAsFixed(2)}x',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                    const Spacer(),
+                    if ((_draftFontScale - 1.0).abs() > 0.005)
+                      TextButton(
+                        onPressed: () {
+                          setState(() => _draftFontScale = 1.0);
+                          _update((s) => s.copyWith(fontScale: 1.0));
+                        },
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        child: Text(l10n.fontSizeReset),
+                      ),
+                  ],
+                ),
+                Slider(
+                  value: _draftFontScale,
+                  min: 0.80,
+                  max: 2.00,
+                  divisions: 24,
+                  label: '${_draftFontScale.toStringAsFixed(2)}x',
+                  onChanged: (v) {
+                    final rounded = (v * 20).round() / 20.0;
+                    setState(() => _draftFontScale = rounded.clamp(0.80, 2.00));
+                  },
+                  onChangeEnd: (v) {
+                    final rounded = ((v * 20).round() / 20.0).clamp(0.80, 2.00);
+                    _update((s) => s.copyWith(fontScale: rounded));
+                  },
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('0.80x', style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    Text('1.00x', style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    Text('2.00x', style: TextStyle(fontSize: 11.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                  ],
+                ),
+                const Divider(height: 20),
+                MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(_draftFontScale)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.fontSizePreviewTitle,
+                        style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        l10n.fontSizePreviewBody,
+                        style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 22),
 

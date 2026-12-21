@@ -42,6 +42,163 @@ public static class OnlineRegistryService
     private static MirrorEndpoint? _lastWorkingMirror;
     private static JArray? _dynamicMirrors;
     private static Task<(JObject registry, MirrorEndpoint usedMirror)>? _inFlightRegistryFetch;
+    private static DateTime _betaAccessCheckedAtUtc = DateTime.MinValue;
+    private static bool _betaAccessLastValid;
+
+    public static void InvalidateCache()
+    {
+        lock (CacheLock)
+        {
+            _cachedRawRegistry = null;
+            _cacheAtUtc = DateTime.MinValue;
+            _inFlightRegistryFetch = null;
+            _betaAccessCheckedAtUtc = DateTime.MinValue;
+            _betaAccessLastValid = false;
+        }
+    }
+
+    internal static string ComputeBetaPasscodeHash(string salt, string passcode)
+    {
+        string normalized = $"{salt}:{passcode.Trim().ToUpperInvariant()}";
+        byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    public static object GetUpdateChannelStatus()
+    {
+        var settings = LauncherSettings.Load();
+        bool isBeta = settings.UpdateChannel == "beta" && !string.IsNullOrWhiteSpace(settings.BetaPasscodeHash);
+        return new
+        {
+            channel = isBeta ? "beta" : "stable",
+            isBeta
+        };
+    }
+
+    public static async Task<object> VerifyAndUnlockBetaChannelAsync(string passcode)
+    {
+        string trimmed = (passcode ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            throw new ArgumentException(HostStrings.Get("registry.betaEmptyPasscode"));
+
+        var (access, _) = await FetchBetaAccessAsync();
+        bool enabled = access["enabled"]?.Value<bool>() ?? false;
+        if (!enabled)
+            throw new InvalidOperationException(HostStrings.Get("registry.betaClosed"));
+
+        string salt = access["salt"]?.ToString() ?? "resdw-beta-v1";
+        string hash = ComputeBetaPasscodeHash(salt, trimmed);
+        var hashes = access["passcodeHashes"]?.Values<string>()
+            .Where(h => !string.IsNullOrWhiteSpace(h))
+            .Select(h => h!.Trim().ToLowerInvariant())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+
+        if (!hashes.Contains(hash))
+            throw new UnauthorizedAccessException(HostStrings.Get("registry.betaInvalidPasscode"));
+
+        var settings = LauncherSettings.Load();
+        settings.UpdateChannel = "beta";
+        settings.BetaPasscodeHash = hash;
+        settings.Save();
+        InvalidateCache();
+
+        lock (CacheLock)
+        {
+            _betaAccessCheckedAtUtc = DateTime.UtcNow;
+            _betaAccessLastValid = true;
+        }
+
+        string label = access["label"]?.ToString()?.Trim() ?? "Beta";
+        PathsConfig.AppendLauncherLog($"Unlocked beta update channel ({label}).");
+        return new
+        {
+            ok = true,
+            channel = "beta",
+            isBeta = true,
+            label
+        };
+    }
+
+    public static object ExitBetaChannel()
+    {
+        var settings = LauncherSettings.Load();
+        settings.UpdateChannel = "stable";
+        settings.BetaPasscodeHash = "";
+        settings.Save();
+        InvalidateCache();
+        PathsConfig.AppendLauncherLog("Exited beta update channel; switched back to stable.");
+        return new
+        {
+            ok = true,
+            channel = "stable",
+            isBeta = false
+        };
+    }
+
+    private static async Task<(JObject access, MirrorEndpoint usedMirror)> FetchBetaAccessAsync()
+    {
+        var mirrors = GetOrderedMirrors();
+        var errors = new List<string>();
+        foreach (var mirror in mirrors)
+        {
+            string url = $"{mirror.BaseUrl}/beta/access.json";
+            try
+            {
+                using var cts = new CancellationTokenSource(RegistryFetchTimeout);
+                using var resp = await Http.GetAsync(url, cts.Token);
+                resp.EnsureSuccessStatusCode();
+                string json = await resp.Content.ReadAsStringAsync(cts.Token);
+                return (JObject.Parse(json), mirror);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{mirror.Name}: {FormatNetworkError(ex)}");
+            }
+        }
+        throw new IOException(HostStrings.Format("registry.unavailable", string.Join(HostStrings.Get("import.errorSeparator"), errors)));
+    }
+
+    private static async Task<bool> EnsureBetaAccessStillValidAsync(LauncherSettings settings)
+    {
+        if (settings.UpdateChannel != "beta" || string.IsNullOrWhiteSpace(settings.BetaPasscodeHash))
+            return false;
+
+        lock (CacheLock)
+        {
+            if (_betaAccessLastValid && (DateTime.UtcNow - _betaAccessCheckedAtUtc) < TimeSpan.FromMinutes(3))
+                return true;
+        }
+
+        try
+        {
+            var (access, _) = await FetchBetaAccessAsync();
+            bool enabled = access["enabled"]?.Value<bool>() ?? false;
+            var hashes = access["passcodeHashes"]?.Values<string>()
+                .Where(h => !string.IsNullOrWhiteSpace(h))
+                .Select(h => h!.Trim().ToLowerInvariant())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+
+            bool valid = enabled && hashes.Contains(settings.BetaPasscodeHash.Trim().ToLowerInvariant());
+            if (!valid)
+            {
+                settings.UpdateChannel = "stable";
+                settings.BetaPasscodeHash = "";
+                settings.Save();
+                PathsConfig.AppendLauncherLog("Beta channel passcode expired or disabled; reverted to stable channel.");
+            }
+            lock (CacheLock)
+            {
+                _betaAccessCheckedAtUtc = DateTime.UtcNow;
+                _betaAccessLastValid = valid;
+            }
+            return valid;
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"Beta access re-check skipped due to network error: {ex.Message}");
+            return false;
+        }
+    }
 
     static OnlineRegistryService()
     {
@@ -170,12 +327,16 @@ public static class OnlineRegistryService
 
     private static async Task<(JObject registry, MirrorEndpoint usedMirror)> FetchRawRegistryCoreAsync()
     {
+        var settings = LauncherSettings.Load();
+        bool useBeta = await EnsureBetaAccessStillValidAsync(settings);
+        string manifestRelPath = useBeta ? "beta/registry.json" : "registry.json";
+
         var mirrors = GetOrderedMirrors();
         var errors = new List<string>();
 
         foreach (var mirror in mirrors)
         {
-            string url = $"{mirror.BaseUrl}/registry.json";
+            string url = $"{mirror.BaseUrl}/{manifestRelPath}";
             try
             {
                 using var cts = new CancellationTokenSource(RegistryFetchTimeout);
@@ -248,13 +409,23 @@ public static class OnlineRegistryService
         // Build SMAPI status
         bool smapiInstalled = SmapiCoreManager.IsInstalled;
         string installedSmapiVer = SmapiCoreManager.GetInstalledSmapiVersion();
+        string registryChannel = string.Equals(raw["channel"]?.ToString(), "beta", StringComparison.OrdinalIgnoreCase)
+            ? "beta"
+            : "stable";
+        bool isBetaRegistry = registryChannel == "beta";
         object? smapiDto = null;
         if (raw["smapi"] is JObject sm)
         {
             string remoteVer = sm["version"]?.ToString() ?? "";
+            int coreCmp = SmapiCoreManager.CompareSemVer(remoteVer, installedSmapiVer);
+            bool needsUpdate = smapiInstalled && !string.IsNullOrWhiteSpace(remoteVer) && (
+                coreCmp > 0 ||
+                (isBetaRegistry && coreCmp >= 0 && !string.Equals(remoteVer, installedSmapiVer, StringComparison.OrdinalIgnoreCase)) ||
+                (!isBetaRegistry && installedSmapiVer.Contains('-') && !remoteVer.Contains('-') && coreCmp >= 0)
+            );
             string status = !smapiInstalled
                 ? "not_installed"
-                : (SmapiCoreManager.CompareSemVer(remoteVer, installedSmapiVer) > 0 ? "update_available" : "up_to_date");
+                : (needsUpdate ? "update_available" : "up_to_date");
 
             smapiDto = new
             {
@@ -353,6 +524,7 @@ public static class OnlineRegistryService
         var mirrors = GetOrderedMirrors();
         return new
         {
+            channel = registryChannel,
             updatedAt = raw["updatedAt"]?.ToString() ?? "",
             activeMirrorId = usedMirror.Id,
             activeMirrorName = mirrors.FirstOrDefault(m => m.Id == usedMirror.Id)?.Name ?? usedMirror.Name,

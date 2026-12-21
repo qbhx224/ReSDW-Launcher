@@ -5081,14 +5081,26 @@ abstract class AppLocalizations {
   /// No description provided for @betaDate.
   ///
   /// In zh, this message translates to:
-  /// **'小规模测试版 · {date}'**
+  /// **'测试版 · {date}'**
   String betaDate(Object date);
 
   /// No description provided for @limitedBeta.
   ///
   /// In zh, this message translates to:
-  /// **'小规模测试版'**
+  /// **'测试版'**
   String get limitedBeta;
+
+  /// No description provided for @stableDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式版 · {date}'**
+  String stableDate(Object date);
+
+  /// No description provided for @stableRelease.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式版'**
+  String get stableRelease;
 
   /// No description provided for @currentReleaseNotes.
   ///
@@ -6257,7 +6269,7 @@ abstract class AppLocalizations {
   /// No description provided for @v100MilestoneNotes.
   ///
   /// In zh, this message translates to:
-  /// **'启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。'**
+  /// **'启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.5 与全套三语兼容性补丁基线。'**
   String get v100MilestoneNotes;
 
   /// No description provided for @v100OnboardingPrivacyTitle.
@@ -6283,6 +6295,144 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。'**
   String get v100CommunitySupportNotes;
+
+  /// No description provided for @betaTapRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'再点击 {count} 次打开内测通道'**
+  String betaTapRemaining(int count);
+
+  /// No description provided for @betaChannelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'解锁 Beta 测试通道'**
+  String get betaChannelTitle;
+
+  /// No description provided for @betaChannelDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅限内测人员使用，可提前获取测试版启动器、SMAPI 核心与兼容性补丁。开启前建议先备份存档。'**
+  String get betaChannelDesc;
+
+  /// No description provided for @betaPasscodeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'内测口令'**
+  String get betaPasscodeLabel;
+
+  /// No description provided for @betaPasscodeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入测试群公布的内测口令'**
+  String get betaPasscodeHint;
+
+  /// No description provided for @betaPasscodeEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入内测口令'**
+  String get betaPasscodeEmpty;
+
+  /// No description provided for @betaUnlockAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证并开启'**
+  String get betaUnlockAction;
+
+  /// No description provided for @betaChannelUnlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启 Beta 测试通道'**
+  String get betaChannelUnlocked;
+
+  /// No description provided for @betaChannelActiveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Beta 测试通道已开启'**
+  String get betaChannelActiveTitle;
+
+  /// No description provided for @betaChannelBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前处于 Beta 测试通道'**
+  String get betaChannelBanner;
+
+  /// No description provided for @betaChannelExitConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出后将切回稳定版更新源。若已安装测试版 SMAPI，可前往 SMAPI 页面一键恢复稳定版核心。'**
+  String get betaChannelExitConfirm;
+
+  /// No description provided for @betaExitAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出测试'**
+  String get betaExitAction;
+
+  /// No description provided for @betaChannelExited.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退出 Beta 测试通道，切回稳定版'**
+  String get betaChannelExited;
+
+  /// No description provided for @fontSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'界面字体大小'**
+  String get fontSize;
+
+  /// No description provided for @fontSizeReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get fontSizeReset;
+
+  /// No description provided for @fontSizePreviewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体大小预览'**
+  String get fontSizePreviewTitle;
+
+  /// No description provided for @fontSizePreviewBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'调整仅作用于启动器界面文字，不影响《星露谷物语》游戏内字体。'**
+  String get fontSizePreviewBody;
+
+  /// No description provided for @v101BetaChannelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Beta 测试通道与 SMAPI 4.5.2.5-beta1'**
+  String get v101BetaChannelTitle;
+
+  /// No description provided for @v101BetaChannelNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于软件页连续点击 5 次应用图标可凭内测口令开启/退出 Beta 通道；同步适配 SMAPI 4.5.2.5-beta1（PC 1.6 菜单垫片、音乐 OGG 流式解码、45 秒解码纹理缓存、精简核心包及回前台主线程安全调度）与 Custom Museum Framework 兼容性补丁。'**
+  String get v101BetaChannelNotes;
+
+  /// No description provided for @v101BetaUiTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体大小滑块与全局自动滚动'**
+  String get v101BetaUiTitle;
+
+  /// No description provided for @v101BetaUiNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'外观设置新增 0.80x–2.00x 启动器字体大小滑块与实时预览；重构并全量接入 AutoMarqueeText，单行文字超出可用宽度时自动往返滚动。'**
+  String get v101BetaUiNotes;
+
+  /// No description provided for @v101BetaFixesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'存档导入与细节修复'**
+  String get v101BetaFixesTitle;
+
+  /// No description provided for @v101BetaFixesNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。'**
+  String get v101BetaFixesNotes;
 }
 
 class _AppLocalizationsDelegate

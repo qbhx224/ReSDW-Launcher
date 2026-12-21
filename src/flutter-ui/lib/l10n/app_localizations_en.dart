@@ -3139,11 +3139,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String betaDate(Object date) {
-    return 'Limited beta · $date';
+    return 'Beta · $date';
   }
 
   @override
-  String get limitedBeta => 'Limited beta';
+  String get limitedBeta => 'Beta';
+
+  @override
+  String stableDate(Object date) {
+    return 'Stable · $date';
+  }
+
+  @override
+  String get stableRelease => 'Stable';
 
   @override
   String get currentReleaseNotes => 'Current release notes';
@@ -3848,7 +3856,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v100MilestoneNotes =>
-      'ReSDW Launcher reaches v1.0.0 stable and opens its source under GPLv3 at github.com/qbhx224/ReSDW-Launcher, alongside SMAPI 4.5.2.3 and updated trilingual Compatibility Plugins.';
+      'ReSDW Launcher reaches v1.0.0 stable and opens its source under GPLv3 at github.com/qbhx224/ReSDW-Launcher, alongside SMAPI 4.5.2.5 and updated trilingual Compatibility Plugins.';
 
   @override
   String get v100OnboardingPrivacyTitle =>
@@ -3864,4 +3872,81 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get v100CommunitySupportNotes =>
       'Updated About page links and feedback wording for the official release, and added an optional Support Development sheet with direct Alipay launch and WeChat Scanner helper.';
+
+  @override
+  String betaTapRemaining(int count) {
+    return 'Tap $count more times to open the Beta channel';
+  }
+
+  @override
+  String get betaChannelTitle => 'Unlock Beta Channel';
+
+  @override
+  String get betaChannelDesc =>
+      'For testers only. Grants early access to beta launcher builds, SMAPI cores, and Compatibility Plugins. Back up your saves before enabling.';
+
+  @override
+  String get betaPasscodeLabel => 'Beta passcode';
+
+  @override
+  String get betaPasscodeHint => 'Enter the invite passcode';
+
+  @override
+  String get betaPasscodeEmpty => 'Please enter a passcode';
+
+  @override
+  String get betaUnlockAction => 'Verify & Enable';
+
+  @override
+  String get betaChannelUnlocked => 'Beta channel enabled';
+
+  @override
+  String get betaChannelActiveTitle => 'Beta Channel Active';
+
+  @override
+  String get betaChannelBanner => 'Receiving updates from the Beta channel';
+
+  @override
+  String get betaChannelExitConfirm =>
+      'You will switch back to the stable update channel. If you installed a beta SMAPI core, you can restore the stable core from the SMAPI page.';
+
+  @override
+  String get betaExitAction => 'Leave Beta';
+
+  @override
+  String get betaChannelExited => 'Switched back to the stable channel';
+
+  @override
+  String get fontSize => 'Launcher font size';
+
+  @override
+  String get fontSizeReset => 'Reset';
+
+  @override
+  String get fontSizePreviewTitle => 'Font size preview';
+
+  @override
+  String get fontSizePreviewBody =>
+      'Applies to ReSDW Launcher text only and does not change in-game Stardew Valley fonts.';
+
+  @override
+  String get v101BetaChannelTitle => 'Beta Channel & SMAPI 4.5.2.5-beta1';
+
+  @override
+  String get v101BetaChannelNotes =>
+      'Tap the app icon 5 times on the About page to join or leave the passcode-gated Beta channel. Pairs with SMAPI 4.5.2.5-beta1 (PC 1.6 menu shims, Music OGG streaming, 45s decoded texture cache, slimmer core package, and game-thread resume dispatch) plus the Custom Museum Framework compatibility plugin.';
+
+  @override
+  String get v101BetaUiTitle => 'Font size slider & global auto-marquee';
+
+  @override
+  String get v101BetaUiNotes =>
+      'Added a 0.80x–2.00x launcher font scale slider with live preview in Appearance, and upgraded AutoMarqueeText across all single-line labels so overflowing text scrolls automatically.';
+
+  @override
+  String get v101BetaFixesTitle => 'Save import & polish fixes';
+
+  @override
+  String get v101BetaFixesNotes =>
+      'Improved main save name detection when importing from renamed or timestamped backup folders, fixed stable release-note badges, and added the Custom Museum Framework compatibility rule.';
 }

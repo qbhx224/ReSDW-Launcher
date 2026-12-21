@@ -236,7 +236,7 @@ public static class ModCompatService
         if (status != "incompatible" && (status == "needs_patch" || minSmapi is not null))
         {
             smapiTooOld = minSmapi is not null && !string.IsNullOrWhiteSpace(installedSmapi.Value)
-                && CompareVersions(installedSmapi.Value, minSmapi) < 0;
+                && CompareSmapiMinimum(installedSmapi.Value, minSmapi) < 0;
             foreach (string id in CleanIds(rule.RecommendedPlugins))
             {
                 bool installed = installedPlugins.Value.TryGetValue(id, out var plugin);
@@ -360,6 +360,21 @@ public static class ModCompatService
         return rules.FirstOrDefault(rule =>
             (string.IsNullOrWhiteSpace(rule.MinModVersion) || CompareVersions(installedVersion, rule.MinModVersion) >= 0) &&
             (string.IsNullOrWhiteSpace(rule.MaxModVersion) || CompareVersions(installedVersion, rule.MaxModVersion) <= 0));
+    }
+
+    /// <summary>
+    /// Compare installed SMAPI version against a rule's minimum SMAPI requirement.
+    /// In ReSDW's versioning scheme, a beta suffix on the same 4-part core (e.g. 4.5.2.5-beta1)
+    /// builds on top of 4.5.2.5 rather than predating it, so a plain numeric minimum (4.5.2.5)
+    /// is satisfied by 4.5.2.5-beta1 while an explicit prerelease minimum (4.5.2.5-beta1) still
+    /// compares prerelease identifiers.
+    /// </summary>
+    internal static int CompareSmapiMinimum(string? installedVersion, string? minVersion)
+    {
+        string min = minVersion?.Trim() ?? "";
+        if (!min.Contains('-'))
+            return SmapiCoreManager.CompareSemVer(installedVersion ?? "", min);
+        return CompareVersions(installedVersion, min);
     }
 
     internal static int CompareVersions(string? leftVersion, string? rightVersion)

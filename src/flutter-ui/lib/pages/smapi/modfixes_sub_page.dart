@@ -377,12 +377,12 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
                       ButtonSegment(
                         value: 0,
                         icon: const Icon(Icons.inventory_2_outlined, size: 17),
-                        label: Text(l10n.installedCount(_fixes.length), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        label: AutoMarqueeText(l10n.installedCount(_fixes.length)),
                       ),
                       ButtonSegment(
                         value: 1,
-                        icon: Icon(Icons.cloud_download_outlined, size: 17),
-                        label: Text(l10n.catalog, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        icon: const Icon(Icons.cloud_download_outlined, size: 17),
+                        label: AutoMarqueeText(l10n.catalog),
                       ),
                     ],
                     selected: {_tab},
@@ -486,24 +486,30 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            title,
-                            maxLines: expanded ? null : 1,
-                            overflow: expanded ? null : TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.1,
+                          if (expanded)
+                            Text(
+                              title,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.1,
+                              ),
+                            )
+                          else
+                            AutoMarqueeText(
+                              title,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.1,
+                              ),
                             ),
-                          ),
                           const SizedBox(height: 2),
                           Row(
                             children: [
                               Flexible(
-                                child: Text(
+                                child: AutoMarqueeText(
                                   metaLine,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: highlightMeta ? FontWeight.w600 : FontWeight.w500,
@@ -752,10 +758,8 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
                     Icon(Icons.bolt_rounded, size: 15, color: cs.primary),
                     const SizedBox(width: 4),
                     Expanded(
-                      child: Text(
+                      child: AutoMarqueeText(
                         l10n.patchSource(reg.activeMirrorName.isNotEmpty ? reg.activeMirrorName : l10n.automatic, reg.plugins.length),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                       ),
                     ),

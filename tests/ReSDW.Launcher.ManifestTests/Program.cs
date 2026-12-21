@@ -450,7 +450,7 @@ static void TestModCompatibility()
     Install(patchedId, PathsConfig.ModsDir);
 
     var scan = ModService.ScanMods();
-    Assert(scan.CompatVersion == "2026.12.12.1", "Load embedded compatibility catalog without a local cache.");
+    Assert(scan.CompatVersion == "2026.12.21.2", "Load embedded compatibility catalog without a local cache.");
     Assert(scan.CompatIncompatibleCount == 1 && scan.CompatNeedsAttentionCount == 2, "Count enabled mods needing action.");
     Assert(Find(scan, compatibleId).Compat is { Status: "verified", HasIssue: false }, "Match verified aliases case-insensitively.");
     Assert(Find(scan, patchedId).Compat is { Status: "needs_patch", Plugins: [{ Installed: false }] }, "Report a missing patch.");

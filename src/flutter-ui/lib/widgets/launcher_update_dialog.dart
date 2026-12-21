@@ -9,8 +9,8 @@ const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224/ReSDW-Launcher';
 const String kAlipayDonateQrUrl = 'https://qr.alipay.com/fkx16197prisiqogiooyhf9';
 
-const String kCurrentReleaseVersion = '1.0.0';
-const String kCurrentReleaseDate = '2026-12-19';
+const String kCurrentReleaseVersion = '1.0.1-beta';
+const String kCurrentReleaseDate = '2026-12-21';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -36,6 +36,25 @@ class ReleaseChangelogEntry {
 }
 
 List<ReleaseChangelogEntry> _releaseChangelogs(AppLocalizations l10n) => [
+  ReleaseChangelogEntry(
+    version: '1.0.1-beta',
+    date: '2026-12-21',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v101BetaChannelTitle,
+        detail: l10n.v101BetaChannelNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101BetaUiTitle,
+        detail: l10n.v101BetaUiNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101BetaFixesTitle,
+        detail: l10n.v101BetaFixesNotes,
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '1.0.0',
     date: '2026-12-19',
@@ -367,7 +386,10 @@ Future<void> showCurrentChangelogDialog(
     activeVersionCode: activeVersionCode,
     onlineInfo: onlineInfo,
   );
-  final metaLabel = entry.date.isNotEmpty ? l10n.betaDate(entry.date) : l10n.limitedBeta;
+  final isBetaVer = displayVer.toLowerCase().contains('beta');
+  final metaLabel = isBetaVer
+      ? (entry.date.isNotEmpty ? l10n.betaDate(entry.date) : l10n.limitedBeta)
+      : (entry.date.isNotEmpty ? l10n.stableDate(entry.date) : l10n.stableRelease);
 
   return showDialog<void>(
     context: context,

@@ -164,9 +164,9 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> with Local
             SegmentedButton<String>(
               showSelectedIcon: false,
               segments: [
-                ButtonSegment(value: 'Tap', label: Text(l10n.tap, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ButtonSegment(value: 'Hold', label: Text(l10n.hold, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ButtonSegment(value: 'Toggle', label: Text(l10n.toggle, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ButtonSegment(value: 'Tap', label: AutoMarqueeText(l10n.tap)),
+                ButtonSegment(value: 'Hold', label: AutoMarqueeText(l10n.hold)),
+                ButtonSegment(value: 'Toggle', label: AutoMarqueeText(l10n.toggle)),
               ],
               selected: {_mode},
               onSelectionChanged: (s) => setState(() => _mode = s.first),

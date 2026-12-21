@@ -44,7 +44,13 @@ public sealed class SystemRpcHandler
 
             case "saveSettings":
             {
+                var existing = LauncherSettings.Load();
                 var settings = payload.ToObject<LauncherSettings>() ?? new LauncherSettings();
+                // Preserve server-verified beta channel state unless explicitly changed via SmapiRpcHandler
+                if (!payload.ContainsKey("updateChannel"))
+                    settings.UpdateChannel = existing.UpdateChannel;
+                if (!payload.ContainsKey("betaPasscodeHash"))
+                    settings.BetaPasscodeHash = existing.BetaPasscodeHash;
                 var previous = HostLocale.Current;
                 settings.Save();
                 HostLocale.RefreshFromSettings(settings);

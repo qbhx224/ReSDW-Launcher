@@ -474,6 +474,8 @@
   "rule.reason.selph.ExtraAnimalConfig": "The original patches do not match the mobile code for barn interactions.",
   "rule.title.SunberryTeam.SBVSMAPI": "Sunberry Village patch required",
   "rule.reason.SunberryTeam.SBVSMAPI": "Android Mono initializes TarotManager early. Loading BuffIcons before registration crashes the game at startup.",
+  "rule.title.Spiderbuttons.CMF": "Custom Museum Framework patch required",
+  "rule.reason.Spiderbuttons.CMF": "The original Harmony transpilers do not match the mobile Museum and Lost Books menu bytecode.",
   "rule.title.spacechase0.GenericModConfigMenu": "Generic Mod Config Menu patch required",
   "rule.reason.spacechase0.GenericModConfigMenu": "Some mod configuration controls need Android touch support.",
   "rule.title.PeacefulEnd.FashionSense": "Fashion Sense and UI patches required",
@@ -495,8 +497,8 @@
   "rule.reason.Pathoschild.TractorMod": "Tractor Mod needs a newer SMAPI version to map the Android audio APIs.",
   "rule.title.Pathoschild.ContentPatcher": "Tested on Android",
   "rule.reason.Pathoschild.ContentPatcher": "Compatibility verified on Android.",
-  "rule.reason.focustense.StardewUI": "Tested on Android. SMAPI 4.5.2.7 or later fixes access to dynamic fields when drawing menus.",
-  "rule.suggestion.focustense.StardewUI": "Update to SMAPI 4.5.2.7 or later.",
+  "rule.reason.focustense.StardewUI": "Tested on Android. SMAPI 4.5.2.5 or later fixes access to dynamic fields when drawing menus.",
+  "rule.suggestion.focustense.StardewUI": "Update to SMAPI 4.5.2.5 or later.",
   "rule.title.ZeroMeters.SAAT.API": "Incompatible with Android audio",
   "rule.reason.ZeroMeters.SAAT.API": "The Android game lacks the PC-only NVorbis and ISoundBank.GetCueDefinition audio implementation.",
   "rule.suggestion.ZeroMeters.SAAT.API": "Remove SAAT.API and SAAT.Mod. Stardew Valley 1.6 supports audio replacement through Data/AudioChanges.",
@@ -605,5 +607,8 @@
   "launch.loadingMods": "Loading SMAPI mods and game content…",
   "launch.startupReady": "Ready",
   "smapi.changelog.4.5.2.10": "Daily save backups now write atomically via temporary directories and archives with automatic stale cleanup and retry on next launch; plugin scanning skips QuickSaves, rolling, and other data folders for faster startup; map property cache returns isolated copies to prevent cross-mod mutation; per-tick and render-step callbacks are deduplicated with isolated exception handling; multichannel (5.1/6-channel) OGG audio downmixing is unified across cached and streaming playback.",
-  "launcher.changelog.0.9.0-beta.8": "• Custom AI Log Analysis: Added AI Log Analysis in Settings supporting DeepSeek, Kimi, SiliconFlow, Zhipu GLM, or custom endpoints with automatic model fetching; caches results per log fingerprint to save tokens and opens the Doubao / DeepSeek app directly.\n• Save Safety & Atomic Backups: Restoring morning backups for hidden farms now restores in place while preserving mod sidecar files; first-time import validates main save files and reports incomplete items; manual save/mod backups write atomically; toggling or deleting mods is blocked during launch prep.\n• Flat-Root Mod Archives & Streaming Extraction: Fixed installing mod archives with manifest.json at the zip root (e.g., Sunberry Village); Rust scanner parses manifest fields case-insensitively and streams game assets in chunks to lower peak memory.\n• UI Polish & Recommended Updates: Refined single-line subtitles in Settings and kept Save/Mod filters in Backups; update SMAPI Core to 4.5.2.10 and update Heavy Mod Performance 2.2.1, Multiplayer Enhancements 2.0.2, On-Screen Keys 2.2.1, Smart Save 2.0.2, and the new Sunberry Village Fix 1.0.0 in Compatibility Plugins."
+  "launcher.changelog.0.9.0-beta.8": "• Custom AI Log Analysis: Added AI Log Analysis in Settings supporting DeepSeek, Kimi, SiliconFlow, Zhipu GLM, or custom endpoints with automatic model fetching; caches results per log fingerprint to save tokens and opens the Doubao / DeepSeek app directly.\n• Save Safety & Atomic Backups: Restoring morning backups for hidden farms now restores in place while preserving mod sidecar files; first-time import validates main save files and reports incomplete items; manual save/mod backups write atomically; toggling or deleting mods is blocked during launch prep.\n• Flat-Root Mod Archives & Streaming Extraction: Fixed installing mod archives with manifest.json at the zip root (e.g., Sunberry Village); Rust scanner parses manifest fields case-insensitively and streams game assets in chunks to lower peak memory.\n• UI Polish & Recommended Updates: Refined single-line subtitles in Settings and kept Save/Mod filters in Backups; update SMAPI Core to 4.5.2.10 and update Heavy Mod Performance 2.2.1, Multiplayer Enhancements 2.0.2, On-Screen Keys 2.2.1, Smart Save 2.0.2, and the new Sunberry Village Fix 1.0.0 in Compatibility Plugins.",
+  "registry.betaEmptyPasscode": "Please enter a beta passcode.",
+  "registry.betaClosed": "The Beta channel is currently closed.",
+  "registry.betaInvalidPasscode": "Invalid or expired beta passcode."
 }

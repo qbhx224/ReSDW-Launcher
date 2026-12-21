@@ -31,8 +31,11 @@ Future<List<Map<String, dynamic>>> _pumpApp(
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(360, 800);
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
 
   final snapshot = {
     'status': {

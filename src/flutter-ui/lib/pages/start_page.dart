@@ -98,14 +98,12 @@ class StartPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    AutoMarqueeText(
                       status?.smapiInstalled == false
                           ? context.l10n.firstSmapiDownload
                           : status?.cloneReady == true
                               ? context.l10n.readyToPlay
                               : context.l10n.firstLaunchWait,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         color: cs.onPrimaryContainer.withValues(alpha: 0.78),
@@ -204,12 +202,10 @@ class StartPage extends StatelessWidget {
                                 color: cs.onPrimaryContainer.withValues(alpha: 0.72),
                               ),
                             ),
-                            Text(
+                            AutoMarqueeText(
                               profiles.isCustomUnsaved
                                   ? context.l10n.customUnsaved
                                   : (profiles.activeProfile?.displayName(context.l10n) ?? context.l10n.defaultAllMods),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,

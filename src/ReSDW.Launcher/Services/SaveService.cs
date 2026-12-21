@@ -501,29 +501,51 @@ public static class SaveService
         string srcFull = Path.GetFullPath(srcDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         string stageFull = Path.GetFullPath(stageRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
+        string? dirCandidate = null;
         if (!string.Equals(srcFull, stageFull, StringComparison.OrdinalIgnoreCase))
         {
             string candidate = Path.GetFileName(srcFull);
             if (!string.IsNullOrWhiteSpace(candidate) &&
                 !candidate.Equals("Saves", StringComparison.OrdinalIgnoreCase))
             {
-                return candidate;
+                dirCandidate = candidate;
+                if (File.Exists(Path.Combine(srcDir, candidate)))
+                    return candidate;
             }
         }
 
-        // Fallback if SaveGameInfo was zipped flat at archive root without a save folder:
-        // look for companion main save file (e.g. "FarmName_123456789")
+        // Fallback when SaveGameInfo was zipped flat OR wrapped in a renamed/timestamped backup folder
+        // (e.g. "FarmName_123456789_Manual_20261219_212154/FarmName_123456789"):
+        // locate the largest companion main save file matching "*_<digits>".
+        string? bestMainFile = null;
+        long bestMainLength = -1;
         foreach (string file in Directory.EnumerateFiles(srcDir))
         {
             string fn = Path.GetFileName(file);
             if (fn.Equals("SaveGameInfo", StringComparison.OrdinalIgnoreCase) ||
                 fn.Equals("resdw-backup.json", StringComparison.OrdinalIgnoreCase) ||
                 fn.EndsWith("_old", StringComparison.OrdinalIgnoreCase) ||
-                fn.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                fn.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ||
+                fn.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ||
+                fn.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
+                fn.EndsWith(".bak", StringComparison.OrdinalIgnoreCase) ||
+                fn.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 continue;
             if (fn.Contains('_') && char.IsDigit(fn[^1]))
-                return fn;
+            {
+                long len = new FileInfo(file).Length;
+                if (len > bestMainLength)
+                {
+                    bestMainLength = len;
+                    bestMainFile = fn;
+                }
+            }
         }
+        if (!string.IsNullOrEmpty(bestMainFile))
+            return bestMainFile;
+
+        if (!string.IsNullOrEmpty(dirCandidate))
+            return dirCandidate;
 
         // Last resort: infer from SaveGameInfo XML
         try
