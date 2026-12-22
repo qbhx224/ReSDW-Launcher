@@ -114,13 +114,18 @@ public static class ModCompatService
         scan.CompatVersion = catalog.Version;
         var plugins = new Lazy<Dictionary<string, ModFixPluginDto>>(() => ReadPluginIndex(installedPlugins));
         var smapiVersion = new Lazy<string>(SmapiCoreManager.GetInstalledSmapiVersion);
+        var enabledModIds = new HashSet<string>(
+            scan.Mods
+                .Where(m => m.Enabled && !m.Broken && !string.IsNullOrWhiteSpace(m.UniqueId))
+                .Select(m => m.UniqueId.Trim()),
+            StringComparer.OrdinalIgnoreCase);
 
         foreach (var mod in scan.Mods)
         {
             if (FindRule(catalog, mod) is not { } rule)
                 continue;
 
-            var evaluation = Evaluate(mod, rule, plugins, smapiVersion);
+            var evaluation = Evaluate(mod, rule, plugins, smapiVersion, enabledModIds);
             if (evaluation is null)
                 continue;
             mod.Compat = evaluation;
@@ -213,7 +218,8 @@ public static class ModCompatService
     }
 
     private static ModCompatEvaluationDto? Evaluate(ModItemDto mod, Rule rule,
-        Lazy<Dictionary<string, ModFixPluginDto>> installedPlugins, Lazy<string> installedSmapi)
+        Lazy<Dictionary<string, ModFixPluginDto>> installedPlugins, Lazy<string> installedSmapi,
+        HashSet<string> enabledModIds)
     {
         string status = rule.Status;
         string severity = rule.Severity;
@@ -225,9 +231,13 @@ public static class ModCompatService
 
         if (status == "caution")
         {
-            string[] conflictIds = CleanIds(rule.ConflictsWithPlugins).ToArray();
-            if (conflictIds.Length > 0
-                && !conflictIds.Any(id => IsConflictPluginActive(id, installedPlugins.Value)))
+            string[] conflictPluginIds = CleanIds(rule.ConflictsWithPlugins).ToArray();
+            string[] conflictModIds = CleanIds(rule.ConflictsWithMods).ToArray();
+            bool hasPluginGate = conflictPluginIds.Length > 0;
+            bool hasModGate = conflictModIds.Length > 0;
+            if ((hasPluginGate || hasModGate)
+                && !(hasPluginGate && conflictPluginIds.Any(id => IsConflictPluginActive(id, installedPlugins.Value)))
+                && !(hasModGate && conflictModIds.Any(enabledModIds.Contains)))
             {
                 return null;
             }
@@ -517,6 +527,7 @@ public static class ModCompatService
         public string? TestedMaxVersion { get; set; }
         public string[]? RecommendedPlugins { get; set; }
         public string[]? ConflictsWithPlugins { get; set; }
+        public string[]? ConflictsWithMods { get; set; }
         [JsonIgnore] public JObject Metadata { get; set; } = new();
         [JsonIgnore] public string Title => Text("title");
         [JsonIgnore] public string Reason => Text("reason");
