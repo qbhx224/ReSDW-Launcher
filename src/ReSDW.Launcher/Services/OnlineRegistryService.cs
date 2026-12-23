@@ -395,7 +395,7 @@ public static class OnlineRegistryService
     {
         var (raw, usedMirror) = await FetchRawRegistryAsync(forceRefresh);
         if (raw["compat"] is JObject compat &&
-            compat["path"] is JValue { Value: string path } && path == "compat/mod-compat.json" &&
+            compat["path"] is JValue { Value: string path } && path is ("compat/mod-compat.json" or "beta/compat/mod-compat.json") &&
             compat["sha256"] is JValue { Value: string { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit))
         {
             _ = Task.Run(() => RefreshModCompatAsync(path, hash));

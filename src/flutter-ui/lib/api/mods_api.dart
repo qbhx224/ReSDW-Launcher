@@ -40,6 +40,25 @@ class ModsApi {
   Future<ModUpdateCheckResult> unignoreModUpdate(String uniqueId) =>
       _requestModUpdates('unignoreModUpdate', {'uniqueId': uniqueId});
 
+  Future<({bool installed, bool fallbackToBrowser, String url, String message})> installGitHubModUpdate(
+    String uniqueId,
+    String url,
+  ) async {
+    final res = await NativeBridge.instance.call('installGitHubModUpdate', {
+      'uniqueId': uniqueId,
+      'url': url,
+    });
+    if (res is Map) {
+      return (
+        installed: res['installed'] == true,
+        fallbackToBrowser: res['fallbackToBrowser'] == true,
+        url: (res['url'] ?? url).toString(),
+        message: (res['message'] ?? '').toString(),
+      );
+    }
+    return (installed: false, fallbackToBrowser: true, url: url, message: '');
+  }
+
   Future<ModUpdateCheckResult> _requestModUpdates(
     String method, [
     Map<String, dynamic>? payload,

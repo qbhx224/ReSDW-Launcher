@@ -3715,6 +3715,38 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v101BetaFixesNotes =>
       '修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。';
+
+  @override
+  String get browseModsOnline => '在线获取 Mod';
+
+  @override
+  String get updatingFromGitHub => '正在从 GitHub 下载并安装更新…';
+
+  @override
+  String directUpdateInstalled(String name) {
+    return '已更新 $name';
+  }
+
+  @override
+  String get v101Beta2LoadingTitle => '全新深色加载仪表盘与实时进度';
+
+  @override
+  String get v101Beta2LoadingNotes =>
+      '重制游戏启动加载界面为深色双栏布局，展示启动阶段、分段进度条、已用时长、警告/错误计数与 100 行彩色实时 SMAPI 日志；搭配 SMAPI 4.5.2.5-beta2 结构化进度上报，退场自动释放全部视图缓存。';
+
+  @override
+  String get v101Beta2BrowserTitle => '内置 Mod 浏览器与 GitHub 一键更新';
+
+  @override
+  String get v101Beta2BrowserNotes =>
+      'Mod 管理页新增内置轻量浏览器（实时同步启动器 MD3 主题色、支持点顶栏胶囊输入 Nexus 尾号直达下载页与长按复制链接、拦截 .zip/.7z/.rar 下载并自动接管安装、内置断网/超时兜底页）；GitHub Release 模组支持一键下载并原地更新。';
+
+  @override
+  String get v101Beta2FixesTitle => '兼容基线更新与细节优化';
+
+  @override
+  String get v101Beta2FixesNotes =>
+      '更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -7426,4 +7458,36 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get v101BetaFixesNotes =>
       '修復從重新命名或含時間戳備份資料夾匯入存檔時的主存檔名稱辨識，修正正式版更新日誌標籤顯示並補充 Custom Museum Framework 相容規則。';
+
+  @override
+  String get browseModsOnline => '線上取得模組';
+
+  @override
+  String get updatingFromGitHub => '正在從 GitHub 下載並安裝更新…';
+
+  @override
+  String directUpdateInstalled(String name) {
+    return '已更新 $name';
+  }
+
+  @override
+  String get v101Beta2LoadingTitle => '全新深色載入儀表板與即時進度';
+
+  @override
+  String get v101Beta2LoadingNotes =>
+      '重製遊戲啟動載入介面為深色雙欄排版，顯示啟動階段、分段進度條、已用時長、警告/錯誤計數與 100 行彩色即時 SMAPI 日誌；搭配 SMAPI 4.5.2.5-beta2 結構化進度回報，退場自動釋放全部檢視快取。';
+
+  @override
+  String get v101Beta2BrowserTitle => '內建模組瀏覽器與 GitHub 一鍵更新';
+
+  @override
+  String get v101Beta2BrowserNotes =>
+      '模組管理頁新增內建輕量瀏覽器（即時同步啟動器 MD3 主題色、點頂欄膠囊可輸入 Nexus 尾號直達下載頁與長按複製連結、攔截 .zip/.7z/.rar 下載並自動接管安裝、內建斷網/逾時提示頁）；GitHub Release 模組支援一鍵下載並原地更新。';
+
+  @override
+  String get v101Beta2FixesTitle => '相容基線更新與細節最佳化';
+
+  @override
+  String get v101Beta2FixesNotes =>
+      '更新內建模組相容基線至 2026.12.22.2，補齊外部壓縮檔分享 MIME 辨識（application/x-zip-compressed），並清理啟動器編譯告警。';
 }

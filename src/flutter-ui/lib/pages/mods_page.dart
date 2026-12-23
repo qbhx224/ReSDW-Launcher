@@ -302,10 +302,64 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
       ? _updatesById[mod.uniqueId.toLowerCase()]
       : null;
 
-  Future<void> _openDownloadPage(String url) async {
+  Map<String, dynamic> _browserThemePayload() {
+    final cs = Theme.of(context).colorScheme;
+    String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    return {
+      'isDark': cs.brightness == Brightness.dark,
+      'surface': hex(cs.surface),
+      'surfaceContainerLow': hex(cs.surfaceContainerLow),
+      'surfaceContainer': hex(cs.surfaceContainer),
+      'surfaceContainerHigh': hex(cs.surfaceContainerHigh),
+      'primary': hex(cs.primary),
+      'onPrimary': hex(cs.onPrimary),
+      'primaryContainer': hex(cs.primaryContainer),
+      'onPrimaryContainer': hex(cs.onPrimaryContainer),
+      'onSurface': hex(cs.onSurface),
+      'onSurfaceVariant': hex(cs.onSurfaceVariant),
+      'outlineVariant': hex(cs.outlineVariant),
+    };
+  }
+
+  Future<void> _openDownloadPage(String url, {ModItem? mod, ModUpdateInfo? update}) async {
     LauncherApi.instance.haptic();
+    final theme = _browserThemePayload();
     try {
-      await LauncherApi.instance.system.openUrl(url);
+      if (update != null && update.source == 'github' && mod != null) {
+        widget.onToast(l10n.updatingFromGitHub);
+        final res = await LauncherApi.instance.mods.installGitHubModUpdate(mod.uniqueId, update.url);
+        if (!mounted) return;
+        if (res.installed) {
+          widget.onToast(res.message.isNotEmpty ? res.message : l10n.directUpdateInstalled(_displayName(mod)));
+          widget.onRefresh();
+          return;
+        }
+        await LauncherApi.instance.system.openModBrowser(
+          res.url.isNotEmpty ? res.url : url,
+          title: _displayName(mod),
+          theme: theme,
+        );
+        return;
+      }
+      await LauncherApi.instance.system.openModBrowser(
+        url,
+        title: mod != null ? _displayName(mod) : null,
+        theme: theme,
+      );
+    } catch (e) {
+      if (mounted) widget.onToast(l10n.couldNotOpenDownloadPage(formatRpcError(e, l10n)));
+    }
+  }
+
+  Future<void> _openModBrowserHome() async {
+    LauncherApi.instance.haptic();
+    final theme = _browserThemePayload();
+    try {
+      await LauncherApi.instance.system.openModBrowser(
+        'https://www.nexusmods.com/stardewvalley/mods/',
+        title: l10n.browseModsOnline,
+        theme: theme,
+      );
     } catch (e) {
       if (mounted) widget.onToast(l10n.couldNotOpenDownloadPage(formatRpcError(e, l10n)));
     }
@@ -1040,6 +1094,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                                     : widget.profiles.activeProfile?.displayName(l10n) ?? l10n.defaultProfile,
                             enabledSummary: '$_enabledCount/${widget.mods.length}',
                             onProfiles: _openProfilesSheet,
+                            onBrowseOnline: _openModBrowserHome,
                             onImport: () async {
                               LauncherApi.instance.haptic('confirm');
                               try {
@@ -1639,7 +1694,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                 update: update,
                 expanded: false,
                 onIgnore: canChangeIgnore ? () => _chooseIgnoreMode(mod, update) : null,
-                onOpen: () => _openDownloadPage(update.url),
+                onOpen: () => _openDownloadPage(update.url, mod: mod, update: update),
               ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
@@ -1656,7 +1711,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                               update: update,
                               expanded: true,
                               onIgnore: canChangeIgnore ? () => _chooseIgnoreMode(mod, update) : null,
-                              onOpen: () => _openDownloadPage(update.url),
+                              onOpen: () => _openDownloadPage(update.url, mod: mod, update: update),
                             ),
                           if (!_selectionMode && ignored != null)
                             Row(

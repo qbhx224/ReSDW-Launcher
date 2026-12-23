@@ -286,6 +286,11 @@ public class SMAPIActivity : AndroidGameActivity
         if (ready) _memoryOverlay?.Attach();
     }
 
+    public void ReportStartupMetrics(int phase, int completed, int total, int contentPacks, string detail)
+    {
+        _startupOverlay?.ReportMetrics(phase, completed, total, contentPacks, detail);
+    }
+
     public void SetLoadingInputBlocked(bool blocked)
     {
         NativeLoadingInput.SetBlocked(blocked);

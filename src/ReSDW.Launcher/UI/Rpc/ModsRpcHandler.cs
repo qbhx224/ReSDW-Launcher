@@ -51,6 +51,21 @@ public sealed class ModsRpcHandler
                 resultTask = Task.Run<object?>(() => ModUpdateService.UnignoreModUpdate(payload["uniqueId"]?.ToString() ?? ""));
                 return true;
 
+            case "installGitHubModUpdate":
+                resultTask = Task.Run<object?>(async () =>
+                {
+                    string uid = payload["uniqueId"]?.ToString() ?? "";
+                    string url = payload["url"]?.ToString() ?? "";
+                    var res = await ModUpdateService.DownloadAndInstallGitHubUpdateAsync(uid, url, (msg, pct) =>
+                    {
+                        _platform.EmitDownloadProgress("mod-update", msg, pct, done: pct >= 100);
+                    });
+                    if (res.Installed)
+                        _platform.EmitRefresh();
+                    return res;
+                });
+                return true;
+
             case "checkLaunchCompat":
                 resultTask = Task.FromResult<object?>(ModCompatService.CheckCriticalModsForLaunch(
                     payload["profileId"]?.ToString(), payload["saveFolderName"]?.ToString()));

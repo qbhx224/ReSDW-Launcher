@@ -4,6 +4,7 @@ class _ModPageHeader extends StatelessWidget {
   final String profileName;
   final String enabledSummary;
   final VoidCallback onProfiles;
+  final VoidCallback onBrowseOnline;
   final VoidCallback onImport;
 
   const _ModPageHeader({
@@ -11,6 +12,7 @@ class _ModPageHeader extends StatelessWidget {
     required this.profileName,
     required this.enabledSummary,
     required this.onProfiles,
+    required this.onBrowseOnline,
     required this.onImport,
   });
 
@@ -54,6 +56,12 @@ class _ModPageHeader extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(width: 8),
+        HeaderActionButton(
+          icon: Icons.travel_explore_rounded,
+          tooltip: context.l10n.browseModsOnline,
+          onPressed: onBrowseOnline,
         ),
         const SizedBox(width: 8),
         HeaderActionButton(

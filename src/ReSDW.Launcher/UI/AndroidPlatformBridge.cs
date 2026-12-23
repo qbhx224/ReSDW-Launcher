@@ -77,6 +77,21 @@ public sealed class AndroidPlatformBridge
         });
     }
 
+    public void OpenModBrowser(string url, string? title = null, string? themeJson = null)
+    {
+        var act = _host.HostActivity;
+        act.RunOnUiThread(() =>
+        {
+            var intent = new Intent(act, typeof(ModBrowserActivity));
+            intent.PutExtra(ModBrowserActivity.ExtraUrl, url);
+            if (!string.IsNullOrWhiteSpace(title))
+                intent.PutExtra(ModBrowserActivity.ExtraTitle, title);
+            if (!string.IsNullOrWhiteSpace(themeJson))
+                intent.PutExtra(ModBrowserActivity.ExtraThemeJson, themeJson);
+            act.StartActivity(intent);
+        });
+    }
+
     public Task<bool> TryLaunchAppOrOpenUrlAsync(string packageName, string fallbackUrl)
     {
         var act = _host.HostActivity;

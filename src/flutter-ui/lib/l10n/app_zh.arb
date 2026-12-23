@@ -2862,5 +2862,21 @@
   "v101BetaUiTitle": "字体大小滑块与全局自动滚动",
   "v101BetaUiNotes": "外观设置新增 0.80x–2.00x 启动器字体大小滑块与实时预览；重构并全量接入 AutoMarqueeText，单行文字超出可用宽度时自动往返滚动。",
   "v101BetaFixesTitle": "存档导入与细节修复",
-  "v101BetaFixesNotes": "修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。"
+  "v101BetaFixesNotes": "修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。",
+  "browseModsOnline": "在线获取 Mod",
+  "updatingFromGitHub": "正在从 GitHub 下载并安装更新…",
+  "directUpdateInstalled": "已更新 {name}",
+  "@directUpdateInstalled": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "v101Beta2LoadingTitle": "全新深色加载仪表盘与实时进度",
+  "v101Beta2LoadingNotes": "重制游戏启动加载界面为深色双栏布局，展示启动阶段、分段进度条、已用时长、警告/错误计数与 100 行彩色实时 SMAPI 日志；搭配 SMAPI 4.5.2.5-beta2 结构化进度上报，退场自动释放全部视图缓存。",
+  "v101Beta2BrowserTitle": "内置 Mod 浏览器与 GitHub 一键更新",
+  "v101Beta2BrowserNotes": "Mod 管理页新增内置轻量浏览器（实时同步启动器 MD3 主题色、支持点顶栏胶囊输入 Nexus 尾号直达下载页与长按复制链接、拦截 .zip/.7z/.rar 下载并自动接管安装、内置断网/超时兜底页）；GitHub Release 模组支持一键下载并原地更新。",
+  "v101Beta2FixesTitle": "兼容基线更新与细节优化",
+  "v101Beta2FixesNotes": "更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。"
 }

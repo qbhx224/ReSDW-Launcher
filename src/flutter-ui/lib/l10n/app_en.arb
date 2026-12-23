@@ -1054,5 +1054,14 @@
   "v101BetaUiTitle": "Font size slider & global auto-marquee",
   "v101BetaUiNotes": "Added a 0.80x–2.00x launcher font scale slider with live preview in Appearance, and upgraded AutoMarqueeText across all single-line labels so overflowing text scrolls automatically.",
   "v101BetaFixesTitle": "Save import & polish fixes",
-  "v101BetaFixesNotes": "Improved main save name detection when importing from renamed or timestamped backup folders, fixed stable release-note badges, and added the Custom Museum Framework compatibility rule."
+  "v101BetaFixesNotes": "Improved main save name detection when importing from renamed or timestamped backup folders, fixed stable release-note badges, and added the Custom Museum Framework compatibility rule.",
+  "browseModsOnline": "Browse Mods Online",
+  "updatingFromGitHub": "Downloading & installing update from GitHub…",
+  "directUpdateInstalled": "Updated {name}",
+  "v101Beta2LoadingTitle": "Redesigned Dark Loading Dashboard",
+  "v101Beta2LoadingNotes": "Rebuilt the game startup overlay into a dark two-column dashboard with phase badge, determinate progress bar, elapsed timer, warning/error pills, and a 100-line color-coded SMAPI log. Pairs with SMAPI 4.5.2.5-beta2 structured startup metrics and releases all buffers on dismiss.",
+  "v101Beta2BrowserTitle": "Built-in Mod Browser & GitHub Direct Updates",
+  "v101Beta2BrowserNotes": "Added a lightweight MD3-themed Mod Browser with live ColorScheme sync, tap-to-jump by Nexus mod ID or URL, long-press URL copy, automatic .zip/.7z/.rar download interception & installation, and an offline/timeout fallback card. GitHub Release mods now support one-tap direct updates.",
+  "v101Beta2FixesTitle": "Compatibility Baseline & Polish",
+  "v101Beta2FixesNotes": "Updated the bundled mod compatibility baseline to 2026.12.22.2, added application/x-zip-compressed share intent support, and resolved compiler warnings."
 }

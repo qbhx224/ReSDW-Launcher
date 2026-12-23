@@ -3949,4 +3949,38 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get v101BetaFixesNotes =>
       'Improved main save name detection when importing from renamed or timestamped backup folders, fixed stable release-note badges, and added the Custom Museum Framework compatibility rule.';
+
+  @override
+  String get browseModsOnline => 'Browse Mods Online';
+
+  @override
+  String get updatingFromGitHub =>
+      'Downloading & installing update from GitHub…';
+
+  @override
+  String directUpdateInstalled(String name) {
+    return 'Updated $name';
+  }
+
+  @override
+  String get v101Beta2LoadingTitle => 'Redesigned Dark Loading Dashboard';
+
+  @override
+  String get v101Beta2LoadingNotes =>
+      'Rebuilt the game startup overlay into a dark two-column dashboard with phase badge, determinate progress bar, elapsed timer, warning/error pills, and a 100-line color-coded SMAPI log. Pairs with SMAPI 4.5.2.5-beta2 structured startup metrics and releases all buffers on dismiss.';
+
+  @override
+  String get v101Beta2BrowserTitle =>
+      'Built-in Mod Browser & GitHub Direct Updates';
+
+  @override
+  String get v101Beta2BrowserNotes =>
+      'Added a lightweight MD3-themed Mod Browser with live ColorScheme sync, tap-to-jump by Nexus mod ID or URL, long-press URL copy, automatic .zip/.7z/.rar download interception & installation, and an offline/timeout fallback card. GitHub Release mods now support one-tap direct updates.';
+
+  @override
+  String get v101Beta2FixesTitle => 'Compatibility Baseline & Polish';
+
+  @override
+  String get v101Beta2FixesNotes =>
+      'Updated the bundled mod compatibility baseline to 2026.12.22.2, added application/x-zip-compressed share intent support, and resolved compiler warnings.';
 }

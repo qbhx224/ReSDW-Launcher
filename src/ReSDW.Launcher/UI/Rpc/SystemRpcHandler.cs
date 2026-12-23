@@ -146,6 +146,21 @@ public sealed class SystemRpcHandler
                 return true;
             }
 
+            case "openModBrowser":
+            {
+                string url = (payload["url"]?.ToString() ?? "").Trim();
+                if (string.IsNullOrEmpty(url))
+                    url = ModBrowserActivity.DefaultNexusUrl;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) ||
+                    (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+                    throw new ArgumentException(HostStrings.Get("rpc.url"));
+                string? title = payload["title"]?.ToString();
+                string? themeJson = payload["theme"] is JObject themeObj ? themeObj.ToString(Formatting.None) : null;
+                _platform.OpenModBrowser(url, title, themeJson);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
+
             case "openAlipayDonate":
             {
                 string qrUrl = (payload["qrUrl"]?.ToString() ?? "").Trim();
