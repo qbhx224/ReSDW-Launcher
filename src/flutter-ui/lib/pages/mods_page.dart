@@ -14,6 +14,7 @@ import '../widgets/mod_profiles_sheet.dart';
 
 part 'mods/mod_widgets.dart';
 part 'mods/mod_config_sheet.dart';
+part 'mods/import_menu_sheets.dart';
 
 const _contentPackFrameworks = {
   'pathoschild.contentpatcher': 'CP',
@@ -351,6 +352,83 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
     }
   }
 
+  Future<void> _showImportMenuSheet() async {
+    LauncherApi.instance.haptic();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (ctx) => _ImportMenuSheet(
+        onInstallMod: () async {
+          Navigator.pop(ctx);
+          LauncherApi.instance.haptic('confirm');
+          try {
+            await LauncherApi.instance.mods.pickAndImportMod();
+          } catch (e) {
+            if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
+          }
+        },
+        onImportPortraits: () {
+          Navigator.pop(ctx);
+          _openPortraitureSheet();
+        },
+        onImportTranslation: () async {
+          Navigator.pop(ctx);
+          LauncherApi.instance.haptic('confirm');
+          try {
+            await LauncherApi.instance.mods.pickAndImportModTranslation();
+          } catch (e) {
+            if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
+          }
+        },
+        onImportOverlay: () {
+          Navigator.pop(ctx);
+          _pickTargetModForOverlay();
+        },
+      ),
+    );
+  }
+
+  Future<void> _openPortraitureSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => _PortraitureSheet(
+        onPickPortraitFiles: (packName) async {
+          LauncherApi.instance.haptic('confirm');
+          try {
+            await LauncherApi.instance.mods.pickAndImportPortraitPack(packName: packName);
+          } catch (e) {
+            if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
+          }
+        },
+        onOpenPortraitureDownload: () {
+          _openDownloadPage('https://www.nexusmods.com/stardewvalley/mods/999?tab=files');
+        },
+        onToast: widget.onToast,
+      ),
+    );
+  }
+
+  Future<void> _pickTargetModForOverlay() async {
+    final target = await showModalBottomSheet<ModItem>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => _TargetModPickerSheet(mods: widget.mods, displayName: _displayName),
+    );
+    if (target != null && mounted) {
+      await _importModOverlay(target);
+    }
+  }
+
   Future<void> _openModBrowserHome() async {
     LauncherApi.instance.haptic();
     final theme = _browserThemePayload();
@@ -675,6 +753,93 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
       await widget.onRefresh();
     } catch (e) {
       widget.onToast(l10n.backupFailed(formatRpcError(e, l10n)));
+    }
+  }
+
+  Future<void> _importModOverlay(ModItem mod) async {
+    final id = mod.uniqueId.trim();
+    if (id.isEmpty) return;
+    LauncherApi.instance.haptic();
+    List<String> subdirs = [''];
+    try {
+      subdirs = await LauncherApi.instance.mods.listModSubdirs(mod.folderPath);
+    } catch (_) {}
+    if (!mounted) return;
+    if (subdirs.isEmpty) subdirs = [''];
+
+    String selectedSubdir = '';
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final cs = theme.colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.importOverlayTitle(mod.displayName),
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.importOverlayHint,
+                      style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      l10n.importOverlayTargetDir,
+                      style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final dir in subdirs)
+                          ChoiceChip(
+                            label: Text(
+                              dir.isEmpty ? l10n.importOverlayModRoot : '$dir/',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            selected: selectedSubdir == dir,
+                            onSelected: (_) => setSheetState(() => selectedSubdir = dir),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        icon: const Icon(Icons.layers_outlined, size: 18),
+                        label: Text(l10n.importOverlayPickFiles),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+    try {
+      await LauncherApi.instance.mods.pickAndImportModOverlay(
+        id,
+        targetSubdir: selectedSubdir.isEmpty ? null : selectedSubdir,
+      );
+    } catch (e) {
+      if (mounted) widget.onToast(formatRpcError(e, l10n));
     }
   }
 
@@ -1095,14 +1260,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                             enabledSummary: '$_enabledCount/${widget.mods.length}',
                             onProfiles: _openProfilesSheet,
                             onBrowseOnline: _openModBrowserHome,
-                            onImport: () async {
-                              LauncherApi.instance.haptic('confirm');
-                              try {
-                                await LauncherApi.instance.mods.pickAndImportMod();
-                              } catch (e) {
-                                if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
-                              }
-                            },
+                            onImport: _showImportMenuSheet,
                           ),
                   ),
                 ),

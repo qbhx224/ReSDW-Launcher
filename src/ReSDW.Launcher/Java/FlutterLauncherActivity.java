@@ -43,6 +43,9 @@ public class FlutterLauncherActivity extends FlutterActivity {
     public static final int REQUEST_PICK_MODFIX_ARCHIVE = 4003;
     public static final int REQUEST_PICK_SMAPI_ARCHIVE = 4004;
     public static final int REQUEST_PICK_MOD_PROFILE = 4005;
+    public static final int REQUEST_PICK_MOD_OVERLAY = 4006;
+    public static final int REQUEST_PICK_PORTRAIT_PACK = 4007;
+    public static final int REQUEST_PICK_MOD_TRANSLATION = 4008;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ConcurrentHashMap<String, MethodChannel.Result> pendingResults = new ConcurrentHashMap<>();
@@ -226,6 +229,12 @@ public class FlutterLauncherActivity extends FlutterActivity {
             kind = "smapi";
         } else if (requestCode == REQUEST_PICK_MOD_PROFILE) {
             kind = "profile";
+        } else if (requestCode == REQUEST_PICK_MOD_OVERLAY) {
+            kind = "mod_overlay";
+        } else if (requestCode == REQUEST_PICK_PORTRAIT_PACK) {
+            kind = "mod_portrait";
+        } else if (requestCode == REQUEST_PICK_MOD_TRANSLATION) {
+            kind = "mod_translation";
         }
         if (kind != null) {
             dispatchImportList(uris, kind);

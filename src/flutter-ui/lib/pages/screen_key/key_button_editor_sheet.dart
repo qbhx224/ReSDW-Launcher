@@ -34,6 +34,8 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> with Local
   late bool _enabled;
   late bool _onlyWhenLoaded;
   late String _modId;
+  late String _bindingKey;
+  late bool _syncModConfig;
 
   bool get _isNew => widget.existing == null;
 
@@ -55,7 +57,9 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> with Local
     _colorHex = (e?['ColorHex'] ?? '#335C81').toString();
     _enabled = e?['Enabled'] != false;
     _onlyWhenLoaded = e?['OnlyWhenModLoaded'] == true;
-    _modId = (e?['ModId'] ?? '').toString();
+    _modId = (e?['ModId'] ?? '').toString().trim();
+    _bindingKey = (e?['BindingKey'] ?? '').toString().trim();
+    _syncModConfig = _modId.isNotEmpty && _bindingKey.isNotEmpty;
   }
 
   @override
@@ -88,7 +92,13 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> with Local
       'ColorHex': _colorHex,
       'Enabled': _enabled,
     };
-    Navigator.pop(context, _EditResult.save(result));
+    Navigator.pop(
+      context,
+      _EditResult.save(
+        result,
+        syncModConfig: _syncModConfig && _modId.isNotEmpty && _bindingKey.isNotEmpty,
+      ),
+    );
   }
 
   @override
@@ -234,6 +244,14 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> with Local
                 subtitle: Text(l10n.linkedMod(_modId), style: const TextStyle(fontSize: 11.5)),
                 value: _onlyWhenLoaded,
                 onChanged: (v) => setState(() => _onlyWhenLoaded = v),
+              ),
+            if (_modId.isNotEmpty && _bindingKey.isNotEmpty)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.syncModConfigTitle),
+                subtitle: Text(l10n.syncModConfigSubtitle(_bindingKey), style: const TextStyle(fontSize: 11.5)),
+                value: _syncModConfig,
+                onChanged: (v) => setState(() => _syncModConfig = v),
               ),
             const SizedBox(height: 10),
             Row(

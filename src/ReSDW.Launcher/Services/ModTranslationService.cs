@@ -68,10 +68,22 @@ public static class ModTranslationService
     public const string InlineMetaFileName = ".resdw-i18n.json";
 
     private static readonly ConcurrentDictionary<string, StagedTranslationPackage> PendingPackages = new(StringComparer.Ordinal);
+    private static readonly object DirectOverlayLock = new();
+    private static (string UniqueId, string? TargetSubdir)? _pendingDirectOverlayTarget;
 
     private static readonly HashSet<string> BlockedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".dll", ".exe", ".pdb", ".so", ".dylib", ".apk"
+    };
+
+    private static readonly HashSet<string> AssetOverlayExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".tmx", ".tbin", ".wav", ".ogg", ".mp3", ".fnt", ".fx", ".mgfxo", ".ttf", ".otf"
+    };
+
+    private static readonly HashSet<string> SidecarDocExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".txt", ".md", ".url", ".pdf", ".rtf"
     };
 
     private static readonly HashSet<string> BlockedFileNames = new(StringComparer.OrdinalIgnoreCase)
@@ -132,11 +144,13 @@ public static class ModTranslationService
             || !Directory.Exists(backupModDir) || !Directory.Exists(targetModDir))
             return 0;
 
+        int restoredPortraits = PortraitureService.PreservePortraitsAcrossUpgrade(backupModDir, targetModDir);
+
         try
         {
             var meta = TryReadInlineMeta(backupModDir);
             if (meta?.Files == null || meta.Files.Count == 0)
-                return 0;
+                return restoredPortraits;
 
             var restored = new List<string>();
             foreach (string rawRel in meta.Files.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -164,12 +178,12 @@ public static class ModTranslationService
                 AppliedAtUtc = meta.AppliedAtUtc,
                 Files = restored.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
             });
-            return restored.Count;
+            return restored.Count + restoredPortraits;
         }
         catch (Exception ex)
         {
             PathsConfig.AppendLauncherLog($"Preserve inline translation across upgrade failed: {ex.Message}");
-            return 0;
+            return restoredPortraits;
         }
     }
 
@@ -197,6 +211,88 @@ public static class ModTranslationService
     /// <summary>
     /// Fast check for whether a single standalone file (non-archive) is a translation JSON file.
     /// </summary>
+    public static void SetPendingDirectOverlayTarget(string uniqueId, string? targetSubdir)
+    {
+        lock (DirectOverlayLock)
+        {
+            _pendingDirectOverlayTarget = string.IsNullOrWhiteSpace(uniqueId)
+                ? null
+                : (uniqueId.Trim(), string.IsNullOrWhiteSpace(targetSubdir) ? null : targetSubdir.Trim().Replace('\\', '/').Trim('/'));
+        }
+    }
+
+    public static (string UniqueId, string? TargetSubdir)? PeekPendingDirectOverlayTarget()
+    {
+        lock (DirectOverlayLock)
+            return _pendingDirectOverlayTarget;
+    }
+
+    public static void ClearPendingDirectOverlayTarget()
+    {
+        lock (DirectOverlayLock)
+            _pendingDirectOverlayTarget = null;
+    }
+
+    /// <summary>
+    /// Lists candidate resource subdirectories inside an installed Mod folder (e.g. "", "assets", "Portraits", "assets/Portraits")
+    /// so the user can choose where to extract HD portraits or image overlay packs.
+    /// </summary>
+    public static List<string> ListModAssetSubdirs(string? modFolderPath)
+    {
+        var result = new List<string> { string.Empty };
+        if (string.IsNullOrWhiteSpace(modFolderPath) || !Directory.Exists(modFolderPath))
+            return result;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { string.Empty };
+        void AddIfExists(string rel)
+        {
+            string norm = rel.Replace('\\', '/').Trim('/');
+            if (string.IsNullOrEmpty(norm) || !seen.Add(norm))
+                return;
+            string full = PathsConfig.ResolveSafeChild(modFolderPath, norm);
+            if (Directory.Exists(full))
+                result.Add(norm);
+        }
+
+        // Prioritize common resource directories first
+        foreach (string preferred in new[] { "assets", "Portraits", "assets/Portraits", "assets/Tilesheets", "i18n" })
+            AddIfExists(preferred);
+
+        try
+        {
+            foreach (string dir in Directory.EnumerateDirectories(modFolderPath).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+            {
+                string name = Path.GetFileName(dir);
+                if (string.IsNullOrWhiteSpace(name) || name.StartsWith('.'))
+                    continue;
+                AddIfExists(name);
+                if (name.Equals("assets", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("Portraits", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (string sub in Directory.EnumerateDirectories(dir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+                    {
+                        string subName = Path.GetFileName(sub);
+                        if (!string.IsNullOrWhiteSpace(subName) && !subName.StartsWith('.'))
+                            AddIfExists($"{name}/{subName}");
+                        if (result.Count >= 14) break;
+                    }
+                }
+                if (result.Count >= 14) break;
+            }
+        }
+        catch { }
+
+        return result;
+    }
+
+    public static bool IsStandaloneAssetOverlayFile(string filePath, string? displayFileName = null)
+    {
+        string name = string.IsNullOrWhiteSpace(displayFileName) ? Path.GetFileName(filePath) : displayFileName;
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+        return name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && File.Exists(filePath);
+    }
+
     public static bool IsStandaloneTranslationJsonFile(string filePath, string? displayFileName = null)
     {
         try
@@ -267,14 +363,16 @@ public static class ModTranslationService
             return false;
 
         bool hasI18nJson = normalized.Any(IsLikelyTranslationJsonPath);
-        if (!hasI18nJson)
+        bool hasAssetOverlay = normalized.Any(p =>
+            AssetOverlayExtensions.Contains(Path.GetExtension(Path.GetFileName(p))));
+        if (!hasI18nJson && !hasAssetOverlay)
             return false;
 
         var manifestPaths = normalized
             .Where(p => Path.GetFileName(p).Equals("manifest.json", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        // Case A: pure i18n translation archive (no manifest.json, no DLLs, and no legacy XNB replacement files)
+        // Case A: pure i18n or image/portrait asset overlay archive (no manifest.json, no DLLs, no legacy XNB files)
         if (manifestPaths.Count == 0)
         {
             bool hasDll = normalized.Any(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase));
@@ -284,7 +382,7 @@ public static class ModTranslationService
 
         // Case B: single manifest.json declaring EntryDll, but the DLL is missing from the archive
         // (classic Nexus/tieba overwrite translation pack that would wipe out the original DLL if installed as a full mod!)
-        if (manifestPaths.Count == 1 && readEntryText != null)
+        if (hasI18nJson && manifestPaths.Count == 1 && readEntryText != null)
         {
             string? manifestRaw = readEntryText(manifestPaths[0]);
             if (!string.IsNullOrWhiteSpace(manifestRaw))
@@ -333,6 +431,23 @@ public static class ModTranslationService
 
             string? declaredUniqueId = null;
 
+            if (IsStandaloneAssetOverlayFile(filePath, displayFileName))
+            {
+                string safeName = Path.GetFileName(sourceName);
+                string dest = PathsConfig.ResolveSafeChild(overlayDir, safeName);
+                File.Copy(filePath, dest, overwrite: true);
+                return new StagedTranslationPackage
+                {
+                    StagingRoot = stagingRoot,
+                    OverlayRoot = overlayDir,
+                    SourceName = sourceName,
+                    DeclaredUniqueId = null,
+                    NameHints = nameHints,
+                    RelativeFiles = [safeName],
+                    I18nKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                };
+            }
+
             if (IsStandaloneTranslationJsonFile(filePath, displayFileName))
             {
                 var parsed = ParseJsonObjectLenient(File.ReadAllText(filePath))
@@ -366,19 +481,23 @@ public static class ModTranslationService
                 skipEntry: rel => rel.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase),
                 onProgress: onExtractProgress);
 
-            // Peel up to 3 meaningless single-directory wrappers (e.g. "CJBCheatMenu-Chinese-1.42.0/")
+            // Peel up to 3 single-directory wrappers (e.g. "[CP] Stardew Valley Expanded/" or "CJBCheatMenu-Chinese-1.42.0/"),
+            // ignoring root-level sidecar documentation files such as 帮助.txt or README.md.
             string contentRoot = rawDir;
             for (int depth = 0; depth < 3; depth++)
             {
-                var files = Directory.GetFiles(contentRoot);
+                var nonDocFiles = Directory.GetFiles(contentRoot)
+                    .Where(f => !IsSidecarDocFile(f) && !BlockedFileNames.Contains(Path.GetFileName(f)))
+                    .ToArray();
                 var dirs = Directory.GetDirectories(contentRoot)
                     .Where(d => !Path.GetFileName(d).Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
                     .ToArray();
-                if (files.Length == 0 && dirs.Length == 1)
+                if (nonDocFiles.Length == 0 && dirs.Length == 1)
                 {
                     string dirName = Path.GetFileName(dirs[0]);
                     if (dirName.Equals("i18n", StringComparison.OrdinalIgnoreCase)
-                        || dirName.Equals("assets", StringComparison.OrdinalIgnoreCase))
+                        || dirName.Equals("assets", StringComparison.OrdinalIgnoreCase)
+                        || dirName.Equals("Portraits", StringComparison.OrdinalIgnoreCase))
                         break;
                     nameHints.Add(dirName);
                     contentRoot = dirs[0];
@@ -407,6 +526,8 @@ public static class ModTranslationService
             {
                 string rel = Path.GetRelativePath(contentRoot, srcFile).Replace('\\', '/');
                 if (IsBlockedRelativePath(rel))
+                    continue;
+                if (!rel.Contains('/') && IsSidecarDocFile(srcFile))
                     continue;
 
                 // If a bare language file like "zh.json" sits directly at root, map it into "i18n/zh.json"
@@ -526,14 +647,18 @@ public static class ModTranslationService
                 }
             }
 
+            double pathScore = ComputePathOverlapScore(pkg.RelativeFiles, mod.FolderPath, out int matchedPaths);
             double nameScore = ComputeBestNameScore(normalizedHints, mod);
-            double combined = keyScore > 0
-                ? Math.Min(1.0, keyScore * 0.85 + nameScore * 0.15)
+            double contentScore = Math.Max(keyScore, pathScore);
+            double combined = contentScore > 0
+                ? Math.Min(1.0, contentScore * 0.85 + nameScore * 0.15)
                 : nameScore * 0.80;
 
             string reason = keyScore >= 0.65
                 ? HostStrings.Format("translation.keys", (int)Math.Round(keyScore * 100))
-                : (nameScore >= 0.60 ? HostStrings.Format("translation.similarity", (int)Math.Round(nameScore * 100)) : HostStrings.Get("translation.installed"));
+                : pathScore >= 0.50
+                    ? HostStrings.Format("translation.keys", (int)Math.Round(pathScore * 100))
+                    : (nameScore >= 0.60 ? HostStrings.Format("translation.similarity", (int)Math.Round(nameScore * 100)) : HostStrings.Get("translation.installed"));
 
             candidates.Add(new TranslationMatchCandidate
             {
@@ -542,7 +667,7 @@ public static class ModTranslationService
                 DisplayName = string.IsNullOrWhiteSpace(mod.Alias) ? mod.Name : mod.Alias,
                 FolderPath = mod.FolderPath,
                 Score = Math.Round(combined, 4),
-                KeyScore = Math.Round(keyScore, 4),
+                KeyScore = Math.Round(contentScore, 4),
                 NameScore = Math.Round(nameScore, 4),
                 Reason = reason
             });
@@ -564,16 +689,66 @@ public static class ModTranslationService
         return (candidates, highConfidence);
     }
 
-    public static TranslationApplyResult ApplyStagedTranslation(StagedTranslationPackage pkg, ModItemDto targetMod)
+    private static bool IsSidecarDocFile(string filePath) =>
+        SidecarDocExtensions.Contains(Path.GetExtension(filePath));
+
+    private static double ComputePathOverlapScore(List<string> relativeFiles, string modFolderPath, out int matchedCount)
+    {
+        matchedCount = 0;
+        if (relativeFiles.Count == 0 || string.IsNullOrWhiteSpace(modFolderPath))
+            return 0.0;
+
+        int comparable = 0;
+        foreach (string rel in relativeFiles)
+        {
+            if (IsLikelyTranslationJsonPath(rel))
+                continue;
+            comparable++;
+            try
+            {
+                string candidate = PathsConfig.ResolveSafeChild(modFolderPath, rel);
+                if (File.Exists(candidate))
+                    matchedCount++;
+            }
+            catch { }
+        }
+
+        if (comparable == 0 || matchedCount == 0)
+            return 0.0;
+
+        return (double)matchedCount / comparable;
+    }
+
+    public static TranslationApplyResult ApplyStagedTranslation(StagedTranslationPackage pkg, ModItemDto targetMod, string? targetSubdir = null)
     {
         if (string.IsNullOrWhiteSpace(targetMod.UniqueId) || !Directory.Exists(targetMod.FolderPath))
             throw new InvalidOperationException(HostStrings.Get("translation.missing"));
 
         try
         {
+            string? effectiveSubdir = string.IsNullOrWhiteSpace(targetSubdir)
+                ? null
+                : targetSubdir.Trim().Replace('\\', '/').Trim('/');
+
+            // Smart Portraiture auto-nesting: if user imports bare *.png HD portraits into Portraiture (or a mod with a Portraits/ folder)
+            // without specifying a subdir, nest them under Portraits/<packName>/ instead of dumping at mod root.
+            if (effectiveSubdir == null
+                && pkg.RelativeFiles.Count > 0
+                && pkg.RelativeFiles.All(r => !r.Contains('/') && r.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                && (targetMod.UniqueId.Equals("Platonymous.Portraiture", StringComparison.OrdinalIgnoreCase)
+                    || Directory.Exists(Path.Combine(targetMod.FolderPath, "Portraits"))))
+            {
+                string folderHint = PortraitureService.SanitizePackName(Path.GetFileNameWithoutExtension(pkg.SourceName));
+                effectiveSubdir = $"Portraits/{folderHint}";
+            }
+
+            string destBaseDir = string.IsNullOrEmpty(effectiveSubdir)
+                ? targetMod.FolderPath
+                : PathsConfig.ResolveSafeChild(targetMod.FolderPath, effectiveSubdir);
+
             var trackedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // Retain previously tracked translation files that still exist in the live Mod folder
+            // Retain previously tracked translation/overlay files that still exist in the live Mod folder
             var existingMeta = TryReadInlineMeta(targetMod.FolderPath);
             if (existingMeta?.Files != null)
             {
@@ -594,12 +769,13 @@ public static class ModTranslationService
                 string rel = Path.GetRelativePath(pkg.OverlayRoot, srcFile).Replace('\\', '/');
                 if (IsBlockedRelativePath(rel))
                     continue;
-                string destFile = PathsConfig.ResolveSafeChild(targetMod.FolderPath, rel);
+                string destFile = PathsConfig.ResolveSafeChild(destBaseDir, rel);
                 string? parent = Path.GetDirectoryName(destFile);
                 if (!string.IsNullOrEmpty(parent))
                     Directory.CreateDirectory(parent);
                 File.Copy(srcFile, destFile, overwrite: true);
-                trackedFiles.Add(rel);
+                string trackedRel = Path.GetRelativePath(targetMod.FolderPath, destFile).Replace('\\', '/');
+                trackedFiles.Add(trackedRel);
                 applied++;
             }
 

@@ -966,6 +966,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get configure => 'Configure';
 
   @override
+  String get importOverlay => 'Overlay';
+
+  @override
+  String importOverlayTitle(String name) {
+    return 'Import resources into \"$name\"';
+  }
+
+  @override
+  String get importOverlayHint =>
+      'Supports image translations, HD portraits, or overlay files (.zip / .7z / .rar / .png / .json). Matching files are overwritten and preserved across mod upgrades.';
+
+  @override
+  String get importOverlayTargetDir => 'Target folder inside mod';
+
+  @override
+  String get importOverlayModRoot => 'Mod root (keep paths inside archive)';
+
+  @override
+  String get importOverlayPickFiles => 'Pick files to overlay';
+
+  @override
   String get closeGuide => 'Close guide';
 
   @override
@@ -3983,4 +4004,125 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get v101Beta2FixesNotes =>
       'Updated the bundled mod compatibility baseline to 2026.12.22.2, added application/x-zip-compressed share intent support, and resolved compiler warnings.';
+
+  @override
+  String get syncModConfigTitle => 'Sync to mod config.json';
+
+  @override
+  String syncModConfigSubtitle(String bindingKey) {
+    return 'Update $bindingKey when keys change';
+  }
+
+  @override
+  String syncedModConfigToast(String value) {
+    return 'Synced to mod config: $value';
+  }
+
+  @override
+  String get syncModConfigSkippedToast =>
+      'Key saved (no matching field in mod config.json)';
+
+  @override
+  String get importMenuTitle => 'Choose import type';
+
+  @override
+  String get importOptionModTitle => 'Install Mod';
+
+  @override
+  String get importOptionModSub =>
+      'Standard mod archives (with manifest.json) with smart auto-detection';
+
+  @override
+  String get importOptionPortraitTitle => 'Import HD Portraits';
+
+  @override
+  String get importOptionPortraitSub =>
+      'Dedicated Portraiture pack organizer with pack listing & deletion';
+
+  @override
+  String get importOptionTranslationTitle => 'Import Translation';
+
+  @override
+  String get importOptionTranslationSub =>
+      'Text i18n or image translation overlays with upgrade preservation';
+
+  @override
+  String get importOptionOverlayTitle => 'Overlay Assets into a Mod';
+
+  @override
+  String get importOptionOverlaySub =>
+      'Pick a target mod first, then replace textures, maps, or audio files';
+
+  @override
+  String get portraitSheetDesc =>
+      'Extracts cleanly into Portraiture/Portraits/<pack>/ (press P in-game to cycle styles). Standard CP content packs install as regular mods.';
+
+  @override
+  String get portraitMissingTitle => 'Portraiture not installed';
+
+  @override
+  String get portraitMissingBody =>
+      'Loose HD portrait packs require the Portraiture mod (Nexus #999). Install it first, then return here to organize multiple portrait sets.';
+
+  @override
+  String get portraitDownloadAction => 'Download Portraiture';
+
+  @override
+  String get portraitPackNameLabel => 'Portrait set name (optional)';
+
+  @override
+  String get portraitPackNameHint =>
+      'Leave blank to infer from archive or folder name';
+
+  @override
+  String get portraitPickFilesAction => 'Select portrait archive or PNGs';
+
+  @override
+  String portraitInstalledPacks(int count) {
+    return 'Installed portrait sets ($count)';
+  }
+
+  @override
+  String portraitImageCount(int count) {
+    return '$count portrait images';
+  }
+
+  @override
+  String get portraitDeleteTitle => 'Delete portrait set?';
+
+  @override
+  String portraitDeleteConfirm(String name) {
+    return 'Delete “$name” and all its portrait images? This cannot be undone.';
+  }
+
+  @override
+  String portraitDeletedToast(String name) {
+    return 'Deleted portrait set “$name”';
+  }
+
+  @override
+  String get pickOverlayTargetTitle => 'Select target mod for asset overlay';
+
+  @override
+  String get v101Beta3ImportTitle =>
+      'Categorized Mod Import & HD Portrait Manager';
+
+  @override
+  String get v101Beta3ImportNotes =>
+      'Upgraded the Mods \'+\' button into a 4-option import menu (Install Mod, Import HD Portraits, Import Translation, Overlay Assets). Added a dedicated Portraiture manager with prerequisite checks, clean pack folder organization, pack deletion, upgrade preservation, and distinct import toasts.';
+
+  @override
+  String get v101Beta3KeysTitle => 'On-Screen Key Presets & Mod Config Sync';
+
+  @override
+  String get v101Beta3KeysNotes =>
+      'Added VolumeUp, VolumeDown, and additional common keys to on-screen key presets and validation. Editing a mod-linked key in the landscape editor now optionally syncs changes back to the mod\'s config.json while preserving controller bindings.';
+
+  @override
+  String get v101Beta3FixesTitle =>
+      'Profile Bundle & SMAPI 4.5.2.5-beta3 Fixes';
+
+  @override
+  String get v101Beta3FixesNotes =>
+      'Fixed profile bundle privacy filtering from accidentally skipping legitimate mod assets, and paired with SMAPI 4.5.2.5-beta3 fixing a farm-chooser crash when localized farm descriptions omit an ASCII underscore.';
 }

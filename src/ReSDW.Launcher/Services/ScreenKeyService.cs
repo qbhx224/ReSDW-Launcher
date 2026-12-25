@@ -41,6 +41,7 @@ public static class ScreenKeyService
         "OemTilde", "OemMinus", "OemPlus", "OemOpenBrackets", "OemCloseBrackets",
         "OemPipe", "OemSemicolon", "OemQuotes", "OemComma", "OemPeriod",
         "OemQuestion", "OemBackslash", "Oem8", "OemClear", "Apps",
+        "VolumeUp", "VolumeDown", "VolumeMute",
         "SMAPI_COMMAND"
     };
 
@@ -1102,6 +1103,154 @@ public static class ScreenKeyService
             catch { }
         }
         return list;
+    }
+
+    public static object SyncModConfigHotkey(string modId, string bindingKey, IReadOnlyList<string> keys)
+    {
+        modId = (modId ?? "").Trim();
+        bindingKey = (bindingKey ?? "").Trim();
+        if (string.IsNullOrEmpty(modId) || string.IsNullOrEmpty(bindingKey))
+            return new { synced = false, reason = "invalid_args" };
+
+        var cleanKeys = keys
+            .Select(k => (k ?? "").Trim())
+            .Where(k => !string.IsNullOrEmpty(k) && !string.Equals(k, "SMAPI_COMMAND", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (cleanKeys.Count == 0)
+            return new { synced = false, reason = "invalid_args" };
+
+        var scan = ModService.ScanMods();
+        var mod = scan.Mods.FirstOrDefault(m =>
+            !m.Broken && string.Equals(m.UniqueId, modId, StringComparison.OrdinalIgnoreCase));
+        if (mod == null || string.IsNullOrWhiteSpace(mod.FolderPath))
+            return new { synced = false, reason = "mod_not_found" };
+
+        string cfgPath = Path.Combine(mod.FolderPath, "config.json");
+        if (!File.Exists(cfgPath))
+            return new { synced = false, reason = "config_missing" };
+
+        string rawJson;
+        try { rawJson = File.ReadAllText(cfgPath); }
+        catch { return new { synced = false, reason = "read_failed" }; }
+
+        if (!TryUpdateModConfigJson(rawJson, bindingKey, cleanKeys, out string updatedJson, out string updatedValue, out string reason))
+            return new { synced = false, reason };
+
+        try
+        {
+            AtomicFile.WriteAllText(cfgPath, updatedJson);
+            PathsConfig.AppendLauncherLog($"Synced hotkey '{bindingKey}' -> '{updatedValue}' in {modId}/config.json");
+            return new { synced = true, reason = "ok", updatedValue };
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"Failed to sync hotkey '{bindingKey}' in {modId}/config.json: {ex.Message}");
+            return new { synced = false, reason = "write_failed" };
+        }
+    }
+
+    internal static bool TryUpdateModConfigJson(
+        string jsonText,
+        string bindingKey,
+        IReadOnlyList<string> keys,
+        out string updatedJson,
+        out string updatedValue,
+        out string reason)
+    {
+        updatedJson = string.Empty;
+        updatedValue = string.Empty;
+        reason = "field_not_found";
+
+        JObject root;
+        try
+        {
+            root = JObject.Parse(jsonText, new JsonLoadSettings { CommentHandling = CommentHandling.Ignore });
+        }
+        catch
+        {
+            reason = "invalid_json";
+            return false;
+        }
+
+        JProperty? target = FindPropertyByDotPath(root, bindingKey);
+        if (target == null && !bindingKey.Contains('.'))
+        {
+            var matches = new List<JProperty>();
+            FindPropertiesByLeafName(root, bindingKey, 0, matches);
+            if (matches.Count == 1)
+                target = matches[0];
+        }
+
+        if (target == null)
+        {
+            reason = "field_not_found";
+            return false;
+        }
+
+        if (target.Value.Type != JTokenType.String)
+        {
+            reason = "unsupported_type";
+            return false;
+        }
+
+        string existing = target.Value.ToString();
+        string newCombo = string.Join(" + ", keys);
+        updatedValue = MergeHotkeyString(existing, newCombo);
+        target.Value = updatedValue;
+        updatedJson = root.ToString(Formatting.Indented);
+        reason = "ok";
+        return true;
+    }
+
+    private static JProperty? FindPropertyByDotPath(JObject root, string dotPath)
+    {
+        string[] segments = dotPath.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (segments.Length == 0) return null;
+
+        JObject current = root;
+        for (int i = 0; i < segments.Length; i++)
+        {
+            var prop = current.Properties()
+                .FirstOrDefault(p => string.Equals(p.Name, segments[i], StringComparison.OrdinalIgnoreCase));
+            if (prop == null) return null;
+            if (i == segments.Length - 1) return prop;
+            if (prop.Value is not JObject nextObj) return null;
+            current = nextObj;
+        }
+        return null;
+    }
+
+    private static void FindPropertiesByLeafName(JObject obj, string leafName, int depth, List<JProperty> matches)
+    {
+        if (depth > 4) return;
+        foreach (var prop in obj.Properties())
+        {
+            if (string.Equals(prop.Name, leafName, StringComparison.OrdinalIgnoreCase))
+                matches.Add(prop);
+            if (prop.Value is JObject child)
+                FindPropertiesByLeafName(child, leafName, depth + 1, matches);
+        }
+    }
+
+    private static string MergeHotkeyString(string existing, string newCombo)
+    {
+        var parts = (existing ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        if (parts.Count <= 1)
+            return newCombo;
+
+        // Preserve secondary bindings (such as controller buttons) by replacing the first keyboard binding.
+        int replaceIdx = parts.FindIndex(p => !IsControllerOnlyBinding(p));
+        if (replaceIdx < 0) replaceIdx = 0;
+        parts[replaceIdx] = newCombo;
+        return string.Join(", ", parts);
+    }
+
+    private static bool IsControllerOnlyBinding(string combo)
+    {
+        var tokens = combo.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return tokens.Length > 0 && tokens.All(t => ValidControllerSButtons.Contains(t));
     }
 
     private static string SanitizePresetId(string raw)

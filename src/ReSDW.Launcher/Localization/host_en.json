@@ -663,5 +663,11 @@
   "browser.jumpInvalid": "Enter a valid Nexus mod ID or URL",
   "browser.loadFailedTitle": "Unable to reach this site",
   "browser.loadFailedBody": "Connecting to Nexus Mods may be affected by your network environment. Switch networks and retry, or return to the launcher to import archives locally.",
-  "browser.retry": "Reload"
+  "browser.retry": "Reload",
+  "portrait.notInstalled": "Portraiture mod is not installed. Install Portraiture first before importing HD portraits.",
+  "portrait.noImages": "No .png portrait images found in the selected file.",
+  "portrait.imported": "Portraiture ({0}, {1} portraits)",
+  "portrait.invalidPack": "Invalid portrait pack name.",
+  "import.portraitApplied": "Imported HD portraits: {0}",
+  "import.overlayApplied": "Applied asset overlay to {0}"
 }

@@ -16,6 +16,7 @@
     <Compile Include="../../src/ReSDW.Launcher/Services/SaveService.cs" Link="SaveService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModService.cs" Link="ModService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModTranslationService.cs" Link="ModTranslationService.cs" />
+    <Compile Include="../../src/ReSDW.Launcher/Services/PortraitureService.cs" Link="PortraitureService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModUpdateService.cs" Link="ModUpdateService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModCompatService.cs" Link="ModCompatService.cs" />
     <Compile Include="../../src/ReSDW.Launcher/Services/ModFixService.cs" Link="ModFixService.cs" />

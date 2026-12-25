@@ -14,6 +14,8 @@ public enum DetectedArchiveKind
     SmapiCore,
     ModProfile,
     ModTranslation,
+    ModPortrait,
+    ModOverlay,
     LegacyXnbMod
 }
 
@@ -94,7 +96,8 @@ public static class ArchiveImportService
                 if (ModProfileService.IsProfileShareJsonContent(raw))
                     return DetectedArchiveKind.ModProfile;
             }
-            if (ModTranslationService.IsStandaloneTranslationJsonFile(archiveFilePath, displayFileName))
+            if (ModTranslationService.IsStandaloneTranslationJsonFile(archiveFilePath, displayFileName)
+                || ModTranslationService.IsStandaloneAssetOverlayFile(archiveFilePath, displayFileName))
                 return DetectedArchiveKind.ModTranslation;
         }
         catch { }
@@ -262,8 +265,54 @@ public static class ArchiveImportService
         string? displayFileName = null)
     {
         var expected = ParseExpectedKind(expectedKindStr);
+        if (string.Equals(expectedKindStr, "mod_portrait", StringComparison.OrdinalIgnoreCase))
+        {
+            string? packName = PortraitureService.PeekPendingPortraitPackName();
+            var portraitRes = PortraitureService.ImportPortraitPackage(archiveFilePath, displayFileName, packName, onProgress);
+            return new ArchiveImportResult
+            {
+                DetectedKind = portraitRes.InstalledAsMod ? DetectedArchiveKind.Mod : DetectedArchiveKind.ModPortrait,
+                AutoRerouted = false,
+                ItemCount = portraitRes.ItemCount,
+                ConfigPreservedCount = portraitRes.ConfigPreservedCount,
+                TranslationReappliedCount = portraitRes.TranslationReappliedCount,
+                Detail = portraitRes.Detail
+            };
+        }
+
+        if (string.Equals(expectedKindStr, "mod_overlay", StringComparison.OrdinalIgnoreCase))
+        {
+            var directTarget = ModTranslationService.PeekPendingDirectOverlayTarget()
+                ?? throw new InvalidOperationException(HostStrings.Get("translation.expired"));
+            var scan = ModService.ScanInstalledMods(ensureDirectories: true);
+            var targetMod = scan.Mods
+                .Where(m => !m.Broken && m.UniqueId.Equals(directTarget.UniqueId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(m => m.Enabled)
+                .FirstOrDefault()
+                ?? throw new InvalidOperationException(HostStrings.Get("translation.removed"));
+
+            var staged = ModTranslationService.StageTranslationPackage(
+                archiveFilePath,
+                displayFileName,
+                onExtractProgress: (done, total) =>
+                {
+                    int pct = total > 0 ? 28 + (int)Math.Round(Math.Min(1.0, (double)done / total) * 65.0) : 55;
+                    onProgress?.Invoke(HostStrings.Get("import.translation"), pct, done, total);
+                });
+            var applied = ModTranslationService.ApplyStagedTranslation(staged, targetMod, directTarget.TargetSubdir);
+            return new ArchiveImportResult
+            {
+                DetectedKind = DetectedArchiveKind.ModOverlay,
+                AutoRerouted = false,
+                ItemCount = applied.FileCount,
+                Detail = applied.TargetName
+            };
+        }
+
         onProgress?.Invoke(HostStrings.Get("import.detecting"), 26, 0, 0);
-        var detected = DetectArchiveKind(archiveFilePath, displayFileName);
+        var detected = string.Equals(expectedKindStr, "mod_translation", StringComparison.OrdinalIgnoreCase)
+            ? DetectedArchiveKind.ModTranslation
+            : DetectArchiveKind(archiveFilePath, displayFileName);
 
         if (detected == DetectedArchiveKind.LegacyXnbMod)
         {

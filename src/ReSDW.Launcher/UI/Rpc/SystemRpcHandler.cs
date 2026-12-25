@@ -599,6 +599,8 @@ public sealed class SystemRpcHandler
             var profileDetails = new List<string>();
             var importedProfiles = new List<ModProfileImportResult>();
             var appliedTranslations = new List<string>();
+            var appliedPortraits = new List<string>();
+            var appliedOverlays = new List<string>();
             var pendingTranslations = new List<PendingTranslationPromptDto>();
             int reroutedCount = 0;
             var rejectedXnbFiles = new List<string>();
@@ -622,9 +624,11 @@ public sealed class SystemRpcHandler
                     string ext = Path.GetExtension(shortName);
                     string safeExt = ext.Equals(".json", StringComparison.OrdinalIgnoreCase)
                         ? ".json"
-                        : ext.Equals(".xnb", StringComparison.OrdinalIgnoreCase)
-                            ? ".xnb"
-                            : ".archive";
+                        : ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
+                            ? ".png"
+                            : ext.Equals(".xnb", StringComparison.OrdinalIgnoreCase)
+                                ? ".xnb"
+                                : ".archive";
                     string tempFile = Path.Combine(PathsConfig.StagingDir, $"import-{Guid.NewGuid():N}{safeExt}");
                     try
                     {
@@ -754,6 +758,14 @@ public sealed class SystemRpcHandler
                                 else if (!string.IsNullOrWhiteSpace(res.Detail))
                                     appliedTranslations.Add(res.Detail);
                                 break;
+                            case DetectedArchiveKind.ModPortrait:
+                                if (!string.IsNullOrWhiteSpace(res.Detail))
+                                    appliedPortraits.Add(res.Detail);
+                                break;
+                            case DetectedArchiveKind.ModOverlay:
+                                if (!string.IsNullOrWhiteSpace(res.Detail))
+                                    appliedOverlays.Add(res.Detail);
+                                break;
                         }
                     }
                     catch (LegacyXnbModException xnbEx)
@@ -780,6 +792,11 @@ public sealed class SystemRpcHandler
                     done: true);
             }
 
+            if (string.Equals(importKind, "mod_overlay", StringComparison.OrdinalIgnoreCase))
+                ModTranslationService.ClearPendingDirectOverlayTarget();
+            if (string.Equals(importKind, "mod_portrait", StringComparison.OrdinalIgnoreCase))
+                PortraitureService.ClearPendingPortraitPackName();
+
             var parts = new List<string>();
             if (modCount > 0)
             {
@@ -796,6 +813,14 @@ public sealed class SystemRpcHandler
                     ? HostStrings.Format("import.applied", appliedTranslations[0])
                     : HostStrings.Format("import.appliedCount", appliedTranslations.Count));
             }
+            if (appliedPortraits.Count > 0)
+            {
+                parts.Add(HostStrings.Format("import.portraitApplied", string.Join(HostStrings.Get("import.separator"), appliedPortraits)));
+            }
+            if (appliedOverlays.Count > 0)
+            {
+                parts.Add(HostStrings.Format("import.overlayApplied", string.Join(HostStrings.Get("import.separator"), appliedOverlays.Distinct(StringComparer.OrdinalIgnoreCase))));
+            }
             if (saveCount > 0 || saveSkipped > 0 || saveDetails.Count > 0)
             {
                 var saveNotes = new List<string>();
@@ -811,7 +836,8 @@ public sealed class SystemRpcHandler
 
             if (parts.Count > 0)
             {
-                string summaryText = appliedTranslations.Count > 0 && parts.Count == 1
+                bool standaloneFormatted = parts.Count == 1 && (appliedTranslations.Count > 0 || appliedPortraits.Count > 0 || appliedOverlays.Count > 0);
+                string summaryText = standaloneFormatted
                     ? parts[0]
                     : HostStrings.Format(reroutedCount > 0 ? "import.detected" : "import.imported",
                         string.Join(HostStrings.Get("import.separator"), parts));

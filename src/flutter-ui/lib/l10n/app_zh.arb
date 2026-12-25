@@ -892,6 +892,13 @@
   },
   "alias": "别名",
   "configure": "编辑配置",
+  "importOverlay": "覆盖资源",
+  "importOverlayTitle": "导入资源到「{name}」",
+  "@importOverlayTitle": { "placeholders": { "name": { "type": "String" } } },
+  "importOverlayHint": "支持图片汉化包、高清头像或覆盖文件（.zip / .7z / .rar / .png / .json），同名文件将自动覆盖并在升级此模组时保留。",
+  "importOverlayTargetDir": "解压目标目录",
+  "importOverlayModRoot": "模组根目录（自动按包内路径覆盖）",
+  "importOverlayPickFiles": "选择文件并覆盖导入",
   "closeGuide": "关闭引导",
   "launcherTagline": "星露谷物语安卓模组启动器",
   "modsAndProfiles": "模组与方案管理",
@@ -2878,5 +2885,79 @@
   "v101Beta2BrowserTitle": "内置 Mod 浏览器与 GitHub 一键更新",
   "v101Beta2BrowserNotes": "Mod 管理页新增内置轻量浏览器（实时同步启动器 MD3 主题色、支持点顶栏胶囊输入 Nexus 尾号直达下载页与长按复制链接、拦截 .zip/.7z/.rar 下载并自动接管安装、内置断网/超时兜底页）；GitHub Release 模组支持一键下载并原地更新。",
   "v101Beta2FixesTitle": "兼容基线更新与细节优化",
-  "v101Beta2FixesNotes": "更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。"
+  "v101Beta2FixesNotes": "更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。",
+  "syncModConfigTitle": "同步修改 Mod 配置（config.json）",
+  "syncModConfigSubtitle": "修改按键后自动写入 {bindingKey}",
+  "@syncModConfigSubtitle": {
+    "placeholders": {
+      "bindingKey": {
+        "type": "String"
+      }
+    }
+  },
+  "syncedModConfigToast": "已同步写入 Mod 配置：{value}",
+  "@syncedModConfigToast": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "syncModConfigSkippedToast": "已保存屏幕按键（未找到可同步的 Mod 配置项）",
+  "importMenuTitle": "选择导入类型",
+  "importOptionModTitle": "安装 Mod",
+  "importOptionModSub": "标准 Mod 压缩包（含 manifest.json），支持自动识别",
+  "importOptionPortraitTitle": "导入高清肖像",
+  "importOptionPortraitSub": "专为 Portraiture 头像包设计，自动归档套系并支持管理",
+  "importOptionTranslationTitle": "导入汉化包",
+  "importOptionTranslationSub": "文本 i18n 或图片汉化包，自动匹配对应 Mod 并防升级丢失",
+  "importOptionOverlayTitle": "覆盖资源到指定 Mod",
+  "importOptionOverlaySub": "先选目标 Mod，再替换贴图、地图或音频等自定义资源",
+  "portraitSheetDesc": "自动归档至 Portraiture/Portraits/<套系名>/，游戏内按 P 键切换画风；若所选包为标准 CP 内容包会自动按 Mod 安装。",
+  "portraitMissingTitle": "尚未安装 Portraiture 前置",
+  "portraitMissingBody": "导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。",
+  "portraitDownloadAction": "前往下载 Portraiture",
+  "portraitPackNameLabel": "肖像套系名称（选填）",
+  "portraitPackNameHint": "留空将自动按压缩包或目录名归档",
+  "portraitPickFilesAction": "选择头像压缩包或 PNG 图片",
+  "portraitInstalledPacks": "已安装肖像套系（{count}）",
+  "@portraitInstalledPacks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "portraitImageCount": "{count} 张肖像图片",
+  "@portraitImageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "portraitDeleteTitle": "删除肖像套系？",
+  "portraitDeleteConfirm": "将删除「{name}」及其全部肖像图片，此操作不可撤销。",
+  "@portraitDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "portraitDeletedToast": "已删除肖像套系「{name}」",
+  "@portraitDeletedToast": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "pickOverlayTargetTitle": "选择要覆盖资源的 Mod",
+  "v101Beta3ImportTitle": "Mod 分类导入与高清肖像管理",
+  "v101Beta3ImportNotes": "Mod 页「+」升级为 4 项分类导入菜单（安装 Mod / 导入高清肖像 / 导入汉化包 / 覆盖资源到指定 Mod）；新增 Portraiture 高清肖像专属面板，支持前置检测、自动归档套系、管理删除与升级防丢失，并独立区分肖像、覆盖资源与汉化导入提示。",
+  "v101Beta3KeysTitle": "屏幕快捷键推荐与配置联动",
+  "v101Beta3KeysNotes": "屏幕快捷键推荐与白名单新增 VolumeUp、VolumeDown 等常用按键；横屏编辑关联 Mod 的快捷键时默认支持同步写回对应 Mod 的 config.json（自动保留手柄副绑定）。",
+  "v101Beta3FixesTitle": "方案打包与 SMAPI 4.5.2.5-beta3 修复",
+  "v101Beta3FixesNotes": "修复 Mod 方案打包脱敏误过滤正常模组资源文件的问题；同步 SMAPI 4.5.2.5-beta3 修复部分汉化/自定义农场界面按钮文本缺少下划线导致的点击闪退。"
 }

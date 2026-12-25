@@ -898,6 +898,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get configure => '编辑配置';
 
   @override
+  String get importOverlay => '覆盖资源';
+
+  @override
+  String importOverlayTitle(String name) {
+    return '导入资源到「$name」';
+  }
+
+  @override
+  String get importOverlayHint =>
+      '支持图片汉化包、高清头像或覆盖文件（.zip / .7z / .rar / .png / .json），同名文件将自动覆盖并在升级此模组时保留。';
+
+  @override
+  String get importOverlayTargetDir => '解压目标目录';
+
+  @override
+  String get importOverlayModRoot => '模组根目录（自动按包内路径覆盖）';
+
+  @override
+  String get importOverlayPickFiles => '选择文件并覆盖导入';
+
+  @override
   String get closeGuide => '关闭引导';
 
   @override
@@ -3747,6 +3768,119 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v101Beta2FixesNotes =>
       '更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。';
+
+  @override
+  String get syncModConfigTitle => '同步修改 Mod 配置（config.json）';
+
+  @override
+  String syncModConfigSubtitle(String bindingKey) {
+    return '修改按键后自动写入 $bindingKey';
+  }
+
+  @override
+  String syncedModConfigToast(String value) {
+    return '已同步写入 Mod 配置：$value';
+  }
+
+  @override
+  String get syncModConfigSkippedToast => '已保存屏幕按键（未找到可同步的 Mod 配置项）';
+
+  @override
+  String get importMenuTitle => '选择导入类型';
+
+  @override
+  String get importOptionModTitle => '安装 Mod';
+
+  @override
+  String get importOptionModSub => '标准 Mod 压缩包（含 manifest.json），支持自动识别';
+
+  @override
+  String get importOptionPortraitTitle => '导入高清肖像';
+
+  @override
+  String get importOptionPortraitSub => '专为 Portraiture 头像包设计，自动归档套系并支持管理';
+
+  @override
+  String get importOptionTranslationTitle => '导入汉化包';
+
+  @override
+  String get importOptionTranslationSub => '文本 i18n 或图片汉化包，自动匹配对应 Mod 并防升级丢失';
+
+  @override
+  String get importOptionOverlayTitle => '覆盖资源到指定 Mod';
+
+  @override
+  String get importOptionOverlaySub => '先选目标 Mod，再替换贴图、地图或音频等自定义资源';
+
+  @override
+  String get portraitSheetDesc =>
+      '自动归档至 Portraiture/Portraits/<套系名>/，游戏内按 P 键切换画风；若所选包为标准 CP 内容包会自动按 Mod 安装。';
+
+  @override
+  String get portraitMissingTitle => '尚未安装 Portraiture 前置';
+
+  @override
+  String get portraitMissingBody =>
+      '导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。';
+
+  @override
+  String get portraitDownloadAction => '前往下载 Portraiture';
+
+  @override
+  String get portraitPackNameLabel => '肖像套系名称（选填）';
+
+  @override
+  String get portraitPackNameHint => '留空将自动按压缩包或目录名归档';
+
+  @override
+  String get portraitPickFilesAction => '选择头像压缩包或 PNG 图片';
+
+  @override
+  String portraitInstalledPacks(int count) {
+    return '已安装肖像套系（$count）';
+  }
+
+  @override
+  String portraitImageCount(int count) {
+    return '$count 张肖像图片';
+  }
+
+  @override
+  String get portraitDeleteTitle => '删除肖像套系？';
+
+  @override
+  String portraitDeleteConfirm(String name) {
+    return '将删除「$name」及其全部肖像图片，此操作不可撤销。';
+  }
+
+  @override
+  String portraitDeletedToast(String name) {
+    return '已删除肖像套系「$name」';
+  }
+
+  @override
+  String get pickOverlayTargetTitle => '选择要覆盖资源的 Mod';
+
+  @override
+  String get v101Beta3ImportTitle => 'Mod 分类导入与高清肖像管理';
+
+  @override
+  String get v101Beta3ImportNotes =>
+      'Mod 页「+」升级为 4 项分类导入菜单（安装 Mod / 导入高清肖像 / 导入汉化包 / 覆盖资源到指定 Mod）；新增 Portraiture 高清肖像专属面板，支持前置检测、自动归档套系、管理删除与升级防丢失，并独立区分肖像、覆盖资源与汉化导入提示。';
+
+  @override
+  String get v101Beta3KeysTitle => '屏幕快捷键推荐与配置联动';
+
+  @override
+  String get v101Beta3KeysNotes =>
+      '屏幕快捷键推荐与白名单新增 VolumeUp、VolumeDown 等常用按键；横屏编辑关联 Mod 的快捷键时默认支持同步写回对应 Mod 的 config.json（自动保留手柄副绑定）。';
+
+  @override
+  String get v101Beta3FixesTitle => '方案打包与 SMAPI 4.5.2.5-beta3 修复';
+
+  @override
+  String get v101Beta3FixesNotes =>
+      '修复 Mod 方案打包脱敏误过滤正常模组资源文件的问题；同步 SMAPI 4.5.2.5-beta3 修复部分汉化/自定义农场界面按钮文本缺少下划线导致的点击闪退。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4640,6 +4774,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get configure => '編輯設定';
+
+  @override
+  String get importOverlay => '覆蓋資源';
+
+  @override
+  String importOverlayTitle(String name) {
+    return '匯入資源到「$name」';
+  }
+
+  @override
+  String get importOverlayHint =>
+      '支援圖片漢化包、高畫質頭像或覆蓋檔案（.zip / .7z / .rar / .png / .json），同名檔案將自動覆蓋並在升級此模組時保留。';
+
+  @override
+  String get importOverlayTargetDir => '解壓目標目錄';
+
+  @override
+  String get importOverlayModRoot => '模組根目錄（自動依封包內路徑覆蓋）';
+
+  @override
+  String get importOverlayPickFiles => '選擇檔案並覆蓋匯入';
 
   @override
   String get closeGuide => '關閉引導';
@@ -7490,4 +7645,117 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get v101Beta2FixesNotes =>
       '更新內建模組相容基線至 2026.12.22.2，補齊外部壓縮檔分享 MIME 辨識（application/x-zip-compressed），並清理啟動器編譯告警。';
+
+  @override
+  String get syncModConfigTitle => '同步修改模組設定（config.json）';
+
+  @override
+  String syncModConfigSubtitle(String bindingKey) {
+    return '修改按鍵後自動寫入 $bindingKey';
+  }
+
+  @override
+  String syncedModConfigToast(String value) {
+    return '已同步寫入模組設定：$value';
+  }
+
+  @override
+  String get syncModConfigSkippedToast => '已儲存螢幕按鍵（未找到可同步的模組設定項目）';
+
+  @override
+  String get importMenuTitle => '選擇匯入類型';
+
+  @override
+  String get importOptionModTitle => '安裝模組';
+
+  @override
+  String get importOptionModSub => '標準模組壓縮檔（含 manifest.json），支援自動辨識';
+
+  @override
+  String get importOptionPortraitTitle => '匯入高清肖像';
+
+  @override
+  String get importOptionPortraitSub => '專為 Portraiture 頭像包設計，自動歸檔套系並支援管理';
+
+  @override
+  String get importOptionTranslationTitle => '匯入漢化包';
+
+  @override
+  String get importOptionTranslationSub => '文字 i18n 或圖片漢化包，自動配對對應模組並防升級遺失';
+
+  @override
+  String get importOptionOverlayTitle => '覆蓋資源到指定模組';
+
+  @override
+  String get importOptionOverlaySub => '先選目標模組，再替換貼圖、地圖或音訊等自訂資源';
+
+  @override
+  String get portraitSheetDesc =>
+      '自動歸檔至 Portraiture/Portraits/<套系名>/，遊戲內按 P 鍵切換畫風；若所選包為標準 CP 內容包會自動按模組安裝。';
+
+  @override
+  String get portraitMissingTitle => '尚未安裝 Portraiture 前置';
+
+  @override
+  String get portraitMissingBody =>
+      '匯入非內容包的高清肖像需要先安裝 Portraiture 模組（Nexus #999）。裝好後回到這裡即可一鍵匯入並管理多套畫風。';
+
+  @override
+  String get portraitDownloadAction => '前往下載 Portraiture';
+
+  @override
+  String get portraitPackNameLabel => '肖像套系名稱（選填）';
+
+  @override
+  String get portraitPackNameHint => '留空將自動依壓縮檔或資料夾名歸檔';
+
+  @override
+  String get portraitPickFilesAction => '選擇頭像壓縮檔或 PNG 圖片';
+
+  @override
+  String portraitInstalledPacks(int count) {
+    return '已安裝肖像套系（$count）';
+  }
+
+  @override
+  String portraitImageCount(int count) {
+    return '$count 張肖像圖片';
+  }
+
+  @override
+  String get portraitDeleteTitle => '刪除肖像套系？';
+
+  @override
+  String portraitDeleteConfirm(String name) {
+    return '將刪除「$name」及其全部肖像圖片，此操作不可復原。';
+  }
+
+  @override
+  String portraitDeletedToast(String name) {
+    return '已刪除肖像套系「$name」';
+  }
+
+  @override
+  String get pickOverlayTargetTitle => '選擇要覆蓋資源的模組';
+
+  @override
+  String get v101Beta3ImportTitle => '模組分類匯入與高清肖像管理';
+
+  @override
+  String get v101Beta3ImportNotes =>
+      '模組頁「+」升級為 4 項分類匯入選單（安裝模組 / 匯入高清肖像 / 匯入漢化包 / 覆蓋資源到指定模組）；新增 Portraiture 高清肖像專屬面板，支援前置偵測、自動歸檔套系、管理刪除與升級防遺失，並獨立區分肖像、覆蓋資源與漢化匯入提示。';
+
+  @override
+  String get v101Beta3KeysTitle => '螢幕按鍵推薦與設定連動';
+
+  @override
+  String get v101Beta3KeysNotes =>
+      '螢幕按鍵推薦與白名單新增 VolumeUp、VolumeDown 等常用按鍵；橫屏編輯關聯模組的快速鍵時預設支援同步寫回對應模組的 config.json（自動保留手把副綁定）。';
+
+  @override
+  String get v101Beta3FixesTitle => '方案打包與 SMAPI 4.5.2.5-beta3 修復';
+
+  @override
+  String get v101Beta3FixesNotes =>
+      '修復模組方案打包去敏誤過濾正常模組資源檔案的問題；同步 SMAPI 4.5.2.5-beta3 修復部分漢化/自訂農場介面按鈕文字缺少底線導致的點擊閃退。';
 }

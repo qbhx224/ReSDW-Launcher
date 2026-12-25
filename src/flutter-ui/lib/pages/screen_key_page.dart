@@ -24,7 +24,9 @@ const List<String> _colorPalette = [
 ];
 
 const List<String> _commonKeys = [
-  'P', 'I', 'F1', 'F2', 'F5', 'Tab', 'U', 'O', 'K', 'L',
+  'VolumeUp', 'VolumeDown',
+  'P', 'I', 'F1', 'F2', 'F3', 'F5', 'F6', 'F7', 'F8',
+  'Tab', 'U', 'O', 'K', 'L', 'M', 'G', 'H',
   'R', 'E', 'Q', 'Space', 'Back', 'LeftShift', 'LeftControl',
 ];
 
@@ -44,10 +46,12 @@ const double _kReferenceScreenHeightPx = 1440.0;
 class _EditResult {
   final Map<String, dynamic>? button;
   final bool delete;
-  const _EditResult.save(this.button) : delete = false;
+  final bool syncModConfig;
+  const _EditResult.save(this.button, {this.syncModConfig = false}) : delete = false;
   const _EditResult.remove()
       : button = null,
-        delete = true;
+        delete = true,
+        syncModConfig = false;
 }
 
 // ---------------------------------------------------------------------------

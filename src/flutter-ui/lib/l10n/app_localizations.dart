@@ -1515,6 +1515,42 @@ abstract class AppLocalizations {
   /// **'编辑配置'**
   String get configure;
 
+  /// No description provided for @importOverlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖资源'**
+  String get importOverlay;
+
+  /// No description provided for @importOverlayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入资源到「{name}」'**
+  String importOverlayTitle(String name);
+
+  /// No description provided for @importOverlayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持图片汉化包、高清头像或覆盖文件（.zip / .7z / .rar / .png / .json），同名文件将自动覆盖并在升级此模组时保留。'**
+  String get importOverlayHint;
+
+  /// No description provided for @importOverlayTargetDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'解压目标目录'**
+  String get importOverlayTargetDir;
+
+  /// No description provided for @importOverlayModRoot.
+  ///
+  /// In zh, this message translates to:
+  /// **'模组根目录（自动按包内路径覆盖）'**
+  String get importOverlayModRoot;
+
+  /// No description provided for @importOverlayPickFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择文件并覆盖导入'**
+  String get importOverlayPickFiles;
+
   /// No description provided for @closeGuide.
   ///
   /// In zh, this message translates to:
@@ -6487,6 +6523,198 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。'**
   String get v101Beta2FixesNotes;
+
+  /// No description provided for @syncModConfigTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步修改 Mod 配置（config.json）'**
+  String get syncModConfigTitle;
+
+  /// No description provided for @syncModConfigSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改按键后自动写入 {bindingKey}'**
+  String syncModConfigSubtitle(String bindingKey);
+
+  /// No description provided for @syncedModConfigToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步写入 Mod 配置：{value}'**
+  String syncedModConfigToast(String value);
+
+  /// No description provided for @syncModConfigSkippedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存屏幕按键（未找到可同步的 Mod 配置项）'**
+  String get syncModConfigSkippedToast;
+
+  /// No description provided for @importMenuTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择导入类型'**
+  String get importMenuTitle;
+
+  /// No description provided for @importOptionModTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装 Mod'**
+  String get importOptionModTitle;
+
+  /// No description provided for @importOptionModSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准 Mod 压缩包（含 manifest.json），支持自动识别'**
+  String get importOptionModSub;
+
+  /// No description provided for @importOptionPortraitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入高清肖像'**
+  String get importOptionPortraitTitle;
+
+  /// No description provided for @importOptionPortraitSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'专为 Portraiture 头像包设计，自动归档套系并支持管理'**
+  String get importOptionPortraitSub;
+
+  /// No description provided for @importOptionTranslationTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入汉化包'**
+  String get importOptionTranslationTitle;
+
+  /// No description provided for @importOptionTranslationSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'文本 i18n 或图片汉化包，自动匹配对应 Mod 并防升级丢失'**
+  String get importOptionTranslationSub;
+
+  /// No description provided for @importOptionOverlayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖资源到指定 Mod'**
+  String get importOptionOverlayTitle;
+
+  /// No description provided for @importOptionOverlaySub.
+  ///
+  /// In zh, this message translates to:
+  /// **'先选目标 Mod，再替换贴图、地图或音频等自定义资源'**
+  String get importOptionOverlaySub;
+
+  /// No description provided for @portraitSheetDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动归档至 Portraiture/Portraits/<套系名>/，游戏内按 P 键切换画风；若所选包为标准 CP 内容包会自动按 Mod 安装。'**
+  String get portraitSheetDesc;
+
+  /// No description provided for @portraitMissingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未安装 Portraiture 前置'**
+  String get portraitMissingTitle;
+
+  /// No description provided for @portraitMissingBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。'**
+  String get portraitMissingBody;
+
+  /// No description provided for @portraitDownloadAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往下载 Portraiture'**
+  String get portraitDownloadAction;
+
+  /// No description provided for @portraitPackNameLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'肖像套系名称（选填）'**
+  String get portraitPackNameLabel;
+
+  /// No description provided for @portraitPackNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空将自动按压缩包或目录名归档'**
+  String get portraitPackNameHint;
+
+  /// No description provided for @portraitPickFilesAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择头像压缩包或 PNG 图片'**
+  String get portraitPickFilesAction;
+
+  /// No description provided for @portraitInstalledPacks.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装肖像套系（{count}）'**
+  String portraitInstalledPacks(int count);
+
+  /// No description provided for @portraitImageCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 张肖像图片'**
+  String portraitImageCount(int count);
+
+  /// No description provided for @portraitDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除肖像套系？'**
+  String get portraitDeleteTitle;
+
+  /// No description provided for @portraitDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除「{name}」及其全部肖像图片，此操作不可撤销。'**
+  String portraitDeleteConfirm(String name);
+
+  /// No description provided for @portraitDeletedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除肖像套系「{name}」'**
+  String portraitDeletedToast(String name);
+
+  /// No description provided for @pickOverlayTargetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要覆盖资源的 Mod'**
+  String get pickOverlayTargetTitle;
+
+  /// No description provided for @v101Beta3ImportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mod 分类导入与高清肖像管理'**
+  String get v101Beta3ImportTitle;
+
+  /// No description provided for @v101Beta3ImportNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mod 页「+」升级为 4 项分类导入菜单（安装 Mod / 导入高清肖像 / 导入汉化包 / 覆盖资源到指定 Mod）；新增 Portraiture 高清肖像专属面板，支持前置检测、自动归档套系、管理删除与升级防丢失，并独立区分肖像、覆盖资源与汉化导入提示。'**
+  String get v101Beta3ImportNotes;
+
+  /// No description provided for @v101Beta3KeysTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏幕快捷键推荐与配置联动'**
+  String get v101Beta3KeysTitle;
+
+  /// No description provided for @v101Beta3KeysNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏幕快捷键推荐与白名单新增 VolumeUp、VolumeDown 等常用按键；横屏编辑关联 Mod 的快捷键时默认支持同步写回对应 Mod 的 config.json（自动保留手柄副绑定）。'**
+  String get v101Beta3KeysNotes;
+
+  /// No description provided for @v101Beta3FixesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'方案打包与 SMAPI 4.5.2.5-beta3 修复'**
+  String get v101Beta3FixesTitle;
+
+  /// No description provided for @v101Beta3FixesNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'修复 Mod 方案打包脱敏误过滤正常模组资源文件的问题；同步 SMAPI 4.5.2.5-beta3 修复部分汉化/自定义农场界面按钮文本缺少下划线导致的点击闪退。'**
+  String get v101Beta3FixesNotes;
 }
 
 class _AppLocalizationsDelegate

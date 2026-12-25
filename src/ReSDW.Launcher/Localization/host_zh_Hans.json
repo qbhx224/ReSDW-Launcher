@@ -663,5 +663,11 @@
   "browser.jumpInvalid": "请输入有效的 Nexus 编号或网址",
   "browser.loadFailedTitle": "无法连接到该网站",
   "browser.loadFailedBody": "国内直连 Nexus Mods 可能受网络环境影响，可切换网络后重试，或返回启动器使用本地导入。",
-  "browser.retry": "重新加载"
+  "browser.retry": "重新加载",
+  "portrait.notInstalled": "未检测到 Portraiture 前置模组，请先安装 Portraiture 后再导入高清肖像。",
+  "portrait.noImages": "所选文件中未找到 .png 肖像图片。",
+  "portrait.imported": "Portraiture（{0}，{1} 张肖像）",
+  "portrait.invalidPack": "无效的肖像套系名称。",
+  "import.portraitApplied": "已导入高清肖像：{0}",
+  "import.overlayApplied": "已覆盖资源到 {0}"
 }

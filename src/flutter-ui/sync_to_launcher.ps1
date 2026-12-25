@@ -114,6 +114,7 @@ $artifacts = [ordered]@{
     'relinker-1.4.5.aar' = (Get-GradleArtifact 'com.getkeepsafe.relinker' 'relinker' '1.4.5' 'aar')
     'window-1.2.0.aar' = (Get-GradleArtifact 'androidx.window' 'window' '1.2.0' 'aar')
     'window-java-1.2.0.aar' = (Get-GradleArtifact 'androidx.window' 'window-java' '1.2.0' 'aar')
+    'window-extensions-core-1.0.0.aar' = (Get-GradleArtifact 'androidx.window.extensions.core' 'core' '1.0.0' 'aar')
     'exifinterface-1.4.1.aar' = (Get-GradleArtifact 'androidx.exifinterface' 'exifinterface' '1.4.1' 'aar')
 }
 $armJar = Get-GradleArtifact 'io.flutter' 'arm64_v8a_release' $engineVersion 'jar'
@@ -142,7 +143,15 @@ else {
 }
 
 foreach ($artifact in $artifacts.GetEnumerator()) {
-    Copy-Item -LiteralPath $artifact.Value -Destination (Join-Path $outDir $artifact.Key) -Force
+    $dest = Join-Path $outDir $artifact.Key
+    $srcHash = (Get-FileHash -LiteralPath $artifact.Value -Algorithm SHA256).Hash
+    $destHash = if (Test-Path -LiteralPath $dest -PathType Leaf) {
+        (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash
+    }
+    if ($srcHash -ne $destHash) {
+        Copy-Item -LiteralPath $artifact.Value -Destination $dest -Force
+        (Get-Item -LiteralPath $dest).LastWriteTimeUtc = [DateTime]::UtcNow
+    }
 }
 Write-Host "Synced Flutter engine $engineVersion and Release AAR to $outDir"
 [pscustomobject]@{ AndroidSdk = $AndroidSdk; JavaHome = $JavaHome }

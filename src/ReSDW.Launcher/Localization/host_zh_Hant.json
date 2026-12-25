@@ -663,5 +663,11 @@
   "browser.jumpInvalid": "請輸入有效的 Nexus 編號或網址",
   "browser.loadFailedTitle": "無法連線到此網站",
   "browser.loadFailedBody": "部分網路環境直連 Nexus Mods 可能不穩定，可切換網路後重試，或返回啟動器使用本機匯入。",
-  "browser.retry": "重新載入"
+  "browser.retry": "重新載入",
+  "portrait.notInstalled": "未偵測到 Portraiture 前置模組，請先安裝 Portraiture 後再匯入高清肖像。",
+  "portrait.noImages": "所選檔案中未找到 .png 肖像圖片。",
+  "portrait.imported": "Portraiture（{0}，{1} 張肖像）",
+  "portrait.invalidPack": "無效的肖像套系名稱。",
+  "import.portraitApplied": "已匯入高清肖像：{0}",
+  "import.overlayApplied": "已覆蓋資源到 {0}"
 }
