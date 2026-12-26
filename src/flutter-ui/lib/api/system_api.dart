@@ -277,6 +277,14 @@ class SystemApi {
     await NativeBridge.instance.call('openUrl', {'url': url});
   }
 
+  Future<void> openModBrowser(String url, {String? title, Map<String, dynamic>? theme}) async {
+    await NativeBridge.instance.call('openModBrowser', {
+      'url': url,
+      'title': ?title,
+      'theme': ?theme,
+    });
+  }
+
   Future<bool> openAlipayDonate(String qrUrl) async {
     final res = await NativeBridge.instance.call('openAlipayDonate', {'qrUrl': qrUrl});
     return res is Map && res['openedApp'] == true;

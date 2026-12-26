@@ -1515,6 +1515,36 @@ abstract class AppLocalizations {
   /// **'编辑配置'**
   String get configure;
 
+  /// No description provided for @importOverlayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入资源到「{name}」'**
+  String importOverlayTitle(String name);
+
+  /// No description provided for @importOverlayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持图片汉化包、高清头像或覆盖文件（.zip / .7z / .rar / .png / .json），同名文件将自动覆盖并在升级此模组时保留。'**
+  String get importOverlayHint;
+
+  /// No description provided for @importOverlayTargetDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'解压目标目录'**
+  String get importOverlayTargetDir;
+
+  /// No description provided for @importOverlayModRoot.
+  ///
+  /// In zh, this message translates to:
+  /// **'模组根目录（自动按包内路径覆盖）'**
+  String get importOverlayModRoot;
+
+  /// No description provided for @importOverlayPickFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择文件并覆盖导入'**
+  String get importOverlayPickFiles;
+
   /// No description provided for @closeGuide.
   ///
   /// In zh, this message translates to:
@@ -5066,12 +5096,6 @@ abstract class AppLocalizations {
   /// **'仅支持 64 位（ARM64）Android 9 及以上设备，需先在手机上安装《星露谷物语》1.6.15.3 及以上版本。'**
   String get betaRequirements;
 
-  /// No description provided for @betaBackupNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前为小规模测试版，建议测试前先给重要存档做一次备份。'**
-  String get betaBackupNote;
-
   /// No description provided for @noLocalNotes.
   ///
   /// In zh, this message translates to:
@@ -5081,14 +5105,26 @@ abstract class AppLocalizations {
   /// No description provided for @betaDate.
   ///
   /// In zh, this message translates to:
-  /// **'小规模测试版 · {date}'**
+  /// **'测试版 · {date}'**
   String betaDate(Object date);
 
   /// No description provided for @limitedBeta.
   ///
   /// In zh, this message translates to:
-  /// **'小规模测试版'**
+  /// **'测试版'**
   String get limitedBeta;
+
+  /// No description provided for @stableDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式版 · {date}'**
+  String stableDate(Object date);
+
+  /// No description provided for @stableRelease.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式版'**
+  String get stableRelease;
 
   /// No description provided for @currentReleaseNotes.
   ///
@@ -6257,7 +6293,7 @@ abstract class AppLocalizations {
   /// No description provided for @v100MilestoneNotes.
   ///
   /// In zh, this message translates to:
-  /// **'启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。'**
+  /// **'启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.5 与全套三语兼容性补丁基线。'**
   String get v100MilestoneNotes;
 
   /// No description provided for @v100OnboardingPrivacyTitle.
@@ -6283,6 +6319,468 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。'**
   String get v100CommunitySupportNotes;
+
+  /// No description provided for @betaTapRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'再点击 {count} 次打开内测通道'**
+  String betaTapRemaining(int count);
+
+  /// No description provided for @betaChannelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'解锁 Beta 测试通道'**
+  String get betaChannelTitle;
+
+  /// No description provided for @betaChannelDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅限内测人员使用，可提前获取测试版启动器、SMAPI 核心与兼容性补丁。开启前建议先备份存档。'**
+  String get betaChannelDesc;
+
+  /// No description provided for @betaPasscodeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'内测口令'**
+  String get betaPasscodeLabel;
+
+  /// No description provided for @betaPasscodeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入测试群公布的内测口令'**
+  String get betaPasscodeHint;
+
+  /// No description provided for @betaPasscodeEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入内测口令'**
+  String get betaPasscodeEmpty;
+
+  /// No description provided for @betaUnlockAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'验证并开启'**
+  String get betaUnlockAction;
+
+  /// No description provided for @betaChannelUnlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启 Beta 测试通道'**
+  String get betaChannelUnlocked;
+
+  /// No description provided for @betaChannelActiveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Beta 测试通道已开启'**
+  String get betaChannelActiveTitle;
+
+  /// No description provided for @betaChannelBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前处于 Beta 测试通道'**
+  String get betaChannelBanner;
+
+  /// No description provided for @betaChannelExitConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出后将切回稳定版更新源。若已安装测试版 SMAPI，可前往 SMAPI 页面一键恢复稳定版核心。'**
+  String get betaChannelExitConfirm;
+
+  /// No description provided for @betaExitAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出测试'**
+  String get betaExitAction;
+
+  /// No description provided for @betaChannelExited.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退出 Beta 测试通道，切回稳定版'**
+  String get betaChannelExited;
+
+  /// No description provided for @fontSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'界面字体大小'**
+  String get fontSize;
+
+  /// No description provided for @fontSizeReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get fontSizeReset;
+
+  /// No description provided for @fontSizePreviewTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体大小预览'**
+  String get fontSizePreviewTitle;
+
+  /// No description provided for @fontSizePreviewBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'调整仅作用于启动器界面文字，不影响《星露谷物语》游戏内字体。'**
+  String get fontSizePreviewBody;
+
+  /// No description provided for @v101BetaChannelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Beta 测试通道与 SMAPI 4.5.2.5-beta1'**
+  String get v101BetaChannelTitle;
+
+  /// No description provided for @v101BetaChannelNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于软件页连续点击 5 次应用图标可凭内测口令开启/退出 Beta 通道；同步适配 SMAPI 4.5.2.5-beta1（PC 1.6 菜单垫片、音乐 OGG 流式解码、45 秒解码纹理缓存、精简核心包及回前台主线程安全调度）与 Custom Museum Framework 兼容性补丁。'**
+  String get v101BetaChannelNotes;
+
+  /// No description provided for @v101BetaUiTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'字体大小滑块与全局自动滚动'**
+  String get v101BetaUiTitle;
+
+  /// No description provided for @v101BetaUiNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'外观设置新增 0.80x–2.00x 启动器字体大小滑块与实时预览；重构并全量接入 AutoMarqueeText，单行文字超出可用宽度时自动往返滚动。'**
+  String get v101BetaUiNotes;
+
+  /// No description provided for @v101BetaFixesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'存档导入与细节修复'**
+  String get v101BetaFixesTitle;
+
+  /// No description provided for @v101BetaFixesNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。'**
+  String get v101BetaFixesNotes;
+
+  /// No description provided for @browseModsOnline.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线获取 Mod'**
+  String get browseModsOnline;
+
+  /// No description provided for @updatingFromGitHub.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在从 GitHub 下载并安装更新…'**
+  String get updatingFromGitHub;
+
+  /// No description provided for @directUpdateInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新 {name}'**
+  String directUpdateInstalled(String name);
+
+  /// No description provided for @v101Beta2LoadingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全新深色加载仪表盘与实时进度'**
+  String get v101Beta2LoadingTitle;
+
+  /// No description provided for @v101Beta2LoadingNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'重制游戏启动加载界面为深色双栏布局，展示启动阶段、分段进度条、已用时长、警告/错误计数与 100 行彩色实时 SMAPI 日志；搭配 SMAPI 4.5.2.5-beta2 结构化进度上报，退场自动释放全部视图缓存。'**
+  String get v101Beta2LoadingNotes;
+
+  /// No description provided for @v101Beta2BrowserTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置 Mod 浏览器与 GitHub 一键更新'**
+  String get v101Beta2BrowserTitle;
+
+  /// No description provided for @v101Beta2BrowserNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mod 管理页新增内置轻量浏览器（实时同步启动器 MD3 主题色、支持点顶栏胶囊输入 Nexus 尾号直达下载页与长按复制链接、拦截 .zip/.7z/.rar 下载并自动接管安装、内置断网/超时兜底页）；GitHub Release 模组支持一键下载并原地更新。'**
+  String get v101Beta2BrowserNotes;
+
+  /// No description provided for @v101Beta2FixesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容基线更新与细节优化'**
+  String get v101Beta2FixesTitle;
+
+  /// No description provided for @v101Beta2FixesNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。'**
+  String get v101Beta2FixesNotes;
+
+  /// No description provided for @syncModConfigTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步修改 Mod 配置（config.json）'**
+  String get syncModConfigTitle;
+
+  /// No description provided for @syncModConfigSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改按键后自动写入 {bindingKey}'**
+  String syncModConfigSubtitle(String bindingKey);
+
+  /// No description provided for @syncedModConfigToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已同步写入 Mod 配置：{value}'**
+  String syncedModConfigToast(String value);
+
+  /// No description provided for @syncModConfigSkippedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存屏幕按键（未找到可同步的 Mod 配置项）'**
+  String get syncModConfigSkippedToast;
+
+  /// No description provided for @importMenuTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择导入类型'**
+  String get importMenuTitle;
+
+  /// No description provided for @importOptionModTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装 Mod'**
+  String get importOptionModTitle;
+
+  /// No description provided for @importOptionModSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准 Mod 压缩包（含 manifest.json），支持自动识别'**
+  String get importOptionModSub;
+
+  /// No description provided for @importOptionPortraitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入高清肖像'**
+  String get importOptionPortraitTitle;
+
+  /// No description provided for @importOptionPortraitSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'专为 Portraiture 头像包设计，自动归档套系并支持管理'**
+  String get importOptionPortraitSub;
+
+  /// No description provided for @importOptionTranslationTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入汉化包'**
+  String get importOptionTranslationTitle;
+
+  /// No description provided for @importOptionTranslationSub.
+  ///
+  /// In zh, this message translates to:
+  /// **'文本 i18n 或图片汉化包，自动匹配对应 Mod 并防升级丢失'**
+  String get importOptionTranslationSub;
+
+  /// No description provided for @importOptionOverlayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'覆盖资源到指定 Mod'**
+  String get importOptionOverlayTitle;
+
+  /// No description provided for @importOptionOverlaySub.
+  ///
+  /// In zh, this message translates to:
+  /// **'先选目标 Mod，再替换贴图、地图或音频等自定义资源'**
+  String get importOptionOverlaySub;
+
+  /// No description provided for @portraitSheetDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动归档至 Portraiture/Portraits/<套系名>/，游戏内按 P 键切换画风；若所选包为标准 CP 内容包会自动按 Mod 安装。'**
+  String get portraitSheetDesc;
+
+  /// No description provided for @portraitMissingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未安装 Portraiture 前置'**
+  String get portraitMissingTitle;
+
+  /// No description provided for @portraitMissingBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。'**
+  String get portraitMissingBody;
+
+  /// No description provided for @portraitDisabledWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到 Portraiture 当前处于禁用状态，导入后请在模组列表中启用它才能在游戏中生效。'**
+  String get portraitDisabledWarning;
+
+  /// No description provided for @portraitDownloadAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往下载 Portraiture'**
+  String get portraitDownloadAction;
+
+  /// No description provided for @portraitPackNameLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'肖像套系名称（选填）'**
+  String get portraitPackNameLabel;
+
+  /// No description provided for @portraitPackNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空将自动按压缩包或目录名归档'**
+  String get portraitPackNameHint;
+
+  /// No description provided for @portraitPickFilesAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择头像压缩包或 PNG 图片'**
+  String get portraitPickFilesAction;
+
+  /// No description provided for @portraitInstalledPacks.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装肖像套系（{count}）'**
+  String portraitInstalledPacks(int count);
+
+  /// No description provided for @portraitImageCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 张肖像图片'**
+  String portraitImageCount(int count);
+
+  /// No description provided for @portraitDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除肖像套系？'**
+  String get portraitDeleteTitle;
+
+  /// No description provided for @portraitDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除「{name}」及其全部肖像图片，此操作不可撤销。'**
+  String portraitDeleteConfirm(String name);
+
+  /// No description provided for @portraitDeletedToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除肖像套系「{name}」'**
+  String portraitDeletedToast(String name);
+
+  /// No description provided for @pickOverlayTargetTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要覆盖资源的 Mod'**
+  String get pickOverlayTargetTitle;
+
+  /// No description provided for @v101Beta3ImportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mod 分类导入与高清肖像管理'**
+  String get v101Beta3ImportTitle;
+
+  /// No description provided for @v101Beta3ImportNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mod 页「+」升级为 4 项分类导入菜单（安装 Mod / 导入高清肖像 / 导入汉化包 / 覆盖资源到指定 Mod）；新增 Portraiture 高清肖像专属面板，支持前置检测、自动归档套系、管理删除与升级防丢失，并独立区分肖像、覆盖资源与汉化导入提示。'**
+  String get v101Beta3ImportNotes;
+
+  /// No description provided for @v101Beta3KeysTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏幕快捷键推荐与配置联动'**
+  String get v101Beta3KeysTitle;
+
+  /// No description provided for @v101Beta3KeysNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏幕快捷键推荐与白名单新增 VolumeUp、VolumeDown 等常用按键；横屏编辑关联 Mod 的快捷键时默认支持同步写回对应 Mod 的 config.json（自动保留手柄副绑定）。'**
+  String get v101Beta3KeysNotes;
+
+  /// No description provided for @v101Beta3FixesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'方案打包与 SMAPI 4.5.2.5-beta3 修复'**
+  String get v101Beta3FixesTitle;
+
+  /// No description provided for @v101Beta3FixesNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'修复 Mod 方案打包脱敏误过滤正常模组资源文件的问题；同步 SMAPI 4.5.2.5-beta3 修复部分汉化/自定义农场界面按钮文本缺少下划线导致的点击闪退。'**
+  String get v101Beta3FixesNotes;
+
+  /// No description provided for @v101Beta4BundleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'多组件合集汉化与主页提示修复'**
+  String get v101Beta4BundleTitle;
+
+  /// No description provided for @v101Beta4BundleNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持自动识别并拆分 SVE 等多组件合集汉化包，逐一匹配写入对应 Mod 的 i18n 目录；修复主页异常提醒将不兼容或缺失补丁的 Mod 误报为重复安装的问题；Mod 页展开新详情面板时自动收回前一个面板。'**
+  String get v101Beta4BundleNotes;
+
+  /// No description provided for @v101Beta4PluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多戒指与自定义背包框架适配'**
+  String get v101Beta4PluginsTitle;
+
+  /// No description provided for @v101Beta4PluginsNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。'**
+  String get v101Beta4PluginsNotes;
+
+  /// No description provided for @v101BrowserTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置在线 Mod 浏览器与一键安装'**
+  String get v101BrowserTitle;
+
+  /// No description provided for @v101BrowserNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增内置 Nexus Mods 浏览器，支持输入 Nexus 尾号直达 Mod 页、自动拦截下载压缩包并保留原有配置一键安装，同时优化网络异常提示。'**
+  String get v101BrowserNotes;
+
+  /// No description provided for @v101ImportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'分类导入、高清肖像专管与合集汉化拆分'**
+  String get v101ImportTitle;
+
+  /// No description provided for @v101ImportNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装入口重构为 Mod / 汉化 / 高清肖像 / 资源覆盖四分类；内置 Portraiture 高清肖像包专管与禁用提醒；自动拆分 SVE 等多组件合集汉化包并精准写入各 Mod 的 i18n 目录。'**
+  String get v101ImportNotes;
+
+  /// No description provided for @v101PluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'SMAPI 4.5.2.6 与 22 项兼容性补丁'**
+  String get v101PluginsTitle;
+
+  /// No description provided for @v101PluginsNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'SMAPI 升级至 4.5.2.6（菜单垫片、音乐流式解码、45 秒有界贴图缓存、结构化进度上报与精简核心包）；正式上线 WearMoreRingsFix（兼容原版 PC 更多戒指）、CustomBackpackFix（扩展背包分页）与 CustomMuseumFrameworkFix，并修复 CJB 垃圾桶冲突与多人联机本地 Mod 识别异常。'**
+  String get v101PluginsNotes;
+
+  /// No description provided for @v101PolishTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'大字体调节、新版启动看板与全面打磨'**
+  String get v101PolishTitle;
+
+  /// No description provided for @v101PolishNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。'**
+  String get v101PolishNotes;
 }
 
 class _AppLocalizationsDelegate

@@ -155,8 +155,8 @@ class _BackupsSubPageState extends State<_BackupsSubPage> with LocalizedState<_B
           SegmentedButton<String>(
             showSelectedIcon: false,
             segments: [
-              ButtonSegment(value: 'save', label: Text(l10n.saveBackups(saveCount), maxLines: 1, overflow: TextOverflow.ellipsis)),
-              ButtonSegment(value: 'mod', label: Text(l10n.modBackups(modCount), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ButtonSegment(value: 'save', label: AutoMarqueeText(l10n.saveBackups(saveCount))),
+              ButtonSegment(value: 'mod', label: AutoMarqueeText(l10n.modBackups(modCount))),
             ],
             selected: {_typeFilter},
             onSelectionChanged: (sel) {
@@ -201,21 +201,17 @@ class _BackupsSubPageState extends State<_BackupsSubPage> with LocalizedState<_B
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text(
+                              child: AutoMarqueeText(
                                 bk.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 6),
-                        Text(
+                        AutoMarqueeText(
                           '${formatBytes(bk.sizeBytes, showBytes: false, kbDecimals: 0, mbDecimals: 2)}'
                           '${bk.gameVersion.isNotEmpty ? ' · v${bk.gameVersion}' : ''} · ${bk.fileName}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontFamily: 'monospace'),
                         ),
                         const SizedBox(height: 10),
@@ -228,7 +224,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> with LocalizedState<_B
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                 ),
                                 icon: const Icon(Icons.restore_rounded, size: 16),
-                                label: Text(l10n.restore, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                label: AutoMarqueeText(l10n.restore),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -239,7 +235,7 @@ class _BackupsSubPageState extends State<_BackupsSubPage> with LocalizedState<_B
                                   padding: const EdgeInsets.symmetric(horizontal: 10),
                                 ),
                                 icon: const Icon(Icons.ios_share_rounded, size: 16),
-                                label: Text(l10n.share, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                label: AutoMarqueeText(l10n.share),
                               ),
                             ),
                             const SizedBox(width: 8),

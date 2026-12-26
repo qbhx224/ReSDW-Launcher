@@ -76,6 +76,22 @@ public sealed class SmapiRpcHandler
                     payload["config"] as JObject ?? new JObject()));
                 return true;
 
+            case "getUpdateChannelStatus":
+                resultTask = Task.FromResult<object?>(OnlineRegistryService.GetUpdateChannelStatus());
+                return true;
+
+            case "unlockBetaChannel":
+                resultTask = UnlockBetaChannelAsync(payload["passcode"]?.ToString() ?? "");
+                return true;
+
+            case "exitBetaChannel":
+                {
+                    var res = OnlineRegistryService.ExitBetaChannel();
+                    _platform.EmitRefresh();
+                    resultTask = Task.FromResult<object?>(res);
+                    return true;
+                }
+
             default:
                 resultTask = Task.FromResult<object?>(null);
                 return false;
@@ -96,5 +112,12 @@ public sealed class SmapiRpcHandler
             _platform.EmitDownloadProgress(pluginId, msg, pct, done: pct >= 100));
         _platform.EmitRefresh();
         return new { ok = true, name };
+    }
+
+    private async Task<object?> UnlockBetaChannelAsync(string passcode)
+    {
+        var res = await OnlineRegistryService.VerifyAndUnlockBetaChannelAsync(passcode);
+        _platform.EmitRefresh();
+        return res;
     }
 }

@@ -50,6 +50,27 @@ public sealed class LauncherSettings
     [JsonProperty("enableRemoteCoop")]
     public bool EnableRemoteCoop { get; set; } = false;
 
+    private double _fontScale = 1.0;
+
+    [JsonProperty("fontScale")]
+    public double FontScale
+    {
+        get => _fontScale;
+        set => _fontScale = double.IsFinite(value) ? Math.Clamp(value, 0.80, 2.00) : 1.0;
+    }
+
+    private string _updateChannel = "stable";
+
+    [JsonProperty("updateChannel")]
+    public string UpdateChannel
+    {
+        get => _updateChannel;
+        set => _updateChannel = string.Equals(value?.Trim(), "beta", StringComparison.OrdinalIgnoreCase) ? "beta" : "stable";
+    }
+
+    [JsonProperty("betaPasscodeHash")]
+    public string BetaPasscodeHash { get; set; } = "";
+
     public static LauncherSettings Load()
     {
         try

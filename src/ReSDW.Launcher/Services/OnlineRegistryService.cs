@@ -36,12 +36,172 @@ public static class OnlineRegistryService
 
     private static readonly object CacheLock = new();
     private static readonly SemaphoreSlim CompatUpdateGate = new(1, 1);
+    private static (string Path, string Sha256)? _pendingCompatRefresh;
     private static readonly TimeSpan RegistryFetchTimeout = TimeSpan.FromSeconds(10);
     private static JObject? _cachedRawRegistry;
     private static DateTime _cacheAtUtc = DateTime.MinValue;
     private static MirrorEndpoint? _lastWorkingMirror;
     private static JArray? _dynamicMirrors;
     private static Task<(JObject registry, MirrorEndpoint usedMirror)>? _inFlightRegistryFetch;
+    private static DateTime _betaAccessCheckedAtUtc = DateTime.MinValue;
+    private static bool _betaAccessLastValid;
+
+    public static void InvalidateCache()
+    {
+        lock (CacheLock)
+        {
+            _cachedRawRegistry = null;
+            _cacheAtUtc = DateTime.MinValue;
+            _inFlightRegistryFetch = null;
+            _betaAccessCheckedAtUtc = DateTime.MinValue;
+            _betaAccessLastValid = false;
+        }
+    }
+
+    internal static string ComputeBetaPasscodeHash(string salt, string passcode)
+    {
+        string normalized = $"{salt}:{passcode.Trim().ToUpperInvariant()}";
+        byte[] bytes = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    public static object GetUpdateChannelStatus()
+    {
+        var settings = LauncherSettings.Load();
+        bool isBeta = settings.UpdateChannel == "beta" && !string.IsNullOrWhiteSpace(settings.BetaPasscodeHash);
+        return new
+        {
+            channel = isBeta ? "beta" : "stable",
+            isBeta
+        };
+    }
+
+    public static async Task<object> VerifyAndUnlockBetaChannelAsync(string passcode)
+    {
+        string trimmed = (passcode ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+            throw new ArgumentException(HostStrings.Get("registry.betaEmptyPasscode"));
+
+        var (access, _) = await FetchBetaAccessAsync();
+        bool enabled = access["enabled"]?.Value<bool>() ?? false;
+        if (!enabled)
+            throw new InvalidOperationException(HostStrings.Get("registry.betaClosed"));
+
+        string salt = access["salt"]?.ToString() ?? "resdw-beta-v1";
+        string hash = ComputeBetaPasscodeHash(salt, trimmed);
+        var hashes = access["passcodeHashes"]?.Values<string>()
+            .Where(h => !string.IsNullOrWhiteSpace(h))
+            .Select(h => h!.Trim().ToLowerInvariant())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+
+        if (!hashes.Contains(hash))
+            throw new UnauthorizedAccessException(HostStrings.Get("registry.betaInvalidPasscode"));
+
+        var settings = LauncherSettings.Load();
+        settings.UpdateChannel = "beta";
+        settings.BetaPasscodeHash = hash;
+        settings.Save();
+        InvalidateCache();
+        ModCompatService.ResetCache();
+
+        lock (CacheLock)
+        {
+            _betaAccessCheckedAtUtc = DateTime.UtcNow;
+            _betaAccessLastValid = true;
+        }
+
+        string label = access["label"]?.ToString()?.Trim() ?? "Beta";
+        PathsConfig.AppendLauncherLog($"Unlocked beta update channel ({label}).");
+        return new
+        {
+            ok = true,
+            channel = "beta",
+            isBeta = true,
+            label
+        };
+    }
+
+    public static object ExitBetaChannel()
+    {
+        var settings = LauncherSettings.Load();
+        settings.UpdateChannel = "stable";
+        settings.BetaPasscodeHash = "";
+        settings.Save();
+        InvalidateCache();
+        ModCompatService.ResetCache();
+        PathsConfig.AppendLauncherLog("Exited beta update channel; switched back to stable.");
+        return new
+        {
+            ok = true,
+            channel = "stable",
+            isBeta = false
+        };
+    }
+
+    private static async Task<(JObject access, MirrorEndpoint usedMirror)> FetchBetaAccessAsync()
+    {
+        var mirrors = GetOrderedMirrors();
+        var errors = new List<string>();
+        foreach (var mirror in mirrors)
+        {
+            string url = $"{mirror.BaseUrl}/beta/access.json";
+            try
+            {
+                using var cts = new CancellationTokenSource(RegistryFetchTimeout);
+                using var resp = await Http.GetAsync(url, cts.Token);
+                resp.EnsureSuccessStatusCode();
+                string json = await resp.Content.ReadAsStringAsync(cts.Token);
+                return (JObject.Parse(json), mirror);
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{mirror.Name}: {FormatNetworkError(ex)}");
+            }
+        }
+        throw new IOException(HostStrings.Format("registry.unavailable", string.Join(HostStrings.Get("import.errorSeparator"), errors)));
+    }
+
+    private static async Task<bool> EnsureBetaAccessStillValidAsync(LauncherSettings settings)
+    {
+        if (settings.UpdateChannel != "beta" || string.IsNullOrWhiteSpace(settings.BetaPasscodeHash))
+            return false;
+
+        lock (CacheLock)
+        {
+            if (_betaAccessLastValid && (DateTime.UtcNow - _betaAccessCheckedAtUtc) < TimeSpan.FromMinutes(3))
+                return true;
+        }
+
+        try
+        {
+            var (access, _) = await FetchBetaAccessAsync();
+            bool enabled = access["enabled"]?.Value<bool>() ?? false;
+            var hashes = access["passcodeHashes"]?.Values<string>()
+                .Where(h => !string.IsNullOrWhiteSpace(h))
+                .Select(h => h!.Trim().ToLowerInvariant())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
+
+            bool valid = enabled && hashes.Contains(settings.BetaPasscodeHash.Trim().ToLowerInvariant());
+            if (!valid)
+            {
+                settings.UpdateChannel = "stable";
+                settings.BetaPasscodeHash = "";
+                settings.Save();
+                PathsConfig.AppendLauncherLog("Beta channel passcode expired or disabled; reverted to stable channel.");
+            }
+            lock (CacheLock)
+            {
+                _betaAccessCheckedAtUtc = DateTime.UtcNow;
+                _betaAccessLastValid = valid;
+            }
+            return valid;
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"Beta access re-check skipped due to network error: {ex.Message}");
+            return false;
+        }
+    }
 
     static OnlineRegistryService()
     {
@@ -170,12 +330,16 @@ public static class OnlineRegistryService
 
     private static async Task<(JObject registry, MirrorEndpoint usedMirror)> FetchRawRegistryCoreAsync()
     {
+        var settings = LauncherSettings.Load();
+        bool useBeta = await EnsureBetaAccessStillValidAsync(settings);
+        string manifestRelPath = useBeta ? "beta/registry.json" : "registry.json";
+
         var mirrors = GetOrderedMirrors();
         var errors = new List<string>();
 
         foreach (var mirror in mirrors)
         {
-            string url = $"{mirror.BaseUrl}/registry.json";
+            string url = $"{mirror.BaseUrl}/{manifestRelPath}";
             try
             {
                 using var cts = new CancellationTokenSource(RegistryFetchTimeout);
@@ -234,10 +398,17 @@ public static class OnlineRegistryService
     {
         var (raw, usedMirror) = await FetchRawRegistryAsync(forceRefresh);
         if (raw["compat"] is JObject compat &&
-            compat["path"] is JValue { Value: string path } && path == "compat/mod-compat.json" &&
+            compat["path"] is JValue { Value: string path } && path is ("compat/mod-compat.json" or "beta/compat/mod-compat.json") &&
             compat["sha256"] is JValue { Value: string { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit))
         {
-            _ = Task.Run(() => RefreshModCompatAsync(path, hash));
+            if (forceRefresh)
+            {
+                try { await RefreshModCompatAsync(path, hash); } catch { }
+            }
+            else
+            {
+                _ = Task.Run(() => RefreshModCompatAsync(path, hash));
+            }
         }
 
         return BuildRegistryStatus(raw, usedMirror);
@@ -248,13 +419,27 @@ public static class OnlineRegistryService
         // Build SMAPI status
         bool smapiInstalled = SmapiCoreManager.IsInstalled;
         string installedSmapiVer = SmapiCoreManager.GetInstalledSmapiVersion();
+        int installedBuildCode = SmapiCoreManager.GetInstalledSmapiBuildCode();
+        string registryChannel = string.Equals(raw["channel"]?.ToString(), "beta", StringComparison.OrdinalIgnoreCase)
+            ? "beta"
+            : "stable";
+        bool isBetaRegistry = registryChannel == "beta";
         object? smapiDto = null;
         if (raw["smapi"] is JObject sm)
         {
             string remoteVer = sm["version"]?.ToString() ?? "";
+            int remoteBuildCode = sm["buildCode"]?.Value<int>() ?? 0;
+            int coreCmp = SmapiCoreManager.CompareSemVer(remoteVer, installedSmapiVer);
+            bool needsUpdate = smapiInstalled && !string.IsNullOrWhiteSpace(remoteVer) && (
+                (remoteBuildCode > 0 && installedBuildCode > 0)
+                    ? remoteBuildCode > installedBuildCode
+                    : (coreCmp > 0 ||
+                       (isBetaRegistry && coreCmp >= 0 && !string.Equals(remoteVer, installedSmapiVer, StringComparison.OrdinalIgnoreCase)) ||
+                       (!isBetaRegistry && installedSmapiVer.Contains('-') && !remoteVer.Contains('-') && coreCmp >= 0))
+            );
             string status = !smapiInstalled
                 ? "not_installed"
-                : (SmapiCoreManager.CompareSemVer(remoteVer, installedSmapiVer) > 0 ? "update_available" : "up_to_date");
+                : (needsUpdate ? "update_available" : "up_to_date");
 
             smapiDto = new
             {
@@ -353,6 +538,7 @@ public static class OnlineRegistryService
         var mirrors = GetOrderedMirrors();
         return new
         {
+            channel = registryChannel,
             updatedAt = raw["updatedAt"]?.ToString() ?? "",
             activeMirrorId = usedMirror.Id,
             activeMirrorName = mirrors.FirstOrDefault(m => m.Id == usedMirror.Id)?.Name ?? usedMirror.Name,
@@ -589,32 +775,55 @@ public static class OnlineRegistryService
 
     private static async Task RefreshModCompatAsync(string path, string expectedSha256)
     {
-        if (!CompatUpdateGate.Wait(0))
+        lock (CacheLock)
+        {
+            _pendingCompatRefresh = (path, expectedSha256);
+        }
+
+        if (!await CompatUpdateGate.WaitAsync(0))
             return;
 
-        string? tempPath = null;
         try
         {
-            string cachePath = PathsConfig.ModCompatPath;
-            if (File.Exists(cachePath) && ComputeSha256Hex(cachePath).Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
-                return;
+            while (true)
+            {
+                (string Path, string Sha256)? next;
+                lock (CacheLock)
+                {
+                    next = _pendingCompatRefresh;
+                    _pendingCompatRefresh = null;
+                }
+                if (next is null)
+                    break;
 
-            Directory.CreateDirectory(PathsConfig.StagingDir);
-            tempPath = Path.Combine(PathsConfig.StagingDir, $"mod-compat-{Guid.NewGuid():N}.json");
-            await DownloadVerifiedAsync(path, expectedSha256, tempPath, onPercent: null);
-            byte[] bytes = await File.ReadAllBytesAsync(tempPath);
-            string json = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
-            if (!ModCompatService.TryUpdateCacheFromRemote(json, expectedSha256))
-                PathsConfig.AppendLauncherLog("Compatibility catalog update was rejected.");
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"Compatibility catalog update failed: {ex.Message}");
+                string? tempPath = null;
+                try
+                {
+                    string cachePath = PathsConfig.ModCompatPath;
+                    if (File.Exists(cachePath) && ComputeSha256Hex(cachePath).Equals(next.Value.Sha256, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    Directory.CreateDirectory(PathsConfig.StagingDir);
+                    tempPath = Path.Combine(PathsConfig.StagingDir, $"mod-compat-{Guid.NewGuid():N}.json");
+                    await DownloadVerifiedAsync(next.Value.Path, next.Value.Sha256, tempPath, onPercent: null);
+                    byte[] bytes = await File.ReadAllBytesAsync(tempPath);
+                    string json = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
+                    if (!ModCompatService.TryUpdateCacheFromRemote(json, next.Value.Sha256))
+                        PathsConfig.AppendLauncherLog("Compatibility catalog update was rejected.");
+                }
+                catch (Exception ex)
+                {
+                    PathsConfig.AppendLauncherLog($"Compatibility catalog update failed: {ex.Message}");
+                }
+                finally
+                {
+                    if (tempPath is not null)
+                        AtomicFile.TryDeleteFile(tempPath);
+                }
+            }
         }
         finally
         {
-            if (tempPath is not null)
-                AtomicFile.TryDeleteFile(tempPath);
             CompatUpdateGate.Release();
         }
     }

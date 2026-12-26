@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import '../api/launcher_api.dart';
 import '../l10n/l10n.dart';
 
@@ -322,23 +323,19 @@ class ScreenHeader extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              AutoMarqueeText(
                 title,
                 style: const TextStyle(
                   fontSize: 25,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.4,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 2),
-                Text(
+                AutoMarqueeText(
                   subtitle!,
                   style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ],
@@ -394,7 +391,7 @@ class StatTile extends StatelessWidget {
         children: [
           Icon(icon, size: 21, color: contentColor),
           const SizedBox(height: 12),
-          Text(
+          AutoMarqueeText(
             value,
             style: TextStyle(
               fontSize: 25,
@@ -402,18 +399,15 @@ class StatTile extends StatelessWidget {
               height: 1.05,
               color: contentColor,
             ),
-            maxLines: 1,
           ),
           const SizedBox(height: 4),
-          Text(
+          AutoMarqueeText(
             label,
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
               color: contentColor.withValues(alpha: 0.8),
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
@@ -649,11 +643,9 @@ class InfoLine extends StatelessWidget {
           Text(label, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
+            child: AutoMarqueeText(
               value,
               textAlign: TextAlign.end,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: mono ? 11.5 : 12.5,
                 fontWeight: FontWeight.w500,
@@ -813,18 +805,14 @@ class HubNavigationTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                AutoMarqueeText(
                   title,
                   style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                Text(
+                AutoMarqueeText(
                   subtitle,
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -941,11 +929,7 @@ class LauncherLanguageDropdown extends StatelessWidget {
                   for (final entry in options.entries)
                     DropdownMenuItem<String>(
                       value: entry.key,
-                      child: Text(
-                        entry.value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                      child: AutoMarqueeText(entry.value),
                     ),
                 ],
                 onChanged: (next) {
@@ -963,11 +947,18 @@ class LauncherLanguageDropdown extends StatelessWidget {
 }
 
 /// Single-line text that stays static when it fits and gently scrolls back and forth when wider than available space.
+/// Uses a RenderProxyBox width observer so it supports intrinsic dimension queries (safe in SegmentedButton, Chip, Dialog, etc.).
 class AutoMarqueeText extends StatefulWidget {
   final String text;
   final TextStyle? style;
+  final TextAlign? textAlign;
 
-  const AutoMarqueeText(this.text, {super.key, this.style});
+  const AutoMarqueeText(
+    this.text, {
+    super.key,
+    this.style,
+    this.textAlign,
+  });
 
   @override
   State<AutoMarqueeText> createState() => _AutoMarqueeTextState();
@@ -976,12 +967,15 @@ class AutoMarqueeText extends StatefulWidget {
 class _AutoMarqueeTextState extends State<AutoMarqueeText> {
   final ScrollController _controller = ScrollController();
   Timer? _timer;
+  double? _maxWidth;
   bool _overflowing = false;
+  bool _isAnimating = false;
   bool _scrollingForward = true;
 
   @override
   void dispose() {
     _timer?.cancel();
+    _timer = null;
     _controller.dispose();
     super.dispose();
   }
@@ -996,10 +990,21 @@ class _AutoMarqueeTextState extends State<AutoMarqueeText> {
 
   void _resetScroll() {
     _timer?.cancel();
+    _timer = null;
+    _isAnimating = false;
     _scrollingForward = true;
     if (_controller.hasClients) {
       _controller.jumpTo(0);
     }
+  }
+
+  void _handleMaxWidth(double? next) {
+    if (_maxWidth == next) return;
+    _maxWidth = next;
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   void _scheduleNext(bool overflow) {
@@ -1010,19 +1015,28 @@ class _AutoMarqueeTextState extends State<AutoMarqueeText> {
       }
       return;
     }
-    if (_overflowing && _timer != null) return;
+    if (_overflowing && ((_timer?.isActive ?? false) || _isAnimating)) return;
     _overflowing = true;
     _timer?.cancel();
-    _timer = Timer(const Duration(milliseconds: 1600), _tick);
+    _timer = Timer(const Duration(milliseconds: 1400), _tick);
   }
 
   Future<void> _tick() async {
-    if (!mounted || !_overflowing || !_controller.hasClients) return;
+    _timer = null;
+    if (!mounted || !_overflowing) return;
+    if (!_controller.hasClients) {
+      _timer = Timer(const Duration(milliseconds: 400), _tick);
+      return;
+    }
     final maxExtent = _controller.position.maxScrollExtent;
-    if (maxExtent <= 2) return;
+    if (maxExtent <= 2) {
+      _timer = Timer(const Duration(milliseconds: 800), _tick);
+      return;
+    }
     final target = _scrollingForward ? maxExtent : 0.0;
     final distance = (target - _controller.offset).abs();
     final durationMs = ((distance / 36.0) * 1000).round().clamp(600, 8000);
+    _isAnimating = true;
     try {
       await _controller.animateTo(
         target,
@@ -1030,57 +1044,89 @@ class _AutoMarqueeTextState extends State<AutoMarqueeText> {
         curve: Curves.linear,
       );
     } catch (_) {
+      _isAnimating = false;
       return;
     }
+    _isAnimating = false;
     if (!mounted || !_overflowing) return;
     _scrollingForward = !_scrollingForward;
-    _timer = Timer(Duration(milliseconds: _scrollingForward ? 2000 : 1400), _tick);
+    _timer = Timer(Duration(milliseconds: _scrollingForward ? 1800 : 1200), _tick);
   }
 
   @override
   Widget build(BuildContext context) {
     final effectiveStyle = DefaultTextStyle.of(context).style.merge(widget.style);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (!constraints.hasBoundedWidth || disableAnimations) {
-          _scheduleNext(false);
-          return Text(
+    final tickersEnabled = TickerMode.valuesOf(context).enabled;
+
+    var overflow = false;
+    final boundedWidth = _maxWidth;
+    if (boundedWidth != null && boundedWidth.isFinite && boundedWidth > 0 && !disableAnimations && tickersEnabled) {
+      final painter = TextPainter(
+        text: TextSpan(text: widget.text, style: effectiveStyle),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      overflow = painter.width > boundedWidth + 1.5;
+    }
+
+    _scheduleNext(overflow);
+
+    final Widget content = overflow
+        ? SingleChildScrollView(
+            controller: _controller,
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            child: Text(
+              widget.text,
+              maxLines: 1,
+              softWrap: false,
+              style: widget.style,
+            ),
+          )
+        : Text(
             widget.text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
+            textAlign: widget.textAlign,
             style: widget.style,
           );
-        }
-        final painter = TextPainter(
-          text: TextSpan(text: widget.text, style: effectiveStyle),
-          maxLines: 1,
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        final overflow = painter.width > constraints.maxWidth + 2;
-        if (!overflow) {
-          _scheduleNext(false);
-          return Text(
-            widget.text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: widget.style,
-          );
-        }
-        _scheduleNext(true);
-        return SingleChildScrollView(
-          controller: _controller,
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: Text(
-            widget.text,
-            maxLines: 1,
-            softWrap: false,
-            style: widget.style,
-          ),
-        );
-      },
+
+    return _MeasureMaxWidth(
+      onMaxWidth: _handleMaxWidth,
+      child: content,
     );
+  }
+}
+
+class _MeasureMaxWidth extends SingleChildRenderObjectWidget {
+  final ValueChanged<double?> onMaxWidth;
+
+  const _MeasureMaxWidth({required this.onMaxWidth, required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasureMaxWidth(onMaxWidth);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasureMaxWidth renderObject) {
+    renderObject.onMaxWidth = onMaxWidth;
+  }
+}
+
+class _RenderMeasureMaxWidth extends RenderProxyBox {
+  ValueChanged<double?> onMaxWidth;
+  double? _lastMaxWidth;
+
+  _RenderMeasureMaxWidth(this.onMaxWidth);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    final bounded = constraints.hasBoundedWidth ? constraints.maxWidth : null;
+    if (_lastMaxWidth != bounded) {
+      _lastMaxWidth = bounded;
+      onMaxWidth(bounded);
+    }
   }
 }

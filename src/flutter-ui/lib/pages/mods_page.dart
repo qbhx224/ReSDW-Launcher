@@ -14,6 +14,7 @@ import '../widgets/mod_profiles_sheet.dart';
 
 part 'mods/mod_widgets.dart';
 part 'mods/mod_config_sheet.dart';
+part 'mods/import_menu_sheets.dart';
 
 const _contentPackFrameworks = {
   'pathoschild.contentpatcher': 'CP',
@@ -166,8 +167,12 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
     super.dispose();
   }
 
-  double get _headerHeight => 14 + _titleHeight + _headerSpacing + _searchHeight
-      + (_showFilters ? _headerSpacing + _filterHeight : 0) + _headerFade;
+  double _scaledTitleHeight(double scale) => _titleHeight + (scale - 1.0) * 44.0;
+  double _scaledSearchHeight(double scale) => _searchHeight + (scale - 1.0) * 18.0;
+  double _scaledFilterHeight(double scale) => _filterHeight + (scale - 1.0) * 18.0;
+
+  double _headerHeightFor(double scale) => 14 + _scaledTitleHeight(scale) + _headerSpacing + _scaledSearchHeight(scale)
+      + (_showFilters ? _headerSpacing + _scaledFilterHeight(scale) : 0) + _headerFade;
 
   void showFilter(String filter) {
     setState(() {
@@ -302,10 +307,141 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
       ? _updatesById[mod.uniqueId.toLowerCase()]
       : null;
 
-  Future<void> _openDownloadPage(String url) async {
+  Map<String, dynamic> _browserThemePayload() {
+    final cs = Theme.of(context).colorScheme;
+    String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+    return {
+      'isDark': cs.brightness == Brightness.dark,
+      'surface': hex(cs.surface),
+      'surfaceContainerLow': hex(cs.surfaceContainerLow),
+      'surfaceContainer': hex(cs.surfaceContainer),
+      'surfaceContainerHigh': hex(cs.surfaceContainerHigh),
+      'primary': hex(cs.primary),
+      'onPrimary': hex(cs.onPrimary),
+      'primaryContainer': hex(cs.primaryContainer),
+      'onPrimaryContainer': hex(cs.onPrimaryContainer),
+      'onSurface': hex(cs.onSurface),
+      'onSurfaceVariant': hex(cs.onSurfaceVariant),
+      'outlineVariant': hex(cs.outlineVariant),
+    };
+  }
+
+  Future<void> _openDownloadPage(String url, {ModItem? mod, ModUpdateInfo? update}) async {
     LauncherApi.instance.haptic();
+    final theme = _browserThemePayload();
     try {
-      await LauncherApi.instance.system.openUrl(url);
+      if (update != null && update.source == 'github' && mod != null) {
+        widget.onToast(l10n.updatingFromGitHub);
+        final res = await LauncherApi.instance.mods.installGitHubModUpdate(mod.uniqueId, update.url);
+        if (!mounted) return;
+        if (res.installed) {
+          widget.onToast(res.message.isNotEmpty ? res.message : l10n.directUpdateInstalled(_displayName(mod)));
+          widget.onRefresh();
+          return;
+        }
+        await LauncherApi.instance.system.openModBrowser(
+          res.url.isNotEmpty ? res.url : url,
+          title: _displayName(mod),
+          theme: theme,
+        );
+        return;
+      }
+      await LauncherApi.instance.system.openModBrowser(
+        url,
+        title: mod != null ? _displayName(mod) : null,
+        theme: theme,
+      );
+    } catch (e) {
+      if (mounted) widget.onToast(l10n.couldNotOpenDownloadPage(formatRpcError(e, l10n)));
+    }
+  }
+
+  Future<void> _showImportMenuSheet() async {
+    LauncherApi.instance.haptic();
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (ctx) => _ImportMenuSheet(
+        onInstallMod: () async {
+          Navigator.pop(ctx);
+          LauncherApi.instance.haptic('confirm');
+          try {
+            await LauncherApi.instance.mods.pickAndImportMod();
+          } catch (e) {
+            if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
+          }
+        },
+        onImportPortraits: () {
+          Navigator.pop(ctx);
+          _openPortraitureSheet();
+        },
+        onImportTranslation: () async {
+          Navigator.pop(ctx);
+          LauncherApi.instance.haptic('confirm');
+          try {
+            await LauncherApi.instance.mods.pickAndImportModTranslation();
+          } catch (e) {
+            if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
+          }
+        },
+        onImportOverlay: () {
+          Navigator.pop(ctx);
+          _pickTargetModForOverlay();
+        },
+      ),
+    );
+  }
+
+  Future<void> _openPortraitureSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => _PortraitureSheet(
+        onPickPortraitFiles: (packName) async {
+          LauncherApi.instance.haptic('confirm');
+          try {
+            await LauncherApi.instance.mods.pickAndImportPortraitPack(packName: packName);
+          } catch (e) {
+            if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
+          }
+        },
+        onOpenPortraitureDownload: () {
+          _openDownloadPage('https://www.nexusmods.com/stardewvalley/mods/999?tab=files');
+        },
+        onToast: widget.onToast,
+      ),
+    );
+  }
+
+  Future<void> _pickTargetModForOverlay() async {
+    final target = await showModalBottomSheet<ModItem>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => _TargetModPickerSheet(mods: widget.mods, displayName: _displayName),
+    );
+    if (target != null && mounted) {
+      await _importModOverlay(target);
+    }
+  }
+
+  Future<void> _openModBrowserHome() async {
+    LauncherApi.instance.haptic();
+    final theme = _browserThemePayload();
+    try {
+      await LauncherApi.instance.system.openModBrowser(
+        'https://www.nexusmods.com/stardewvalley/mods/',
+        title: l10n.browseModsOnline,
+        theme: theme,
+      );
     } catch (e) {
       if (mounted) widget.onToast(l10n.couldNotOpenDownloadPage(formatRpcError(e, l10n)));
     }
@@ -357,7 +493,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
       final card = cardKey.currentContext?.findRenderObject();
       if (card != null && card.attached) {
         final top = RenderAbstractViewport.of(card).getOffsetToReveal(card, 0).offset;
-        final header = MediaQuery.paddingOf(context).top + _headerHeight + 4;
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+        final header = MediaQuery.paddingOf(context).top + _headerHeightFor(textScale) + 4;
         final offset = (top - header)
             .clamp(position.minScrollExtent, position.maxScrollExtent)
             .toDouble();
@@ -621,6 +758,95 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
       await widget.onRefresh();
     } catch (e) {
       widget.onToast(l10n.backupFailed(formatRpcError(e, l10n)));
+    }
+  }
+
+  Future<void> _importModOverlay(ModItem mod) async {
+    final id = mod.uniqueId.trim();
+    if (id.isEmpty) return;
+    LauncherApi.instance.haptic();
+    List<String> subdirs = [''];
+    try {
+      subdirs = await LauncherApi.instance.mods.listModSubdirs(mod.folderPath);
+    } catch (_) {}
+    if (!mounted) return;
+    if (subdirs.isEmpty) subdirs = [''];
+
+    String selectedSubdir = '';
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final cs = theme.colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(18, 2, 18, sheetBottomPadding(ctx, extra: 18)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.importOverlayTitle(_displayName(mod)),
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.importOverlayHint,
+                      style: theme.textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      l10n.importOverlayTargetDir,
+                      style: theme.textTheme.labelMedium?.copyWith(color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final dir in subdirs)
+                          ChoiceChip(
+                            label: Text(
+                              dir.isEmpty ? l10n.importOverlayModRoot : '$dir/',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            selected: selectedSubdir == dir,
+                            onSelected: (_) => setSheetState(() => selectedSubdir = dir),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        icon: const Icon(Icons.layers_outlined, size: 18),
+                        label: Text(l10n.importOverlayPickFiles),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+    try {
+      await LauncherApi.instance.mods.pickAndImportModOverlay(
+        id,
+        targetSubdir: selectedSubdir.isEmpty ? null : selectedSubdir,
+      );
+    } catch (e) {
+      if (mounted) widget.onToast(formatRpcError(e, l10n));
     }
   }
 
@@ -907,7 +1133,11 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
         filtered.every((m) => _selectedPaths.contains(m.folderPath));
     final twoColumns = isTablet && filtered.length > 1;
     final rows = twoColumns ? (filtered.length + 1) ~/ 2 : filtered.length;
-    final headerHeight = _headerHeight;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final titleHeight = _scaledTitleHeight(textScale);
+    final searchHeight = _scaledSearchHeight(textScale);
+    final filterHeight = _scaledFilterHeight(textScale);
+    final headerHeight = _headerHeightFor(textScale);
     final hasUpdates = _updatesById.isNotEmpty;
     final bannerRows = (hasUpdates ? 1 : 0) + (_compatIssueCounts.isEmpty ? 0 : 1);
 
@@ -980,7 +1210,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                 SizedBox(
-                  height: _titleHeight,
+                  height: titleHeight,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
                     layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -993,7 +1223,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                     child: _selectionMode
                         ? SizedBox(
                             key: const ValueKey('batch_hdr'),
-                            height: _titleHeight,
+                            height: titleHeight,
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
@@ -1005,10 +1235,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                                 ),
                                 const SizedBox(width: 4),
                                 Expanded(
-                                  child: Text(
+                                  child: AutoMarqueeText(
                                     l10n.selectedCount(_selectedPaths.length),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
                                   ),
                                 ),
@@ -1042,19 +1270,13 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                                     : widget.profiles.activeProfile?.displayName(l10n) ?? l10n.defaultProfile,
                             enabledSummary: '$_enabledCount/${widget.mods.length}',
                             onProfiles: _openProfilesSheet,
-                            onImport: () async {
-                              LauncherApi.instance.haptic('confirm');
-                              try {
-                                await LauncherApi.instance.mods.pickAndImportMod();
-                              } catch (e) {
-                                if (mounted) widget.onToast(l10n.couldNotOpenPicker(formatRpcError(e, l10n)));
-                              }
-                            },
+                            onBrowseOnline: _openModBrowserHome,
+                            onImport: _showImportMenuSheet,
                           ),
                   ),
                 ),
                 const SizedBox(height: _headerSpacing),
-                SizedBox(height: _searchHeight, child: Row(
+                SizedBox(height: searchHeight, child: Row(
                   children: [
                     Expanded(
                       child: GlassSurfaceCard(
@@ -1156,7 +1378,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                 if (_showFilters) ...[
                   const SizedBox(height: _headerSpacing),
                   SizedBox(
-                          height: _filterHeight,
+                          height: filterHeight,
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             physics: const BouncingScrollPhysics(),
@@ -1512,7 +1734,9 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                     if (isExpanded) {
                       _expanded.remove(mod.folderPath);
                     } else {
-                      _expanded.add(mod.folderPath);
+                      _expanded
+                        ..clear()
+                        ..add(mod.folderPath);
                     }
                   });
                 }
@@ -1533,10 +1757,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          AutoMarqueeText(
                             _displayName(mod),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 14.5,
                               fontWeight: FontWeight.w600,
@@ -1549,15 +1771,15 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                             runSpacing: 4,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Text('v${mod.version}', maxLines: 1, overflow: TextOverflow.ellipsis, style: metadataStyle),
+                              AutoMarqueeText('v${mod.version}', style: metadataStyle),
                               if (update != null)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(6)),
-                                  child: Text('↗ v${update.latestVersion}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                                  child: AutoMarqueeText('↗ v${update.latestVersion}',
                                     style: TextStyle(fontSize: 10, color: cs.onPrimaryContainer, fontWeight: FontWeight.w700)),
                                 ),
-                              Text('· ${mod.author}', maxLines: 1, overflow: TextOverflow.ellipsis, style: metadataStyle),
+                              AutoMarqueeText('· ${mod.author}', style: metadataStyle),
                               if (mod.isContentPack)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
@@ -1643,7 +1865,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                 update: update,
                 expanded: false,
                 onIgnore: canChangeIgnore ? () => _chooseIgnoreMode(mod, update) : null,
-                onOpen: () => _openDownloadPage(update.url),
+                onOpen: () => _openDownloadPage(update.url, mod: mod, update: update),
               ),
             AnimatedSize(
               duration: const Duration(milliseconds: 220),
@@ -1660,7 +1882,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                               update: update,
                               expanded: true,
                               onIgnore: canChangeIgnore ? () => _chooseIgnoreMode(mod, update) : null,
-                              onOpen: () => _openDownloadPage(update.url),
+                              onOpen: () => _openDownloadPage(update.url, mod: mod, update: update),
                             ),
                           if (!_selectionMode && ignored != null)
                             Row(
@@ -1716,10 +1938,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                                         mainAxisAlignment: MainAxisAlignment.end,
                                         children: [
                                           Flexible(
-                                            child: Text(
+                                            child: AutoMarqueeText(
                                               nexusId,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                 fontSize: 11.5,
                                                 fontWeight: FontWeight.w600,
@@ -1839,7 +2059,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                           position: DecorationPosition.foreground,
                           decoration: BoxDecoration(
                             color: cs.primary.withValues(alpha: 0.10 * pulse),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(22),
                             border: Border.all(
                               color: cs.primary.withValues(alpha: 0.65 * pulse),
                               width: 2,

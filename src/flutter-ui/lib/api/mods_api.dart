@@ -40,6 +40,25 @@ class ModsApi {
   Future<ModUpdateCheckResult> unignoreModUpdate(String uniqueId) =>
       _requestModUpdates('unignoreModUpdate', {'uniqueId': uniqueId});
 
+  Future<({bool installed, bool fallbackToBrowser, String url, String message})> installGitHubModUpdate(
+    String uniqueId,
+    String url,
+  ) async {
+    final res = await NativeBridge.instance.call('installGitHubModUpdate', {
+      'uniqueId': uniqueId,
+      'url': url,
+    });
+    if (res is Map) {
+      return (
+        installed: res['installed'] == true,
+        fallbackToBrowser: res['fallbackToBrowser'] == true,
+        url: (res['url'] ?? url).toString(),
+        message: (res['message'] ?? '').toString(),
+      );
+    }
+    return (installed: false, fallbackToBrowser: true, url: url, message: '');
+  }
+
   Future<ModUpdateCheckResult> _requestModUpdates(
     String method, [
     Map<String, dynamic>? payload,
@@ -118,6 +137,48 @@ class ModsApi {
     try {
       await NativeBridge.instance.call('cancelPendingTranslation', {'pendingId': pendingId});
     } catch (_) {}
+  }
+
+  Future<List<String>> listModSubdirs(String folderPath) async {
+    final res = await NativeBridge.instance.call('listModSubdirs', {'folderPath': folderPath});
+    if (res is Map && res['subdirs'] is List) {
+      return (res['subdirs'] as List).map((e) => e?.toString() ?? '').toList();
+    }
+    return [''];
+  }
+
+  Future<void> pickAndImportModOverlay(String targetUniqueId, {String? targetSubdir}) async {
+    await NativeBridge.instance.call('pickAndImportModOverlay', {
+      'targetUniqueId': targetUniqueId,
+      if (targetSubdir != null && targetSubdir.isNotEmpty) 'targetSubdir': targetSubdir,
+    });
+  }
+
+  Future<void> pickAndImportModTranslation() async {
+    await NativeBridge.instance.call('pickAndImportModTranslation');
+  }
+
+  Future<({bool installed, bool enabled, List<({String name, int imageCount})> packs})> getPortraitureStatus() async {
+    final res = await NativeBridge.instance.call('getPortraitureStatus');
+    if (res is Map) {
+      final rawPacks = res['packs'] as List? ?? const [];
+      final packs = rawPacks.whereType<Map>().map((p) => (
+        name: (p['name'] ?? '').toString(),
+        imageCount: (p['imageCount'] as num?)?.toInt() ?? 0,
+      )).toList();
+      return (installed: res['installed'] == true, enabled: res['enabled'] == true, packs: packs);
+    }
+    return (installed: false, enabled: false, packs: const <({String name, int imageCount})>[]);
+  }
+
+  Future<void> pickAndImportPortraitPack({String? packName}) async {
+    await NativeBridge.instance.call('pickAndImportPortraitPack', {
+      if (packName != null && packName.trim().isNotEmpty) 'packName': packName.trim(),
+    });
+  }
+
+  Future<void> deletePortraitPack(String packName) async {
+    await NativeBridge.instance.call('deletePortraitPack', {'packName': packName});
   }
 
   Future<String> backupMod(String folderPath) async {

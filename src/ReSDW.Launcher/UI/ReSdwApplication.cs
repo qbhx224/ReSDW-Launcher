@@ -161,7 +161,7 @@ public sealed class ReSdwApplication : Application
                 }
                 else
                 {
-                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/zip", "application/x-7z-compressed", "application/vnd.rar", "application/x-rar-compressed", "application/rar", "application/json", "application/octet-stream" });
+                    intent.PutExtra(Intent.ExtraMimeTypes, new[] { "application/zip", "application/x-7z-compressed", "application/vnd.rar", "application/x-rar-compressed", "application/rar", "image/png", "application/json", "application/octet-stream" });
                 }
                 if (requestCode != AndroidPlatformBridge.RequestPickSmapiArchive &&
                     requestCode != AndroidPlatformBridge.RequestPickModProfile)

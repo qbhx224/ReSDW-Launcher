@@ -59,6 +59,15 @@ public sealed class ScreenKeyRpcHandler
                 return true;
             }
 
+            case "syncModConfigHotkey":
+            {
+                string modId = payload["modId"]?.ToString() ?? "";
+                string bindingKey = payload["bindingKey"]?.ToString() ?? "";
+                var keys = (payload["keys"] as JArray)?.Select(t => t.ToString()).ToList() ?? [];
+                resultTask = Task.FromResult<object?>(ScreenKeyService.SyncModConfigHotkey(modId, bindingKey, keys));
+                return true;
+            }
+
             default:
                 resultTask = Task.FromResult<object?>(null);
                 return false;

@@ -37,9 +37,9 @@
 - **方案打包与分享**：支持将当前模组方案导出为 `.zip` 分享包，可选附带关联存档（默认不勾选）、屏幕按键方案与白名单兼容性补丁配置；导入前提供体积估算，导入时隔离 `Mods/` 与 `Extras/`、自动跳过同名冲突存档且支持异常回滚。
 - **在线更新与兼容性检测**：支持检查模组更新（含批量忽略）与离线/在线模组兼容性基线检测，提前标出冲突模组或缺失的兼容性补丁。
 
-### 2. SMAPI 核心与 19 项安卓兼容性补丁
+### 2. SMAPI 核心与 22 项安卓兼容性补丁
 - **官方三线路在线分发**：通过 [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) 提供 Cloudflare R2 + 腾讯 CNB + GitHub Raw 三线路测速与容灾下载，全量包均提供 SHA-256 完整性校验。
-- **兼容性补丁插件化管理**：目前通过在线仓库提供 **19 项可按需下载** 的移动端兼容性补丁（详见 [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes)，不会默认全部预装），基于 `info.json` Schema 自动渲染配置表单，覆盖：
+- **兼容性补丁插件化管理**：目前通过在线仓库提供 **22 项可按需下载** 的移动端兼容性补丁（详见 [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes)，不会默认全部预装），基于 `info.json` Schema 自动渲染配置表单，覆盖：
   - `LookupAnything` 移动端适配、`GenericModConfigMenu` / `CjbItemSpawner` / `FashionSense` / `SpaceCore` / `FarmTypeManager` / `SVE` / `Sunberry Village` / `MobilePhone` 等热门大型模组修复；
   - **智能存档**：日间独立即时存档与每日清晨原子防损备份；
   - **屏幕快捷键**：横屏 1:1 可视化按键编辑器，支持扫描模组热键点选增删；
@@ -64,7 +64,7 @@
 - 组网成功后，房主需启动游戏并在「合作」模式中开启农场，队友启动游戏后前往「加入」页进入；内置前置环境检查与一键脱敏 **「联机诊断」**（含游戏农场 UDP 实时探测）。
 
 ### 6. 全栈三语与自适应界面
-- 启动器界面、引导页、系统提示、AI 排错提示词、屏幕按键默认方案、游戏加载遮罩及全部 19 项兼容性补丁均支持 **简体中文 / 繁體中文 / English**，默认跟随系统语言并支持随时切换。
+- 启动器界面、引导页、系统提示、AI 排错提示词、屏幕按键默认方案、游戏加载遮罩及全部 22 项兼容性补丁均支持 **简体中文 / 繁體中文 / English**，默认跟随系统语言并支持随时切换。
 - 基于 Material 3 与自适应布局，适配手机竖屏/横屏及平板双栏显示，支持跟随系统深浅色与多套主题配色。
 
 ---
@@ -170,7 +170,7 @@ dotnet run --project tests\ReSDW.Launcher.ManifestTests\ReSDW.Launcher.ManifestT
 |---|---|
 | [`qbhx224/ReSDW-Launcher`](https://github.com/qbhx224/ReSDW-Launcher) | 启动器主仓库（本项目，默认分支 `release`） |
 | [`qbhx224/SMAPI-Android`](https://github.com/qbhx224/SMAPI-Android) | 面向 ReSDW 的 SMAPI Android 核心分支 |
-| [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) | 19 项安卓兼容性补丁与公共库源码 |
+| [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) | 22 项安卓兼容性补丁与公共库源码 |
 | [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) | 官方三线路在线分发仓库（APK / SMAPI / 补丁 / 兼容基线） |
 
 - **交流与反馈**：欢迎在 [GitHub Issues](https://github.com/qbhx224/ReSDW-Launcher/issues) 提交 Bug 报告，或加入 [QQ 交流群](https://qm.qq.com/q/gxDHxZ8mE8)。公开反馈时建议优先贴出相关报错片段；如需附带启动器「关于软件 → 一键导出诊断包」生成的报告，上传前请自行核对，避免公开邀请码、API 密钥或个人敏感信息。

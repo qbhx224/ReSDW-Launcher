@@ -69,7 +69,10 @@ public static class ModCompatService
         ["TitleExitButton"] = "plugin.TitleExitButton",
         ["MobilePhoneFix"] = "plugin.MobilePhoneFix",
         ["SelphModsFix"] = "plugin.SelphModsFix",
-        ["SunberryVillageFix"] = "plugin.SunberryVillageFix"
+        ["SunberryVillageFix"] = "plugin.SunberryVillageFix",
+        ["CustomMuseumFrameworkFix"] = "plugin.CustomMuseumFrameworkFix",
+        ["WearMoreRingsFix"] = "plugin.WearMoreRingsFix",
+        ["CustomBackpackFix"] = "plugin.CustomBackpackFix"
     };
     internal static string PluginName(string id) =>
         KnownPluginKeys.TryGetValue(id, out string? key) ? HostStrings.Get(key) : id;
@@ -78,6 +81,15 @@ public static class ModCompatService
     private static readonly System.Text.RegularExpressions.Regex CalendarVersionPattern =
         new(@"^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static Catalog? _catalog;
+
+    public static void ResetCache()
+    {
+        lock (CatalogLock)
+        {
+            _catalog = null;
+            AtomicFile.TryDeleteFile(PathsConfig.ModCompatPath);
+        }
+    }
 
     public static bool TryUpdateCacheFromRemote(string rawJson, string expectedSha256)
     {
@@ -114,13 +126,18 @@ public static class ModCompatService
         scan.CompatVersion = catalog.Version;
         var plugins = new Lazy<Dictionary<string, ModFixPluginDto>>(() => ReadPluginIndex(installedPlugins));
         var smapiVersion = new Lazy<string>(SmapiCoreManager.GetInstalledSmapiVersion);
+        var enabledModIds = new HashSet<string>(
+            scan.Mods
+                .Where(m => m.Enabled && !m.Broken && !string.IsNullOrWhiteSpace(m.UniqueId))
+                .Select(m => m.UniqueId.Trim()),
+            StringComparer.OrdinalIgnoreCase);
 
         foreach (var mod in scan.Mods)
         {
             if (FindRule(catalog, mod) is not { } rule)
                 continue;
 
-            var evaluation = Evaluate(mod, rule, plugins, smapiVersion);
+            var evaluation = Evaluate(mod, rule, plugins, smapiVersion, enabledModIds);
             if (evaluation is null)
                 continue;
             mod.Compat = evaluation;
@@ -213,7 +230,8 @@ public static class ModCompatService
     }
 
     private static ModCompatEvaluationDto? Evaluate(ModItemDto mod, Rule rule,
-        Lazy<Dictionary<string, ModFixPluginDto>> installedPlugins, Lazy<string> installedSmapi)
+        Lazy<Dictionary<string, ModFixPluginDto>> installedPlugins, Lazy<string> installedSmapi,
+        HashSet<string> enabledModIds)
     {
         string status = rule.Status;
         string severity = rule.Severity;
@@ -225,9 +243,13 @@ public static class ModCompatService
 
         if (status == "caution")
         {
-            string[] conflictIds = CleanIds(rule.ConflictsWithPlugins).ToArray();
-            if (conflictIds.Length > 0
-                && !conflictIds.Any(id => IsConflictPluginActive(id, installedPlugins.Value)))
+            string[] conflictPluginIds = CleanIds(rule.ConflictsWithPlugins).ToArray();
+            string[] conflictModIds = CleanIds(rule.ConflictsWithMods).ToArray();
+            bool hasPluginGate = conflictPluginIds.Length > 0;
+            bool hasModGate = conflictModIds.Length > 0;
+            if ((hasPluginGate || hasModGate)
+                && !(hasPluginGate && conflictPluginIds.Any(id => IsConflictPluginActive(id, installedPlugins.Value)))
+                && !(hasModGate && conflictModIds.Any(enabledModIds.Contains)))
             {
                 return null;
             }
@@ -236,7 +258,7 @@ public static class ModCompatService
         if (status != "incompatible" && (status == "needs_patch" || minSmapi is not null))
         {
             smapiTooOld = minSmapi is not null && !string.IsNullOrWhiteSpace(installedSmapi.Value)
-                && CompareVersions(installedSmapi.Value, minSmapi) < 0;
+                && CompareSmapiMinimum(installedSmapi.Value, minSmapi) < 0;
             foreach (string id in CleanIds(rule.RecommendedPlugins))
             {
                 bool installed = installedPlugins.Value.TryGetValue(id, out var plugin);
@@ -360,6 +382,21 @@ public static class ModCompatService
         return rules.FirstOrDefault(rule =>
             (string.IsNullOrWhiteSpace(rule.MinModVersion) || CompareVersions(installedVersion, rule.MinModVersion) >= 0) &&
             (string.IsNullOrWhiteSpace(rule.MaxModVersion) || CompareVersions(installedVersion, rule.MaxModVersion) <= 0));
+    }
+
+    /// <summary>
+    /// Compare installed SMAPI version against a rule's minimum SMAPI requirement.
+    /// In ReSDW's versioning scheme, a beta suffix on the same 4-part core (e.g. 4.5.2.5-beta1)
+    /// builds on top of 4.5.2.5 rather than predating it, so a plain numeric minimum (4.5.2.5)
+    /// is satisfied by 4.5.2.5-beta1 while an explicit prerelease minimum (4.5.2.5-beta1) still
+    /// compares prerelease identifiers.
+    /// </summary>
+    internal static int CompareSmapiMinimum(string? installedVersion, string? minVersion)
+    {
+        string min = minVersion?.Trim() ?? "";
+        if (!min.Contains('-'))
+            return SmapiCoreManager.CompareSemVer(installedVersion ?? "", min);
+        return CompareVersions(installedVersion, min);
     }
 
     internal static int CompareVersions(string? leftVersion, string? rightVersion)
@@ -502,6 +539,7 @@ public static class ModCompatService
         public string? TestedMaxVersion { get; set; }
         public string[]? RecommendedPlugins { get; set; }
         public string[]? ConflictsWithPlugins { get; set; }
+        public string[]? ConflictsWithMods { get; set; }
         [JsonIgnore] public JObject Metadata { get; set; } = new();
         [JsonIgnore] public string Title => Text("title");
         [JsonIgnore] public string Reason => Text("reason");

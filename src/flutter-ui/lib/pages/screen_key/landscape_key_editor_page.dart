@@ -146,17 +146,49 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> with L
     final buttons = _buttons;
     final idx = buttons.indexWhere((x) => x['Id'] == b['Id']);
     if (idx < 0) return;
+    List<String> oldKeys = b['Keys'] is List
+        ? List<String>.from((b['Keys'] as List).map((x) => x.toString().trim()))
+        : const [];
+    Map<String, dynamic>? updated;
     if (res.delete) {
       buttons.removeAt(idx);
       _selectedId = null;
     } else if (res.button != null) {
-      final updated = Map<String, dynamic>.from(res.button!);
+      updated = Map<String, dynamic>.from(res.button!);
       updated['XRatio'] = b['XRatio'];
       updated['YRatio'] = b['YRatio'];
       buttons[idx] = updated;
     }
     _setLocalButtons(buttons);
     await _savePreset();
+
+    if (updated != null && res.syncModConfig) {
+      final newKeys = updated['Keys'] is List
+          ? List<String>.from((updated['Keys'] as List).map((x) => x.toString().trim()))
+          : const <String>[];
+      final changed = oldKeys.length != newKeys.length ||
+          List.generate(newKeys.length, (i) => oldKeys[i].toLowerCase() != newKeys[i].toLowerCase()).any((d) => d);
+      final modId = (updated['ModId'] ?? '').toString().trim();
+      final bindingKey = (updated['BindingKey'] ?? '').toString().trim();
+      final hasSpecial = newKeys.any((k) => k.toUpperCase() == 'SMAPI_COMMAND');
+      if (changed && modId.isNotEmpty && bindingKey.isNotEmpty && newKeys.isNotEmpty && !hasSpecial) {
+        try {
+          final syncRes = await LauncherApi.instance.screenKey.syncModConfigHotkey(
+            modId: modId,
+            bindingKey: bindingKey,
+            keys: newKeys,
+          );
+          if (!mounted) return;
+          if (syncRes.synced) {
+            widget.onToast(l10n.syncedModConfigToast(syncRes.updatedValue));
+          } else {
+            widget.onToast(l10n.syncModConfigSkippedToast);
+          }
+        } catch (_) {
+          if (mounted) widget.onToast(l10n.syncModConfigSkippedToast);
+        }
+      }
+    }
   }
 
   Future<void> _finish() async {
@@ -303,23 +335,25 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> with L
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  presetName,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
+                            Flexible(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AutoMarqueeText(
+                                    presetName,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  l10n.dragToMoveTapToEdit,
-                                  style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                                ),
-                              ],
+                                  AutoMarqueeText(
+                                    l10n.dragToMoveTapToEdit,
+                                    style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(width: 14),
                             FilledButton.tonalIcon(

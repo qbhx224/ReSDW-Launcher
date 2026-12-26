@@ -286,6 +286,11 @@ public class SMAPIActivity : AndroidGameActivity
         if (ready) _memoryOverlay?.Attach();
     }
 
+    public void ReportStartupMetrics(int phase, int completed, int total, int contentPacks, string detail)
+    {
+        _startupOverlay?.ReportMetrics(phase, completed, total, contentPacks, detail);
+    }
+
     public void SetLoadingInputBlocked(bool blocked)
     {
         NativeLoadingInput.SetBlocked(blocked);
@@ -503,7 +508,11 @@ public class SMAPIActivity : AndroidGameActivity
 
             if (resume)
             {
-                game1Type?.GetMethod("OnAppResume", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(game1, null);
+                var resumeMethod = game1Type?.GetMethod("OnAppResume", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (resumeMethod != null && !TryPostToGameMainThread(() => resumeMethod.Invoke(game1, null), "SMAPIActivity.OnAppResume"))
+                {
+                    resumeMethod.Invoke(game1, null);
+                }
             }
             else
             {
@@ -523,6 +532,27 @@ public class SMAPIActivity : AndroidGameActivity
         catch (Exception ex)
         {
             PathsConfig.AppendLauncherLog($"Game lifecycle dispatch error: {ex.Message}");
+        }
+    }
+
+    private static bool TryPostToGameMainThread(Action callback, string taskName)
+    {
+        try
+        {
+            var smapiAsm = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => string.Equals(a.GetName().Name, "StardewModdingAPI", StringComparison.OrdinalIgnoreCase));
+            var hooksType = smapiAsm?.GetType("StardewModdingAPI.AndroidRuntime.Loop.AndroidModHooks", throwOnError: false);
+            var enqueueMethod = hooksType?.GetMethod(
+                "TryEnqueueOnGameThread",
+                BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic,
+                binder: null,
+                types: new[] { typeof(Action), typeof(string) },
+                modifiers: null);
+            return enqueueMethod?.Invoke(null, new object?[] { callback, taskName }) is true;
+        }
+        catch
+        {
+            return false;
         }
     }
 

@@ -250,10 +250,8 @@ class _SmapiCoreHeroCardState extends State<_SmapiCoreHeroCard> with LocalizedSt
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: AutoMarqueeText(
                     _progressMsg.isNotEmpty ? _progressMsg : l10n.downloadingSmapi,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, color: cs.primary),
                   ),
                 ),

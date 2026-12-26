@@ -41,6 +41,7 @@ promo-video/
 # Local icon design drafts (final icons live in Resources/)
 src/ReSDW.Launcher/Branding/
 
-# Local diagnostic helpers & internal planning docs
+# Local diagnostic helpers, internal docs & standalone static website
 tools/
 docs/
+website/

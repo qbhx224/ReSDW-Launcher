@@ -262,10 +262,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v1.0.0')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v1.0.1')),
       findsOneWidget,
     );
-    expect(find.textContaining('v1.0.0 正式版发布与开源'), findsOneWidget);
+    expect(find.textContaining('内置在线 Mod 浏览器与一键安装'), findsOneWidget);
     expect(find.text('测试须知'), findsNothing);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));
@@ -490,7 +490,7 @@ void main() {
     expect(390.0 - snackSurface.right, closeTo(16.0, 0.5));
   });
 
-  test('resolveReleaseChangelog matches active version and prefers matching online notes', () {
+  test('resolveReleaseChangelog matches active version, prefers localized notes, and falls back to online notes', () {
     final beta2 = resolveReleaseChangelog(l10n: zh, activeVersion: '0.9.0-beta.2');
     expect(beta2.version, '0.9.0-beta.2');
     expect(beta2.date, '2026-12-02');
@@ -502,19 +502,36 @@ void main() {
     expect(beta1.date, '2026-12-01');
     expect(beta1.items.any((e) => e.title == '双进程架构与自适应界面'), isTrue);
 
+    // Localized bundled notes take precedence over raw single-language online notes for known versions.
     final sameOnline = OnlineLauncherInfo.fromJson({
       'version': '0.9.0-beta.2',
       'versionCode': 101,
       'publishedAt': '2026-12-03',
       'changelog': '• 在线第一条说明\n- 在线第二条说明',
     });
-    final fromOnline = resolveReleaseChangelog(
+    final preferLocal = resolveReleaseChangelog(
       l10n: zh,
       activeVersion: '0.9.0-beta.2',
       activeVersionCode: 101,
       onlineInfo: sameOnline,
     );
-    expect(fromOnline.date, '2026-12-03');
+    expect(preferLocal.date, '2026-12-02');
+    expect(preferLocal.items.any((e) => e.detail.contains('SkiaSharp.dll')), isTrue);
+
+    // Unknown local version falls back to matching online changelog notes.
+    final unknownOnline = OnlineLauncherInfo.fromJson({
+      'version': '1.0.9-beta.1',
+      'versionCode': 199,
+      'publishedAt': '2026-12-30',
+      'changelog': '• 在线第一条说明\n- 在线第二条说明',
+    });
+    final fromOnline = resolveReleaseChangelog(
+      l10n: zh,
+      activeVersion: '1.0.9-beta.1',
+      activeVersionCode: 199,
+      onlineInfo: unknownOnline,
+    );
+    expect(fromOnline.date, '2026-12-30');
     expect(fromOnline.items.map((e) => e.detail).toList(), [
       '在线第一条说明',
       '在线第二条说明',

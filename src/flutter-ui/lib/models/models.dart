@@ -656,6 +656,7 @@ class LauncherSettings {
   final bool onboardingCompleted;
   final int ignoredLauncherVersionCode;
   final bool enableRemoteCoop;
+  final double fontScale;
 
   const LauncherSettings({
     String language = 'system',
@@ -671,6 +672,7 @@ class LauncherSettings {
     this.onboardingCompleted = false,
     this.ignoredLauncherVersionCode = 0,
     this.enableRemoteCoop = false,
+    this.fontScale = 1.0,
   }) : language = language == 'zh_Hans' || language == 'zh_Hant' || language == 'en'
           ? language
           : 'system';
@@ -678,6 +680,8 @@ class LauncherSettings {
   factory LauncherSettings.fromJson(Map<String, dynamic> j) {
     final rawTheme = (j['theme'] ?? 'bay').toString();
     final normTheme = (rawTheme == 'md3' || rawTheme == 'lava') ? rawTheme : 'bay';
+    final rawScale = (j['fontScale'] as num?)?.toDouble() ?? 1.0;
+    final normScale = rawScale.isFinite ? rawScale.clamp(0.80, 2.00).toDouble() : 1.0;
     return LauncherSettings(
       language: j['language'] is String ? j['language'] as String : 'system',
       theme: normTheme,
@@ -692,6 +696,7 @@ class LauncherSettings {
       onboardingCompleted: j['onboardingCompleted'] == true,
       ignoredLauncherVersionCode: (j['ignoredLauncherVersionCode'] as num?)?.toInt() ?? 0,
       enableRemoteCoop: j['enableRemoteCoop'] == true,
+      fontScale: normScale,
     );
   }
 
@@ -709,6 +714,7 @@ class LauncherSettings {
         'onboardingCompleted': onboardingCompleted,
         'ignoredLauncherVersionCode': ignoredLauncherVersionCode,
         'enableRemoteCoop': enableRemoteCoop,
+        'fontScale': fontScale,
       };
 
   LauncherSettings copyWith({
@@ -725,6 +731,7 @@ class LauncherSettings {
     bool? onboardingCompleted,
     int? ignoredLauncherVersionCode,
     bool? enableRemoteCoop,
+    double? fontScale,
   }) =>
       LauncherSettings(
         language: language ?? this.language,
@@ -740,6 +747,7 @@ class LauncherSettings {
         onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
         ignoredLauncherVersionCode: ignoredLauncherVersionCode ?? this.ignoredLauncherVersionCode,
         enableRemoteCoop: enableRemoteCoop ?? this.enableRemoteCoop,
+        fontScale: fontScale ?? this.fontScale,
       );
 }
 

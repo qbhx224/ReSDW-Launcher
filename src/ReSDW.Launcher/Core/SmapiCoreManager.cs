@@ -27,6 +27,7 @@ public static class SmapiCoreManager
     private const string CandidatePrefix = ".smapi-candidate-";
     private const string BackupPrefix = ".smapi-backup-";
     private static readonly string[] RequiredDependencies = ["SMAPI.Toolkit.dll", "SMAPI.Toolkit.CoreInterfaces.dll"];
+    private static readonly string[] DeprecatedCoreAssemblies = ["System.CodeDom.dll", "System.Management.dll"];
 
     private sealed record UpdateTransaction(
         [property: JsonProperty("state")] string State,
@@ -192,6 +193,48 @@ public static class SmapiCoreManager
                 return string.Empty;
             }
         }
+    }
+
+    private static (long Length, DateTime LastWriteTimeUtc, int BuildCode)? _cachedBuildCode;
+
+    public static int GetInstalledSmapiBuildCode()
+    {
+        lock (VersionLock)
+        {
+            try
+            {
+                var dll = new FileInfo(PathsConfig.SmapiDllPath);
+                if (!dll.Exists)
+                {
+                    _cachedBuildCode = null;
+                    return 0;
+                }
+
+                long length = dll.Length;
+                DateTime lastWrite = dll.LastWriteTimeUtc;
+                if (_cachedBuildCode is { } cached && cached.Length == length && cached.LastWriteTimeUtc == lastWrite)
+                    return cached.BuildCode;
+
+                int code = ReadSmapiBuildCode(dll.FullName);
+                _cachedBuildCode = (length, lastWrite, code);
+                return code;
+            }
+            catch
+            {
+                _cachedBuildCode = null;
+                return 0;
+            }
+        }
+    }
+
+    private static int ReadSmapiBuildCode(string dllPath)
+    {
+        using var asm = AssemblyDefinition.ReadAssembly(dllPath);
+        var early = asm.MainModule.Types.FirstOrDefault(t => t.FullName == "StardewModdingAPI.EarlyConstants");
+        var field = early?.Fields.FirstOrDefault(f => f.Name == "AndroidBuildCode");
+        if (field?.Constant is int intCode && intCode > 0)
+            return intCode;
+        return 0;
     }
 
     private static string ReadSmapiVersion(string dllPath)
@@ -369,6 +412,7 @@ public static class SmapiCoreManager
                 string name = Path.GetFileName(relative);
                 if (name.Equals(CoreDllName, StringComparison.OrdinalIgnoreCase) ||
                     RequiredDependencies.Contains(name, StringComparer.OrdinalIgnoreCase) ||
+                    DeprecatedCoreAssemblies.Contains(name, StringComparer.OrdinalIgnoreCase) ||
                     (replacements.ContainsKey(destination) && !IsUserConfig(name)))
                     continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);

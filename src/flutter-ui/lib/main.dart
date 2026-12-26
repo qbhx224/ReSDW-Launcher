@@ -235,6 +235,19 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     _lastKeyboardInset = bottomInset;
   }
 
+  DateTime? _lastPullCompatSync;
+
+  Future<void> _refreshModsAndCompat() async {
+    final now = DateTime.now();
+    if (_lastPullCompatSync == null || now.difference(_lastPullCompatSync!) >= const Duration(seconds: 60)) {
+      _lastPullCompatSync = now;
+      try {
+        await LauncherApi.instance.smapi.fetchOnlineRegistry(forceRefresh: true);
+      } catch (_) {}
+    }
+    await _refreshAll();
+  }
+
   Future<void> _refreshAll() async {
     final generation = ++_refreshGeneration;
     await _refreshPrimary(generation);
@@ -628,10 +641,8 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        AutoMarqueeText(
                           l10n.missingProfileMods(profileName, rawMissing.length),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
@@ -666,18 +677,14 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
+                                AutoMarqueeText(
                                   name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                                 ),
                                 if (uid.isNotEmpty && uid != name) ...[
                                   const SizedBox(height: 2),
-                                  Text(
+                                  AutoMarqueeText(
                                     uid,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontFamily: 'monospace',
@@ -952,6 +959,14 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
       navigatorKey: _navKey,
       scaffoldMessengerKey: _messengerKey,
       theme: buildMd3Theme(scheme),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        final scale = _settings.fontScale.clamp(0.80, 2.00).toDouble();
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(scale)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: !_bootstrapped
           ? const AmbientGlassBackdrop(
               child: Center(child: CircularProgressIndicator()),
@@ -991,7 +1006,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                         modUpdates: modUpdates,
                         checkingModUpdates: _checkingModUpdates,
                         onModUpdatesChanged: _onModUpdatesChanged,
-                        onRefresh: _refreshAll,
+                        onRefresh: _refreshModsAndCompat,
                         onModsChanged: () => _refreshPrimary(_refreshGeneration),
                         onToast: _showToast,
                       ),
@@ -1030,7 +1045,6 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                           mods: _mods,
                           profiles: _profiles,
                           modUpdates: modUpdates,
-                          checkingModUpdates: _checkingModUpdates,
                           launching: _launching,
                           progress: _progress,
                           onLaunch: () => _launchGame(),
@@ -1159,10 +1173,8 @@ class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerS
                       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    AutoMarqueeText(
                       context.l10n.chooseTranslationTarget(widget.sourceName, widget.fileCount),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                   ],
@@ -1210,17 +1222,13 @@ class _TranslationTargetPickerSheetState extends State<_TranslationTargetPickerS
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
+                                  AutoMarqueeText(
                                     displayName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(
+                                  AutoMarqueeText(
                                     uid,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontFamily: 'monospace',
@@ -1462,10 +1470,8 @@ class _ImportProgressBanner extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
+                  child: AutoMarqueeText(
                     title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
@@ -1495,10 +1501,8 @@ class _ImportProgressBanner extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            Text(
+            AutoMarqueeText(
               detail,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
                 color: cs.onSurfaceVariant,
@@ -1559,7 +1563,9 @@ class _ClassicCapsuleBar extends StatelessWidget {
     final items = _navigationItems(context.l10n);
     final cs = Theme.of(context).colorScheme;
 
-    return Padding(
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25,
+      child: Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomMargin),
       child: Container(
         height: 64,
@@ -1655,7 +1661,7 @@ class _ClassicCapsuleBar extends StatelessWidget {
                                           ? cs.onPrimaryContainer
                                           : cs.onSurfaceVariant,
                                     ),
-                                    child: Text(items[i].$3, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    child: AutoMarqueeText(items[i].$3, textAlign: TextAlign.center),
                                   ),
                                 ],
                               ),
@@ -1668,7 +1674,8 @@ class _ClassicCapsuleBar extends StatelessWidget {
               },
             ),
           ),
-        );
+        ),
+      );
   }
 }
 
@@ -1790,7 +1797,9 @@ class _RailItem extends StatelessWidget {
       iconWidget = Badge(smallSize: 7, child: iconWidget);
     }
 
-    return Material(
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.25,
+      child: Material(
       color: selected ? cs.primaryContainer : Colors.transparent,
       borderRadius: BorderRadius.circular(compact ? 16 : 18),
       clipBehavior: Clip.antiAlias,
@@ -1804,10 +1813,9 @@ class _RailItem extends StatelessWidget {
             children: [
               iconWidget,
               SizedBox(height: compact ? 2 : 3),
-              Text(
+              AutoMarqueeText(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: compact ? 10.5 : 11,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
@@ -1818,6 +1826,7 @@ class _RailItem extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

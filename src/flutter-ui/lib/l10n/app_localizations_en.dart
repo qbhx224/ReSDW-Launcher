@@ -966,6 +966,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get configure => 'Configure';
 
   @override
+  String importOverlayTitle(String name) {
+    return 'Import resources into \"$name\"';
+  }
+
+  @override
+  String get importOverlayHint =>
+      'Supports image translations, HD portraits, or overlay files (.zip / .7z / .rar / .png / .json). Matching files are overwritten and preserved across mod upgrades.';
+
+  @override
+  String get importOverlayTargetDir => 'Target folder inside mod';
+
+  @override
+  String get importOverlayModRoot => 'Mod root (keep paths inside archive)';
+
+  @override
+  String get importOverlayPickFiles => 'Pick files to overlay';
+
+  @override
   String get closeGuide => 'Close guide';
 
   @override
@@ -3130,20 +3148,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Requires 64-bit (ARM64) Android 9 or later with Stardew Valley 1.6.15.3 or later installed.';
 
   @override
-  String get betaBackupNote =>
-      'This is a limited beta. Back up important saves before testing.';
-
-  @override
   String get noLocalNotes =>
       'No local release notes. Check for updates to fetch the latest notes.';
 
   @override
   String betaDate(Object date) {
-    return 'Limited beta · $date';
+    return 'Beta · $date';
   }
 
   @override
-  String get limitedBeta => 'Limited beta';
+  String get limitedBeta => 'Beta';
+
+  @override
+  String stableDate(Object date) {
+    return 'Stable · $date';
+  }
+
+  @override
+  String get stableRelease => 'Stable';
 
   @override
   String get currentReleaseNotes => 'Current release notes';
@@ -3848,7 +3870,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v100MilestoneNotes =>
-      'ReSDW Launcher reaches v1.0.0 stable and opens its source under GPLv3 at github.com/qbhx224/ReSDW-Launcher, alongside SMAPI 4.5.2.3 and updated trilingual Compatibility Plugins.';
+      'ReSDW Launcher reaches v1.0.0 stable and opens its source under GPLv3 at github.com/qbhx224/ReSDW-Launcher, alongside SMAPI 4.5.2.5 and updated trilingual Compatibility Plugins.';
 
   @override
   String get v100OnboardingPrivacyTitle =>
@@ -3864,4 +3886,284 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get v100CommunitySupportNotes =>
       'Updated About page links and feedback wording for the official release, and added an optional Support Development sheet with direct Alipay launch and WeChat Scanner helper.';
+
+  @override
+  String betaTapRemaining(int count) {
+    return 'Tap $count more times to open the Beta channel';
+  }
+
+  @override
+  String get betaChannelTitle => 'Unlock Beta Channel';
+
+  @override
+  String get betaChannelDesc =>
+      'For testers only. Grants early access to beta launcher builds, SMAPI cores, and Compatibility Plugins. Back up your saves before enabling.';
+
+  @override
+  String get betaPasscodeLabel => 'Beta passcode';
+
+  @override
+  String get betaPasscodeHint => 'Enter the invite passcode';
+
+  @override
+  String get betaPasscodeEmpty => 'Please enter a passcode';
+
+  @override
+  String get betaUnlockAction => 'Verify & Enable';
+
+  @override
+  String get betaChannelUnlocked => 'Beta channel enabled';
+
+  @override
+  String get betaChannelActiveTitle => 'Beta Channel Active';
+
+  @override
+  String get betaChannelBanner => 'Receiving updates from the Beta channel';
+
+  @override
+  String get betaChannelExitConfirm =>
+      'You will switch back to the stable update channel. If you installed a beta SMAPI core, you can restore the stable core from the SMAPI page.';
+
+  @override
+  String get betaExitAction => 'Leave Beta';
+
+  @override
+  String get betaChannelExited => 'Switched back to the stable channel';
+
+  @override
+  String get fontSize => 'Launcher font size';
+
+  @override
+  String get fontSizeReset => 'Reset';
+
+  @override
+  String get fontSizePreviewTitle => 'Font size preview';
+
+  @override
+  String get fontSizePreviewBody =>
+      'Applies to ReSDW Launcher text only and does not change in-game Stardew Valley fonts.';
+
+  @override
+  String get v101BetaChannelTitle => 'Beta Channel & SMAPI 4.5.2.5-beta1';
+
+  @override
+  String get v101BetaChannelNotes =>
+      'Tap the app icon 5 times on the About page to join or leave the passcode-gated Beta channel. Pairs with SMAPI 4.5.2.5-beta1 (PC 1.6 menu shims, Music OGG streaming, 45s decoded texture cache, slimmer core package, and game-thread resume dispatch) plus the Custom Museum Framework compatibility plugin.';
+
+  @override
+  String get v101BetaUiTitle => 'Font size slider & global auto-marquee';
+
+  @override
+  String get v101BetaUiNotes =>
+      'Added a 0.80x–2.00x launcher font scale slider with live preview in Appearance, and upgraded AutoMarqueeText across all single-line labels so overflowing text scrolls automatically.';
+
+  @override
+  String get v101BetaFixesTitle => 'Save import & polish fixes';
+
+  @override
+  String get v101BetaFixesNotes =>
+      'Improved main save name detection when importing from renamed or timestamped backup folders, fixed stable release-note badges, and added the Custom Museum Framework compatibility rule.';
+
+  @override
+  String get browseModsOnline => 'Browse Mods Online';
+
+  @override
+  String get updatingFromGitHub =>
+      'Downloading & installing update from GitHub…';
+
+  @override
+  String directUpdateInstalled(String name) {
+    return 'Updated $name';
+  }
+
+  @override
+  String get v101Beta2LoadingTitle => 'Redesigned Dark Loading Dashboard';
+
+  @override
+  String get v101Beta2LoadingNotes =>
+      'Rebuilt the game startup overlay into a dark two-column dashboard with phase badge, determinate progress bar, elapsed timer, warning/error pills, and a 100-line color-coded SMAPI log. Pairs with SMAPI 4.5.2.5-beta2 structured startup metrics and releases all buffers on dismiss.';
+
+  @override
+  String get v101Beta2BrowserTitle =>
+      'Built-in Mod Browser & GitHub Direct Updates';
+
+  @override
+  String get v101Beta2BrowserNotes =>
+      'Added a lightweight MD3-themed Mod Browser with live ColorScheme sync, tap-to-jump by Nexus mod ID or URL, long-press URL copy, automatic .zip/.7z/.rar download interception & installation, and an offline/timeout fallback card. GitHub Release mods now support one-tap direct updates.';
+
+  @override
+  String get v101Beta2FixesTitle => 'Compatibility Baseline & Polish';
+
+  @override
+  String get v101Beta2FixesNotes =>
+      'Updated the bundled mod compatibility baseline to 2026.12.22.2, added application/x-zip-compressed share intent support, and resolved compiler warnings.';
+
+  @override
+  String get syncModConfigTitle => 'Sync to mod config.json';
+
+  @override
+  String syncModConfigSubtitle(String bindingKey) {
+    return 'Update $bindingKey when keys change';
+  }
+
+  @override
+  String syncedModConfigToast(String value) {
+    return 'Synced to mod config: $value';
+  }
+
+  @override
+  String get syncModConfigSkippedToast =>
+      'Key saved (no matching field in mod config.json)';
+
+  @override
+  String get importMenuTitle => 'Choose import type';
+
+  @override
+  String get importOptionModTitle => 'Install Mod';
+
+  @override
+  String get importOptionModSub =>
+      'Standard mod archives (with manifest.json) with smart auto-detection';
+
+  @override
+  String get importOptionPortraitTitle => 'Import HD Portraits';
+
+  @override
+  String get importOptionPortraitSub =>
+      'Dedicated Portraiture pack organizer with pack listing & deletion';
+
+  @override
+  String get importOptionTranslationTitle => 'Import Translation';
+
+  @override
+  String get importOptionTranslationSub =>
+      'Text i18n or image translation overlays with upgrade preservation';
+
+  @override
+  String get importOptionOverlayTitle => 'Overlay Assets into a Mod';
+
+  @override
+  String get importOptionOverlaySub =>
+      'Pick a target mod first, then replace textures, maps, or audio files';
+
+  @override
+  String get portraitSheetDesc =>
+      'Extracts cleanly into Portraiture/Portraits/<pack>/ (press P in-game to cycle styles). Standard CP content packs install as regular mods.';
+
+  @override
+  String get portraitMissingTitle => 'Portraiture not installed';
+
+  @override
+  String get portraitMissingBody =>
+      'Loose HD portrait packs require the Portraiture mod (Nexus #999). Install it first, then return here to organize multiple portrait sets.';
+
+  @override
+  String get portraitDisabledWarning =>
+      'Portraiture is currently disabled. Enable it in the Mods list after importing so your portraits load in game.';
+
+  @override
+  String get portraitDownloadAction => 'Download Portraiture';
+
+  @override
+  String get portraitPackNameLabel => 'Portrait set name (optional)';
+
+  @override
+  String get portraitPackNameHint =>
+      'Leave blank to infer from archive or folder name';
+
+  @override
+  String get portraitPickFilesAction => 'Select portrait archive or PNGs';
+
+  @override
+  String portraitInstalledPacks(int count) {
+    return 'Installed portrait sets ($count)';
+  }
+
+  @override
+  String portraitImageCount(int count) {
+    return '$count portrait images';
+  }
+
+  @override
+  String get portraitDeleteTitle => 'Delete portrait set?';
+
+  @override
+  String portraitDeleteConfirm(String name) {
+    return 'Delete “$name” and all its portrait images? This cannot be undone.';
+  }
+
+  @override
+  String portraitDeletedToast(String name) {
+    return 'Deleted portrait set “$name”';
+  }
+
+  @override
+  String get pickOverlayTargetTitle => 'Select target mod for asset overlay';
+
+  @override
+  String get v101Beta3ImportTitle =>
+      'Categorized Mod Import & HD Portrait Manager';
+
+  @override
+  String get v101Beta3ImportNotes =>
+      'Upgraded the Mods \'+\' button into a 4-option import menu (Install Mod, Import HD Portraits, Import Translation, Overlay Assets). Added a dedicated Portraiture manager with prerequisite checks, clean pack folder organization, pack deletion, upgrade preservation, and distinct import toasts.';
+
+  @override
+  String get v101Beta3KeysTitle => 'On-Screen Key Presets & Mod Config Sync';
+
+  @override
+  String get v101Beta3KeysNotes =>
+      'Added VolumeUp, VolumeDown, and additional common keys to on-screen key presets and validation. Editing a mod-linked key in the landscape editor now optionally syncs changes back to the mod\'s config.json while preserving controller bindings.';
+
+  @override
+  String get v101Beta3FixesTitle =>
+      'Profile Bundle & SMAPI 4.5.2.5-beta3 Fixes';
+
+  @override
+  String get v101Beta3FixesNotes =>
+      'Fixed profile bundle privacy filtering from accidentally skipping legitimate mod assets, and paired with SMAPI 4.5.2.5-beta3 fixing a farm-chooser crash when localized farm descriptions omit an ASCII underscore.';
+
+  @override
+  String get v101Beta4BundleTitle => 'Multi-Mod Translation Bundles & UI Fixes';
+
+  @override
+  String get v101Beta4BundleNotes =>
+      'Automatically splits multi-component translation archives (such as SVE) and applies each sub-pack to its matching mod\'s i18n folder; fixed the Home issue banner mislabeling incompatible or patch-needed mods as duplicates; expanding a mod card now collapses the previously expanded card.';
+
+  @override
+  String get v101Beta4PluginsTitle =>
+      'Wear More Rings & Custom Backpack Support';
+
+  @override
+  String get v101Beta4PluginsNotes =>
+      'Updated compatibility rules for WearMoreRingsFix (supporting original PC Wear More Rings) and the new Beta plugin CustomBackpackFix (supporting Custom Backpack Framework and packs such as Pack Collection).';
+
+  @override
+  String get v101BrowserTitle => 'Built-in Mod Browser & One-Tap Install';
+
+  @override
+  String get v101BrowserNotes =>
+      'Added a built-in Nexus Mods browser with quick mod-ID jump, automatic archive download interception, and one-tap install that preserves existing mod configs.';
+
+  @override
+  String get v101ImportTitle =>
+      'Categorized Import, Portrait Manager & Bundle Splitting';
+
+  @override
+  String get v101ImportNotes =>
+      'Redesigned import into Mod / Translation / HD Portraits / Resource Overlay flows; added a dedicated Portraiture pack manager; automatically splits multi-component translation bundles (such as SVE) into matching i18n folders.';
+
+  @override
+  String get v101PluginsTitle => 'SMAPI 4.5.2.6 & 22 Compatibility Plugins';
+
+  @override
+  String get v101PluginsNotes =>
+      'Upgraded SMAPI to 4.5.2.6 (PC 1.6 menu shims, OGG music streaming, bounded 45s texture cache, structured startup metrics, and trimmed core archive); promoted WearMoreRingsFix, CustomBackpackFix, and CustomMuseumFrameworkFix to stable, and fixed CJB trash-can and multiplayer local-mod detection bugs.';
+
+  @override
+  String get v101PolishTitle => 'Font Scaling, New Loading Dashboard & Polish';
+
+  @override
+  String get v101PolishNotes =>
+      'Added a 0.8x–2.0x global font scale slider, global AutoMarqueeText, and large-font layout fixes; revamped the theme-aware native loading dashboard; added comment-preserving config.json hotkey sync and Mod-page pull-to-refresh compat sync.';
 }

@@ -11,7 +11,6 @@ class StartPage extends StatelessWidget {
   final List<ModItem> mods;
   final ModProfilesState profiles;
   final ModUpdateCheckResult? modUpdates;
-  final bool checkingModUpdates;
   final bool visible;
   final bool remoteCoopEnabled;
   final bool launching;
@@ -27,7 +26,6 @@ class StartPage extends StatelessWidget {
     required this.mods,
     this.profiles = const ModProfilesState(),
     this.modUpdates,
-    this.checkingModUpdates = false,
     this.visible = true,
     this.remoteCoopEnabled = false,
     required this.launching,
@@ -58,7 +56,8 @@ class StartPage extends StatelessWidget {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final isTablet = Responsive.isTablet(context);
     final hPad = Responsive.hPad(context);
-    const headerContentHeight = 82.0;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final headerContentHeight = 82.0 + (textScale - 1.0) * 50.0;
 
     final subtitle = status == null
         ? context.l10n.checkingGame
@@ -98,14 +97,12 @@ class StartPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    AutoMarqueeText(
                       status?.smapiInstalled == false
                           ? context.l10n.firstSmapiDownload
                           : status?.cloneReady == true
                               ? context.l10n.readyToPlay
                               : context.l10n.firstLaunchWait,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12,
                         color: cs.onPrimaryContainer.withValues(alpha: 0.78),
@@ -204,12 +201,10 @@ class StartPage extends StatelessWidget {
                                 color: cs.onPrimaryContainer.withValues(alpha: 0.72),
                               ),
                             ),
-                            Text(
+                            AutoMarqueeText(
                               profiles.isCustomUnsaved
                                   ? context.l10n.customUnsaved
                                   : (profiles.activeProfile?.displayName(context.l10n) ?? context.l10n.defaultAllMods),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w700,
@@ -236,9 +231,8 @@ class StartPage extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 56,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 56),
             child: FilledButton.icon(
               onPressed: (!ready || launching)
                   ? null
@@ -400,14 +394,35 @@ class StartPage extends StatelessWidget {
       ),
     );
 
+    String buildIssueSubtitle(ModItem mod) {
+      if (mod.broken) {
+        return context.l10n.brokenModDetail(mod.displayName);
+      }
+      if (mod.missingDependencies.isNotEmpty) {
+        return context.l10n.missingModDependencies(
+          mod.displayName,
+          mod.missingDependencies.join(', '),
+        );
+      }
+      if (mod.isDuplicate) {
+        return context.l10n.duplicateModDetail(mod.displayName);
+      }
+      final compat = mod.compat;
+      if (compat != null && compat.hasIssue) {
+        final detail = compat.title.isNotEmpty
+            ? compat.title
+            : (compat.reason.isNotEmpty ? compat.reason : context.l10n.incompatible);
+        return '${mod.displayName} · $detail';
+      }
+      return mod.displayName;
+    }
+
     final issueBanner = issueCount > 0
         ? ErrorBanner(
             title: context.l10n.modsToReview(issueCount),
-            subtitle: issueMods.first.broken
-                ? context.l10n.brokenModDetail(issueMods.first.name)
-                : issueMods.first.missingDependencies.isNotEmpty
-                    ? context.l10n.missingModDependencies(issueMods.first.name, issueMods.first.missingDependencies.join(', '))
-                    : context.l10n.duplicateModDetail(issueMods.first.name),
+            subtitle: issueMods.isNotEmpty
+                ? buildIssueSubtitle(issueMods.first)
+                : context.l10n.modsToReview(issueCount),
             actionLabel: context.l10n.view,
             onAction: () => onNavigate(0, modFilter: 'issues'),
           )

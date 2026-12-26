@@ -520,17 +520,17 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
                 ButtonSegment(
                   value: 'system',
                   icon: const Icon(Icons.brightness_auto_rounded, size: 16),
-                  label: Text(l10n.systemMode, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  label: AutoMarqueeText(l10n.systemMode),
                 ),
                 ButtonSegment(
                   value: 'light',
                   icon: const Icon(Icons.light_mode_outlined, size: 16),
-                  label: Text(l10n.light, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  label: AutoMarqueeText(l10n.light),
                 ),
                 ButtonSegment(
                   value: 'dark',
                   icon: const Icon(Icons.dark_mode_outlined, size: 16),
-                  label: Text(l10n.dark, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  label: AutoMarqueeText(l10n.dark),
                 ),
               ],
               selected: {_s.darkMode},

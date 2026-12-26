@@ -130,12 +130,42 @@ public static partial class ModProfileService
     }
 
     private static readonly Regex PrivateField = new(
-        @"api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|password|cookie|account|secret|room[-_ ]?key|session[-_ ]?(id|key)|authorization",
+        @"api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|room[-_ ]?key|session[-_ ]?(id|key)|authorization",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex PrivateAssignment = new(
-        @"(?:[\w.-]*(?:api[-_ ]?key|token|password|cookie|account|secret|room[-_ ]?key|session|authorization|credentials)(?:id|key|name|value|data|s)?)[""']?\s*[:=]",
+        @"(?:[\w.-]*(?:api[-_ ]?key|access[-_ ]?token|refresh[-_ ]?token|auth[-_ ]?token|bearer[-_ ]?token|password|passwd|room[-_ ]?secret|network[-_ ]?secret|client[-_ ]?secret|room[-_ ]?key|session[-_ ]?(?:id|key|token)|authorization|credentials))[""']?\s*[:=]",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    private static bool IsCoreModFile(string lowerRel)
+    {
+        string normalized = lowerRel.Replace('\\', '/');
+        string fileName = Path.GetFileName(normalized);
+        if (fileName is "manifest.json" or "content.json")
+            return true;
+        if (normalized.StartsWith("assets/", StringComparison.Ordinal) ||
+            normalized.StartsWith("i18n/", StringComparison.Ordinal))
+            return true;
+        string ext = Path.GetExtension(fileName);
+        return ext is ".dll" or ".pdb" or ".png" or ".tmx" or ".tbin" or ".xnb"
+            or ".wav" or ".ogg" or ".mp3" or ".fnt" or ".fx" or ".mgfxo" or ".ttf" or ".otf";
+    }
+
+    private static bool IsLauncherSensitiveFile(string lowerRel)
+    {
+        string normalized = lowerRel.Replace('\\', '/');
+        string fileName = Path.GetFileName(normalized);
+        return PrivateField.IsMatch(normalized) ||
+            normalized.Contains("ai-diagnosis", StringComparison.Ordinal) ||
+            normalized.Contains("remote-coop-session", StringComparison.Ordinal) ||
+            normalized.Contains("registry-cache", StringComparison.Ordinal) ||
+            normalized.Contains("online-rules", StringComparison.Ordinal) ||
+            normalized.Contains("rules-cache", StringComparison.Ordinal) ||
+            normalized.Contains("credentials", StringComparison.Ordinal) ||
+            fileName is "mod-compat.json" or "launcher-settings.json" or "token.json"
+                or "cookies.txt" or "cookies.json" or "account.json" ||
+            fileName.EndsWith(".env", StringComparison.Ordinal);
+    }
 
     private static IEnumerable<string> BundleFiles(string root, bool save)
     {
@@ -154,14 +184,14 @@ public static partial class ModProfileService
             else
             {
                 string lower = rel.ToLowerInvariant();
-                if (PrivateField.IsMatch(lower) || lower.Contains("ai-diagnosis") ||
-                    lower.Contains("session") || lower.Contains("mod-compat.json") || lower.Contains("launcher-settings.json") ||
-                    lower.Contains("registry-cache") || lower.Contains("online-rules") || lower.Contains("rules-cache") ||
-                    lower.Contains("credentials") || lower.Contains("token.json") || lower.EndsWith(".env")) continue;
-                if (lower.EndsWith(".json") || lower.EndsWith(".txt") || lower.EndsWith(".ini") || lower.EndsWith(".toml") ||
-                    lower.EndsWith(".yaml") || lower.EndsWith(".yml") || lower.EndsWith(".xml") || lower.EndsWith(".cfg"))
+                if (!IsCoreModFile(lower))
                 {
-                    if (File.ReadLines(file).Any(line => PrivateAssignment.IsMatch(line))) continue;
+                    if (IsLauncherSensitiveFile(lower)) continue;
+                    if (lower.EndsWith(".json") || lower.EndsWith(".txt") || lower.EndsWith(".ini") || lower.EndsWith(".toml") ||
+                        lower.EndsWith(".yaml") || lower.EndsWith(".yml") || lower.EndsWith(".xml") || lower.EndsWith(".cfg"))
+                    {
+                        if (File.ReadLines(file).Any(line => PrivateAssignment.IsMatch(line))) continue;
+                    }
                 }
             }
             yield return file;

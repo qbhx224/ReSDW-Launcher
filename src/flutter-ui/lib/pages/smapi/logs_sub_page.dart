@@ -254,10 +254,8 @@ class _LogsSubPageState extends State<_LogsSubPage> with LocalizedState<_LogsSub
               ),
               const SizedBox(width: 8),
               Flexible(
-                child: Text(
+                child: AutoMarqueeText(
                   title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
@@ -390,10 +388,8 @@ class _LogsSubPageState extends State<_LogsSubPage> with LocalizedState<_LogsSub
                       hasCached ? Icons.check_circle_outline_rounded : Icons.bolt_rounded,
                       size: 17,
                     ),
-              label: Text(
+              label: AutoMarqueeText(
                 buttonLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13),
               ),
             ),
@@ -708,9 +704,9 @@ class _LogsSubPageState extends State<_LogsSubPage> with LocalizedState<_LogsSub
               SegmentedButton<String>(
                 showSelectedIcon: false,
                 segments: [
-                  ButtonSegment(value: 'all', label: Text(l10n.all, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  ButtonSegment(value: 'error', label: Text(l10n.errors, maxLines: 1, overflow: TextOverflow.ellipsis)),
-                  ButtonSegment(value: 'warn', label: Text(l10n.warnings, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  ButtonSegment(value: 'all', label: AutoMarqueeText(l10n.all)),
+                  ButtonSegment(value: 'error', label: AutoMarqueeText(l10n.errors)),
+                  ButtonSegment(value: 'warn', label: AutoMarqueeText(l10n.warnings)),
                 ],
                 selected: {_level},
                 onSelectionChanged: (sel) {

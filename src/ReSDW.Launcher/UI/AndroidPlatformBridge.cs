@@ -20,6 +20,9 @@ public sealed class AndroidPlatformBridge
     public const int RequestPickModFixArchive = 4003;
     public const int RequestPickSmapiArchive = 4004;
     public const int RequestPickModProfile = 4005;
+    public const int RequestPickModOverlay = 4006;
+    public const int RequestPickPortraitPack = 4007;
+    public const int RequestPickModTranslation = 4008;
 
     private readonly ILauncherUiHost _host;
 
@@ -73,6 +76,21 @@ public sealed class AndroidPlatformBridge
         {
             var intent = new Intent(Intent.ActionView, Android.Net.Uri.Parse(url));
             intent.AddFlags(ActivityFlags.NewTask);
+            act.StartActivity(intent);
+        });
+    }
+
+    public void OpenModBrowser(string url, string? title = null, string? themeJson = null)
+    {
+        var act = _host.HostActivity;
+        act.RunOnUiThread(() =>
+        {
+            var intent = new Intent(act, typeof(ModBrowserActivity));
+            intent.PutExtra(ModBrowserActivity.ExtraUrl, url);
+            if (!string.IsNullOrWhiteSpace(title))
+                intent.PutExtra(ModBrowserActivity.ExtraTitle, title);
+            if (!string.IsNullOrWhiteSpace(themeJson))
+                intent.PutExtra(ModBrowserActivity.ExtraThemeJson, themeJson);
             act.StartActivity(intent);
         });
     }

@@ -216,7 +216,7 @@ class _AiConfigSheetBodyState extends State<_AiConfigSheetBody> with LocalizedSt
               children: [
                 for (final p in presets)
                   ChoiceChip(
-                    label: Text(p.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    label: AutoMarqueeText(p.label),
                     selected: _preset == p.id,
                     onSelected: (_) {
                       LauncherApi.instance.haptic();

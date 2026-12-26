@@ -431,4 +431,144 @@ public static class ModUpdateService
         AtomicFile.WriteAllText(CachePath, JsonConvert.SerializeObject(result));
         _cached = result;
     }
+
+    private static readonly Regex GitHubRepoPath = new(@"^/([^/\s]+)/([^/\s]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    public sealed class DirectModUpdateResultDto
+    {
+        [JsonProperty("ok")] public bool Ok { get; init; } = true;
+        [JsonProperty("installed")] public bool Installed { get; init; }
+        [JsonProperty("fallbackToBrowser")] public bool FallbackToBrowser { get; init; }
+        [JsonProperty("url")] public string Url { get; init; } = "";
+        [JsonProperty("fileName")] public string FileName { get; init; } = "";
+        [JsonProperty("itemCount")] public int ItemCount { get; init; }
+        [JsonProperty("message")] public string Message { get; init; } = "";
+    }
+
+    public static async Task<DirectModUpdateResultDto> DownloadAndInstallGitHubUpdateAsync(
+        string uniqueId,
+        string releaseUrl,
+        Action<string, int>? onProgress = null)
+    {
+        string url = releaseUrl?.Trim() ?? "";
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            !(uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".github.com", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new DirectModUpdateResultDto { FallbackToBrowser = true, Url = url };
+        }
+
+        var match = GitHubRepoPath.Match(uri.AbsolutePath);
+        if (!match.Success)
+            return new DirectModUpdateResultDto { FallbackToBrowser = true, Url = url };
+
+        string owner = match.Groups[1].Value;
+        string repo = match.Groups[2].Value;
+        if (repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
+            repo = repo[..^4];
+
+        try
+        {
+            onProgress?.Invoke(HostStrings.Format("browser.githubChecking", repo), 8);
+            string apiUrl = $"https://api.github.com/repos/{owner}/{repo}/releases/latest";
+            using var req = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+            req.Headers.TryAddWithoutValidation("User-Agent", "ReSDW-Launcher");
+            req.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+
+            using var resp = await Http.SendAsync(req);
+            if (!resp.IsSuccessStatusCode)
+                return new DirectModUpdateResultDto { FallbackToBrowser = true, Url = url };
+
+            string json = await resp.Content.ReadAsStringAsync();
+            var root = JObject.Parse(json);
+            var assets = (root["assets"] as JArray ?? [])
+                .OfType<JObject>()
+                .Select(a => (
+                    Name: a["name"]?.ToString() ?? "",
+                    DownloadUrl: a["browser_download_url"]?.ToString() ?? "",
+                    Size: a["size"]?.Value<long>() ?? 0L))
+                .Where(a => !string.IsNullOrWhiteSpace(a.DownloadUrl) &&
+                            a.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (assets.Count > 1)
+            {
+                var filtered = assets
+                    .Where(a => !a.Name.Contains("source", StringComparison.OrdinalIgnoreCase)
+                             && !a.Name.Contains("debug", StringComparison.OrdinalIgnoreCase)
+                             && !a.Name.Contains("symbol", StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+                if (filtered.Count > 0) assets = filtered;
+            }
+
+            // Only auto-install when there is an unambiguous single release zip.
+            if (assets.Count != 1)
+                return new DirectModUpdateResultDto { FallbackToBrowser = true, Url = url };
+
+            var asset = assets[0];
+            Directory.CreateDirectory(PathsConfig.StagingDir);
+            string tempZip = Path.Combine(PathsConfig.StagingDir, $"gh-mod-{Guid.NewGuid():N}.zip");
+            try
+            {
+                onProgress?.Invoke(HostStrings.Format("browser.downloading", asset.Name), 18);
+                using var dlClient = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+                using var dlReq = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl);
+                dlReq.Headers.TryAddWithoutValidation("User-Agent", "ReSDW-Launcher");
+                using var dlResp = await dlClient.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead);
+                dlResp.EnsureSuccessStatusCode();
+
+                long total = dlResp.Content.Headers.ContentLength ?? asset.Size;
+                await using (var net = await dlResp.Content.ReadAsStreamAsync())
+                await using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+                {
+                    byte[] buf = new byte[81920];
+                    long done = 0;
+                    int read;
+                    while ((read = await net.ReadAsync(buf)) > 0)
+                    {
+                        await fs.WriteAsync(buf.AsMemory(0, read));
+                        done += read;
+                        if (total > 0)
+                        {
+                            int pct = 18 + (int)Math.Clamp(done * 64 / total, 0, 64);
+                            onProgress?.Invoke(HostStrings.Format("browser.downloading", asset.Name), pct);
+                        }
+                    }
+                }
+
+                onProgress?.Invoke(HostStrings.Format("browser.installingDetail", asset.Name), 88);
+                var importRes = ArchiveImportService.ImportSmart(tempZip, "mod", null, asset.Name);
+                RemoveCachedUpdate(uniqueId);
+                onProgress?.Invoke(HostStrings.Format("browser.installSuccess", asset.Name, importRes.ItemCount), 100);
+
+                return new DirectModUpdateResultDto
+                {
+                    Ok = true,
+                    Installed = true,
+                    FileName = asset.Name,
+                    ItemCount = importRes.ItemCount,
+                    Message = HostStrings.Format("browser.installSuccess", asset.Name, importRes.ItemCount)
+                };
+            }
+            finally
+            {
+                AtomicFile.TryDeleteFile(tempZip);
+            }
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"GitHub direct mod update fallback ({uniqueId}): {ex.Message}");
+            return new DirectModUpdateResultDto { FallbackToBrowser = true, Url = url };
+        }
+    }
+
+    private static void RemoveCachedUpdate(string uniqueId)
+    {
+        if (string.IsNullOrWhiteSpace(uniqueId)) return;
+        lock (CacheLock)
+        {
+            var cur = ReadCache();
+            if (cur != null && cur.Updates.Remove(uniqueId.Trim()))
+                WriteCache(cur);
+        }
+    }
 }

@@ -51,6 +51,21 @@ public sealed class ModsRpcHandler
                 resultTask = Task.Run<object?>(() => ModUpdateService.UnignoreModUpdate(payload["uniqueId"]?.ToString() ?? ""));
                 return true;
 
+            case "installGitHubModUpdate":
+                resultTask = Task.Run<object?>(async () =>
+                {
+                    string uid = payload["uniqueId"]?.ToString() ?? "";
+                    string url = payload["url"]?.ToString() ?? "";
+                    var res = await ModUpdateService.DownloadAndInstallGitHubUpdateAsync(uid, url, (msg, pct) =>
+                    {
+                        _platform.EmitDownloadProgress("mod-update", msg, pct, done: pct >= 100);
+                    });
+                    if (res.Installed)
+                        _platform.EmitRefresh();
+                    return res;
+                });
+                return true;
+
             case "checkLaunchCompat":
                 resultTask = Task.FromResult<object?>(ModCompatService.CheckCriticalModsForLaunch(
                     payload["profileId"]?.ToString(), payload["saveFolderName"]?.ToString()));
@@ -144,6 +159,52 @@ public sealed class ModsRpcHandler
                 _platform.StartSafPicker(AndroidPlatformBridge.RequestPickModArchive);
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
+
+            case "listModSubdirs":
+                resultTask = Task.FromResult<object?>(new
+                {
+                    ok = true,
+                    subdirs = ModTranslationService.ListModAssetSubdirs(payload["folderPath"]?.ToString())
+                });
+                return true;
+
+            case "pickAndImportModOverlay":
+            {
+                string targetUniqueId = payload["targetUniqueId"]?.ToString() ?? "";
+                string? targetSubdir = payload["targetSubdir"]?.ToString();
+                if (string.IsNullOrWhiteSpace(targetUniqueId))
+                    throw new ArgumentException(HostStrings.Get("translation.missing"));
+                ModTranslationService.SetPendingDirectOverlayTarget(targetUniqueId, targetSubdir);
+                _platform.StartSafPicker(AndroidPlatformBridge.RequestPickModOverlay);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
+
+            case "pickAndImportModTranslation":
+                _platform.StartSafPicker(AndroidPlatformBridge.RequestPickModTranslation);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "getPortraitureStatus":
+                resultTask = Task.FromResult<object?>(PortraitureService.GetStatus());
+                return true;
+
+            case "pickAndImportPortraitPack":
+            {
+                string? packName = payload["packName"]?.ToString();
+                PortraitureService.SetPendingPortraitPackName(packName);
+                _platform.StartSafPicker(AndroidPlatformBridge.RequestPickPortraitPack);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
+
+            case "deletePortraitPack":
+            {
+                string packName = payload["packName"]?.ToString() ?? "";
+                PortraitureService.DeletePack(packName);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
 
             case "modDirectoryExists":
                 resultTask = Task.FromResult<object?>(new

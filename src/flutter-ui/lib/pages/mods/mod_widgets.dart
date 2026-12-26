@@ -4,6 +4,7 @@ class _ModPageHeader extends StatelessWidget {
   final String profileName;
   final String enabledSummary;
   final VoidCallback onProfiles;
+  final VoidCallback onBrowseOnline;
   final VoidCallback onImport;
 
   const _ModPageHeader({
@@ -11,6 +12,7 @@ class _ModPageHeader extends StatelessWidget {
     required this.profileName,
     required this.enabledSummary,
     required this.onProfiles,
+    required this.onBrowseOnline,
     required this.onImport,
   });
 
@@ -24,8 +26,8 @@ class _ModPageHeader extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(context.l10n.manageMods, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              AutoMarqueeText(context.l10n.manageMods,
+                style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
               const SizedBox(height: 4),
               Tooltip(
                 message: context.l10n.switchModProfile,
@@ -42,7 +44,7 @@ class _ModPageHeader extends StatelessWidget {
                         children: [
                           Icon(Icons.layers_outlined, color: cs.primary, size: 14),
                           const SizedBox(width: 4),
-                          Flexible(child: Text(profileName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          Flexible(child: AutoMarqueeText(profileName,
                             style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
                           Text(' · $enabledSummary', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 11)),
                           Icon(Icons.arrow_drop_down_rounded, size: 16, color: cs.onSurfaceVariant),
@@ -54,6 +56,12 @@ class _ModPageHeader extends StatelessWidget {
               ),
             ],
           ),
+        ),
+        const SizedBox(width: 8),
+        HeaderActionButton(
+          icon: Icons.travel_explore_rounded,
+          tooltip: context.l10n.browseModsOnline,
+          onPressed: onBrowseOnline,
         ),
         const SizedBox(width: 8),
         HeaderActionButton(

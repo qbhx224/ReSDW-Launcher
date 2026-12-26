@@ -67,8 +67,9 @@ void main() {
 
       await tester.tap(find.text('前往下载'));
       await tester.pumpAndSettle();
-      final opened = calls.singleWhere((call) => call['method'] == 'openUrl');
-      expect(jsonDecode(opened['payload'] as String), {'url': _files});
+      final opened = calls.singleWhere((call) => call['method'] == 'openModBrowser');
+      final openedPayload = jsonDecode(opened['payload'] as String) as Map<String, dynamic>;
+      expect(openedPayload['url'], _files);
 
       await tester.tap(find.text('测试模组'));
       await tester.pumpAndSettle();

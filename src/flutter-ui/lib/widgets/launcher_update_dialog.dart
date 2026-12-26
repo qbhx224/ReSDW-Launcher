@@ -9,8 +9,8 @@ const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224/ReSDW-Launcher';
 const String kAlipayDonateQrUrl = 'https://qr.alipay.com/fkx16197prisiqogiooyhf9';
 
-const String kCurrentReleaseVersion = '1.0.0';
-const String kCurrentReleaseDate = '2026-12-19';
+const String kCurrentReleaseVersion = '1.0.1';
+const String kCurrentReleaseDate = '2026-12-27';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -36,6 +36,101 @@ class ReleaseChangelogEntry {
 }
 
 List<ReleaseChangelogEntry> _releaseChangelogs(AppLocalizations l10n) => [
+  ReleaseChangelogEntry(
+    version: '1.0.1',
+    date: '2026-12-27',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v101BrowserTitle,
+        detail: l10n.v101BrowserNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101ImportTitle,
+        detail: l10n.v101ImportNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101PluginsTitle,
+        detail: l10n.v101PluginsNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101PolishTitle,
+        detail: l10n.v101PolishNotes,
+      ),
+    ],
+  ),
+  ReleaseChangelogEntry(
+    version: '1.0.1-beta.4',
+    date: '2026-12-26',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v101Beta4BundleTitle,
+        detail: l10n.v101Beta4BundleNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101Beta4PluginsTitle,
+        detail: l10n.v101Beta4PluginsNotes,
+      ),
+    ],
+  ),
+  ReleaseChangelogEntry(
+    version: '1.0.1-beta.3',
+    date: '2026-12-25',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v101Beta3ImportTitle,
+        detail: l10n.v101Beta3ImportNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101Beta3KeysTitle,
+        detail: l10n.v101Beta3KeysNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101Beta3FixesTitle,
+        detail: l10n.v101Beta3FixesNotes,
+      ),
+    ],
+  ),
+  ReleaseChangelogEntry(
+    version: '1.0.1-beta.2',
+    date: '2026-12-23',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v101Beta2LoadingTitle,
+        detail: l10n.v101Beta2LoadingNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101Beta2BrowserTitle,
+        detail: l10n.v101Beta2BrowserNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101Beta2FixesTitle,
+        detail: l10n.v101Beta2FixesNotes,
+      ),
+    ],
+  ),
+  ReleaseChangelogEntry(
+    version: '1.0.1-beta',
+    date: '2026-12-21',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v101BetaChannelTitle,
+        detail: l10n.v101BetaChannelNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101BetaUiTitle,
+        detail: l10n.v101BetaUiNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101BetaFixesTitle,
+        detail: l10n.v101BetaFixesNotes,
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '1.0.0',
     date: '2026-12-19',
@@ -308,6 +403,8 @@ ReleaseChangelogEntry resolveReleaseChangelog({
     }
   }
 
+  if (localMatch != null) return localMatch;
+
   if (onlineInfo != null && onlineInfo.changelog.trim().isNotEmpty) {
     final onlineVer = onlineInfo.version.trim();
     final sameVersion =
@@ -322,9 +419,7 @@ ReleaseChangelogEntry resolveReleaseChangelog({
           .map((line) => ReleaseChangelogItem(detail: line))
           .toList(growable: false);
       if (parsedItems.isNotEmpty) {
-        final date = onlineInfo.publishedAt.trim().isNotEmpty
-            ? onlineInfo.publishedAt.trim()
-            : (localMatch?.date ?? '');
+        final date = onlineInfo.publishedAt.trim();
         return ReleaseChangelogEntry(
           version: normalizedVersion,
           date: date,
@@ -334,8 +429,6 @@ ReleaseChangelogEntry resolveReleaseChangelog({
       }
     }
   }
-
-  if (localMatch != null) return localMatch;
 
   return ReleaseChangelogEntry(
     version: normalizedVersion,
@@ -367,7 +460,10 @@ Future<void> showCurrentChangelogDialog(
     activeVersionCode: activeVersionCode,
     onlineInfo: onlineInfo,
   );
-  final metaLabel = entry.date.isNotEmpty ? l10n.betaDate(entry.date) : l10n.limitedBeta;
+  final isBetaVer = displayVer.toLowerCase().contains('beta');
+  final metaLabel = isBetaVer
+      ? (entry.date.isNotEmpty ? l10n.betaDate(entry.date) : l10n.limitedBeta)
+      : (entry.date.isNotEmpty ? l10n.stableDate(entry.date) : l10n.stableRelease);
 
   return showDialog<void>(
     context: context,
@@ -673,6 +769,22 @@ class _LauncherUpdateDialogState extends State<_LauncherUpdateDialog> with Local
                       ),
                     ),
                   ),
+                  if (info.version.toLowerCase().contains('beta'))
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: cs.tertiaryContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'BETA',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onTertiaryContainer,
+                        ),
+                      ),
+                    ),
                   if (metaParts.isNotEmpty)
                     Text(
                       metaParts.join(' · '),

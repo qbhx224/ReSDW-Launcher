@@ -898,6 +898,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get configure => '编辑配置';
 
   @override
+  String importOverlayTitle(String name) {
+    return '导入资源到「$name」';
+  }
+
+  @override
+  String get importOverlayHint =>
+      '支持图片汉化包、高清头像或覆盖文件（.zip / .7z / .rar / .png / .json），同名文件将自动覆盖并在升级此模组时保留。';
+
+  @override
+  String get importOverlayTargetDir => '解压目标目录';
+
+  @override
+  String get importOverlayModRoot => '模组根目录（自动按包内路径覆盖）';
+
+  @override
+  String get importOverlayPickFiles => '选择文件并覆盖导入';
+
+  @override
   String get closeGuide => '关闭引导';
 
   @override
@@ -2956,18 +2974,23 @@ class AppLocalizationsZh extends AppLocalizations {
       '仅支持 64 位（ARM64）Android 9 及以上设备，需先在手机上安装《星露谷物语》1.6.15.3 及以上版本。';
 
   @override
-  String get betaBackupNote => '当前为小规模测试版，建议测试前先给重要存档做一次备份。';
-
-  @override
   String get noLocalNotes => '当前版本暂无本地更新日志，可点击「检查更新」联网获取最新说明。';
 
   @override
   String betaDate(Object date) {
-    return '小规模测试版 · $date';
+    return '测试版 · $date';
   }
 
   @override
-  String get limitedBeta => '小规模测试版';
+  String get limitedBeta => '测试版';
+
+  @override
+  String stableDate(Object date) {
+    return '正式版 · $date';
+  }
+
+  @override
+  String get stableRelease => '正式版';
 
   @override
   String get currentReleaseNotes => '当前版本更新日志';
@@ -3616,7 +3639,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v100MilestoneNotes =>
-      '启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.3 与全套三语兼容性补丁基线。';
+      '启动器正式进入 1.0.0 稳定阶段并以 GPLv3 开源发布至 GitHub（qbhx224/ReSDW-Launcher），同步上线 SMAPI 4.5.2.5 与全套三语兼容性补丁基线。';
 
   @override
   String get v100OnboardingPrivacyTitle => '引导页与隐私说明完善';
@@ -3631,6 +3654,273 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v100CommunitySupportNotes =>
       '关于软件页面更新为正式开源仓库与交流群文案，并新增自愿支持开发弹窗（支持支付宝一键直达与微信赞赏码自动存图跳扫一扫）。';
+
+  @override
+  String betaTapRemaining(int count) {
+    return '再点击 $count 次打开内测通道';
+  }
+
+  @override
+  String get betaChannelTitle => '解锁 Beta 测试通道';
+
+  @override
+  String get betaChannelDesc =>
+      '仅限内测人员使用，可提前获取测试版启动器、SMAPI 核心与兼容性补丁。开启前建议先备份存档。';
+
+  @override
+  String get betaPasscodeLabel => '内测口令';
+
+  @override
+  String get betaPasscodeHint => '请输入测试群公布的内测口令';
+
+  @override
+  String get betaPasscodeEmpty => '请输入内测口令';
+
+  @override
+  String get betaUnlockAction => '验证并开启';
+
+  @override
+  String get betaChannelUnlocked => '已开启 Beta 测试通道';
+
+  @override
+  String get betaChannelActiveTitle => 'Beta 测试通道已开启';
+
+  @override
+  String get betaChannelBanner => '当前处于 Beta 测试通道';
+
+  @override
+  String get betaChannelExitConfirm =>
+      '退出后将切回稳定版更新源。若已安装测试版 SMAPI，可前往 SMAPI 页面一键恢复稳定版核心。';
+
+  @override
+  String get betaExitAction => '退出测试';
+
+  @override
+  String get betaChannelExited => '已退出 Beta 测试通道，切回稳定版';
+
+  @override
+  String get fontSize => '界面字体大小';
+
+  @override
+  String get fontSizeReset => '恢复默认';
+
+  @override
+  String get fontSizePreviewTitle => '字体大小预览';
+
+  @override
+  String get fontSizePreviewBody => '调整仅作用于启动器界面文字，不影响《星露谷物语》游戏内字体。';
+
+  @override
+  String get v101BetaChannelTitle => 'Beta 测试通道与 SMAPI 4.5.2.5-beta1';
+
+  @override
+  String get v101BetaChannelNotes =>
+      '关于软件页连续点击 5 次应用图标可凭内测口令开启/退出 Beta 通道；同步适配 SMAPI 4.5.2.5-beta1（PC 1.6 菜单垫片、音乐 OGG 流式解码、45 秒解码纹理缓存、精简核心包及回前台主线程安全调度）与 Custom Museum Framework 兼容性补丁。';
+
+  @override
+  String get v101BetaUiTitle => '字体大小滑块与全局自动滚动';
+
+  @override
+  String get v101BetaUiNotes =>
+      '外观设置新增 0.80x–2.00x 启动器字体大小滑块与实时预览；重构并全量接入 AutoMarqueeText，单行文字超出可用宽度时自动往返滚动。';
+
+  @override
+  String get v101BetaFixesTitle => '存档导入与细节修复';
+
+  @override
+  String get v101BetaFixesNotes =>
+      '修复从重命名或带时间戳备份目录导入存档时的主存档名识别，修复正式版更新日志标签显示并补充 Custom Museum Framework 兼容规则。';
+
+  @override
+  String get browseModsOnline => '在线获取 Mod';
+
+  @override
+  String get updatingFromGitHub => '正在从 GitHub 下载并安装更新…';
+
+  @override
+  String directUpdateInstalled(String name) {
+    return '已更新 $name';
+  }
+
+  @override
+  String get v101Beta2LoadingTitle => '全新深色加载仪表盘与实时进度';
+
+  @override
+  String get v101Beta2LoadingNotes =>
+      '重制游戏启动加载界面为深色双栏布局，展示启动阶段、分段进度条、已用时长、警告/错误计数与 100 行彩色实时 SMAPI 日志；搭配 SMAPI 4.5.2.5-beta2 结构化进度上报，退场自动释放全部视图缓存。';
+
+  @override
+  String get v101Beta2BrowserTitle => '内置 Mod 浏览器与 GitHub 一键更新';
+
+  @override
+  String get v101Beta2BrowserNotes =>
+      'Mod 管理页新增内置轻量浏览器（实时同步启动器 MD3 主题色、支持点顶栏胶囊输入 Nexus 尾号直达下载页与长按复制链接、拦截 .zip/.7z/.rar 下载并自动接管安装、内置断网/超时兜底页）；GitHub Release 模组支持一键下载并原地更新。';
+
+  @override
+  String get v101Beta2FixesTitle => '兼容基线更新与细节优化';
+
+  @override
+  String get v101Beta2FixesNotes =>
+      '更新内置模组兼容基线至 2026.12.22.2，补齐外部压缩包分享 MIME 识别（application/x-zip-compressed），并清理启动器编译告警。';
+
+  @override
+  String get syncModConfigTitle => '同步修改 Mod 配置（config.json）';
+
+  @override
+  String syncModConfigSubtitle(String bindingKey) {
+    return '修改按键后自动写入 $bindingKey';
+  }
+
+  @override
+  String syncedModConfigToast(String value) {
+    return '已同步写入 Mod 配置：$value';
+  }
+
+  @override
+  String get syncModConfigSkippedToast => '已保存屏幕按键（未找到可同步的 Mod 配置项）';
+
+  @override
+  String get importMenuTitle => '选择导入类型';
+
+  @override
+  String get importOptionModTitle => '安装 Mod';
+
+  @override
+  String get importOptionModSub => '标准 Mod 压缩包（含 manifest.json），支持自动识别';
+
+  @override
+  String get importOptionPortraitTitle => '导入高清肖像';
+
+  @override
+  String get importOptionPortraitSub => '专为 Portraiture 头像包设计，自动归档套系并支持管理';
+
+  @override
+  String get importOptionTranslationTitle => '导入汉化包';
+
+  @override
+  String get importOptionTranslationSub => '文本 i18n 或图片汉化包，自动匹配对应 Mod 并防升级丢失';
+
+  @override
+  String get importOptionOverlayTitle => '覆盖资源到指定 Mod';
+
+  @override
+  String get importOptionOverlaySub => '先选目标 Mod，再替换贴图、地图或音频等自定义资源';
+
+  @override
+  String get portraitSheetDesc =>
+      '自动归档至 Portraiture/Portraits/<套系名>/，游戏内按 P 键切换画风；若所选包为标准 CP 内容包会自动按 Mod 安装。';
+
+  @override
+  String get portraitMissingTitle => '尚未安装 Portraiture 前置';
+
+  @override
+  String get portraitMissingBody =>
+      '导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。';
+
+  @override
+  String get portraitDisabledWarning =>
+      '检测到 Portraiture 当前处于禁用状态，导入后请在模组列表中启用它才能在游戏中生效。';
+
+  @override
+  String get portraitDownloadAction => '前往下载 Portraiture';
+
+  @override
+  String get portraitPackNameLabel => '肖像套系名称（选填）';
+
+  @override
+  String get portraitPackNameHint => '留空将自动按压缩包或目录名归档';
+
+  @override
+  String get portraitPickFilesAction => '选择头像压缩包或 PNG 图片';
+
+  @override
+  String portraitInstalledPacks(int count) {
+    return '已安装肖像套系（$count）';
+  }
+
+  @override
+  String portraitImageCount(int count) {
+    return '$count 张肖像图片';
+  }
+
+  @override
+  String get portraitDeleteTitle => '删除肖像套系？';
+
+  @override
+  String portraitDeleteConfirm(String name) {
+    return '将删除「$name」及其全部肖像图片，此操作不可撤销。';
+  }
+
+  @override
+  String portraitDeletedToast(String name) {
+    return '已删除肖像套系「$name」';
+  }
+
+  @override
+  String get pickOverlayTargetTitle => '选择要覆盖资源的 Mod';
+
+  @override
+  String get v101Beta3ImportTitle => 'Mod 分类导入与高清肖像管理';
+
+  @override
+  String get v101Beta3ImportNotes =>
+      'Mod 页「+」升级为 4 项分类导入菜单（安装 Mod / 导入高清肖像 / 导入汉化包 / 覆盖资源到指定 Mod）；新增 Portraiture 高清肖像专属面板，支持前置检测、自动归档套系、管理删除与升级防丢失，并独立区分肖像、覆盖资源与汉化导入提示。';
+
+  @override
+  String get v101Beta3KeysTitle => '屏幕快捷键推荐与配置联动';
+
+  @override
+  String get v101Beta3KeysNotes =>
+      '屏幕快捷键推荐与白名单新增 VolumeUp、VolumeDown 等常用按键；横屏编辑关联 Mod 的快捷键时默认支持同步写回对应 Mod 的 config.json（自动保留手柄副绑定）。';
+
+  @override
+  String get v101Beta3FixesTitle => '方案打包与 SMAPI 4.5.2.5-beta3 修复';
+
+  @override
+  String get v101Beta3FixesNotes =>
+      '修复 Mod 方案打包脱敏误过滤正常模组资源文件的问题；同步 SMAPI 4.5.2.5-beta3 修复部分汉化/自定义农场界面按钮文本缺少下划线导致的点击闪退。';
+
+  @override
+  String get v101Beta4BundleTitle => '多组件合集汉化与主页提示修复';
+
+  @override
+  String get v101Beta4BundleNotes =>
+      '支持自动识别并拆分 SVE 等多组件合集汉化包，逐一匹配写入对应 Mod 的 i18n 目录；修复主页异常提醒将不兼容或缺失补丁的 Mod 误报为重复安装的问题；Mod 页展开新详情面板时自动收回前一个面板。';
+
+  @override
+  String get v101Beta4PluginsTitle => '更多戒指与自定义背包框架适配';
+
+  @override
+  String get v101Beta4PluginsNotes =>
+      '兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。';
+
+  @override
+  String get v101BrowserTitle => '内置在线 Mod 浏览器与一键安装';
+
+  @override
+  String get v101BrowserNotes =>
+      '新增内置 Nexus Mods 浏览器，支持输入 Nexus 尾号直达 Mod 页、自动拦截下载压缩包并保留原有配置一键安装，同时优化网络异常提示。';
+
+  @override
+  String get v101ImportTitle => '分类导入、高清肖像专管与合集汉化拆分';
+
+  @override
+  String get v101ImportNotes =>
+      '安装入口重构为 Mod / 汉化 / 高清肖像 / 资源覆盖四分类；内置 Portraiture 高清肖像包专管与禁用提醒；自动拆分 SVE 等多组件合集汉化包并精准写入各 Mod 的 i18n 目录。';
+
+  @override
+  String get v101PluginsTitle => 'SMAPI 4.5.2.6 与 22 项兼容性补丁';
+
+  @override
+  String get v101PluginsNotes =>
+      'SMAPI 升级至 4.5.2.6（菜单垫片、音乐流式解码、45 秒有界贴图缓存、结构化进度上报与精简核心包）；正式上线 WearMoreRingsFix（兼容原版 PC 更多戒指）、CustomBackpackFix（扩展背包分页）与 CustomMuseumFrameworkFix，并修复 CJB 垃圾桶冲突与多人联机本地 Mod 识别异常。';
+
+  @override
+  String get v101PolishTitle => '大字体调节、新版启动看板与全面打磨';
+
+  @override
+  String get v101PolishNotes =>
+      '新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4524,6 +4814,24 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get configure => '編輯設定';
+
+  @override
+  String importOverlayTitle(String name) {
+    return '匯入資源到「$name」';
+  }
+
+  @override
+  String get importOverlayHint =>
+      '支援圖片漢化包、高畫質頭像或覆蓋檔案（.zip / .7z / .rar / .png / .json），同名檔案將自動覆蓋並在升級此模組時保留。';
+
+  @override
+  String get importOverlayTargetDir => '解壓目標目錄';
+
+  @override
+  String get importOverlayModRoot => '模組根目錄（自動依封包內路徑覆蓋）';
+
+  @override
+  String get importOverlayPickFiles => '選擇檔案並覆蓋匯入';
 
   @override
   String get closeGuide => '關閉引導';
@@ -6583,18 +6891,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '僅支援 64 位元（ARM64）Android 9 及以上裝置，需先在手機上安裝《星露谷物語》1.6.15.3 及以上版本。';
 
   @override
-  String get betaBackupNote => '目前為小規模測試版，建議測試前先給重要存檔做一次備份。';
-
-  @override
   String get noLocalNotes => '目前版本尚無本機版本記錄，可點選「檢查更新」連線取得最新說明。';
 
   @override
   String betaDate(Object date) {
-    return '小規模測試版 · $date';
+    return '測試版 · $date';
   }
 
   @override
-  String get limitedBeta => '小規模測試版';
+  String get limitedBeta => '測試版';
+
+  @override
+  String stableDate(Object date) {
+    return '正式版 · $date';
+  }
+
+  @override
+  String get stableRelease => '正式版';
 
   @override
   String get currentReleaseNotes => '目前版本版本記錄';
@@ -7243,7 +7556,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get v100MilestoneNotes =>
-      '啟動器正式進入 1.0.0 穩定階段並以 GPLv3 開源發佈至 GitHub（qbhx224/ReSDW-Launcher），同步上線 SMAPI 4.5.2.3 與全套三語相容性補丁基線。';
+      '啟動器正式進入 1.0.0 穩定階段並以 GPLv3 開源發佈至 GitHub（qbhx224/ReSDW-Launcher），同步上線 SMAPI 4.5.2.5 與全套三語相容性補丁基線。';
 
   @override
   String get v100OnboardingPrivacyTitle => '引導頁與隱私說明完善';
@@ -7258,4 +7571,271 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get v100CommunitySupportNotes =>
       '關於軟體頁面更新為正式開源儲存庫與交流群文案，並新增自願支持開發彈窗（支援支付寶一鍵直達與微信讚賞碼自動存圖跳掃一掃）。';
+
+  @override
+  String betaTapRemaining(int count) {
+    return '再點擊 $count 次開啟內測通道';
+  }
+
+  @override
+  String get betaChannelTitle => '解鎖 Beta 測試通道';
+
+  @override
+  String get betaChannelDesc =>
+      '僅限內測人員使用，可提前取得測試版啟動器、SMAPI 核心與相容性補丁。開啟前建議先備份存檔。';
+
+  @override
+  String get betaPasscodeLabel => '內測口令';
+
+  @override
+  String get betaPasscodeHint => '請輸入測試群公佈的內測口令';
+
+  @override
+  String get betaPasscodeEmpty => '請輸入內測口令';
+
+  @override
+  String get betaUnlockAction => '驗證並開啟';
+
+  @override
+  String get betaChannelUnlocked => '已開啟 Beta 測試通道';
+
+  @override
+  String get betaChannelActiveTitle => 'Beta 測試通道已開啟';
+
+  @override
+  String get betaChannelBanner => '目前處於 Beta 測試通道';
+
+  @override
+  String get betaChannelExitConfirm =>
+      '退出後將切回穩定版更新來源。若已安裝測試版 SMAPI，可前往 SMAPI 頁面一鍵恢復穩定版核心。';
+
+  @override
+  String get betaExitAction => '退出測試';
+
+  @override
+  String get betaChannelExited => '已退出 Beta 測試通道，切回穩定版';
+
+  @override
+  String get fontSize => '介面字體大小';
+
+  @override
+  String get fontSizeReset => '恢復預設';
+
+  @override
+  String get fontSizePreviewTitle => '字體大小預覽';
+
+  @override
+  String get fontSizePreviewBody => '調整僅套用於啟動器介面文字，不影響《星露谷物語》遊戲內字體。';
+
+  @override
+  String get v101BetaChannelTitle => 'Beta 測試通道與 SMAPI 4.5.2.5-beta1';
+
+  @override
+  String get v101BetaChannelNotes =>
+      '關於軟體頁連續點擊 5 次應用圖示可憑內測口令開啟/退出 Beta 通道；同步適配 SMAPI 4.5.2.5-beta1（PC 1.6 選單墊片、音樂 OGG 串流解碼、45 秒解碼紋理快取、精簡核心包及回前景主執行緒安全排程）與 Custom Museum Framework 相容性補丁。';
+
+  @override
+  String get v101BetaUiTitle => '字體大小滑桿與全域自動捲動';
+
+  @override
+  String get v101BetaUiNotes =>
+      '外觀設定新增 0.80x–2.00x 啟動器字體大小滑桿與即時預覽；重構並全量接入 AutoMarqueeText，單行文字超出可用寬度時自動往返捲動。';
+
+  @override
+  String get v101BetaFixesTitle => '存檔匯入與細節修復';
+
+  @override
+  String get v101BetaFixesNotes =>
+      '修復從重新命名或含時間戳備份資料夾匯入存檔時的主存檔名稱辨識，修正正式版更新日誌標籤顯示並補充 Custom Museum Framework 相容規則。';
+
+  @override
+  String get browseModsOnline => '線上取得模組';
+
+  @override
+  String get updatingFromGitHub => '正在從 GitHub 下載並安裝更新…';
+
+  @override
+  String directUpdateInstalled(String name) {
+    return '已更新 $name';
+  }
+
+  @override
+  String get v101Beta2LoadingTitle => '全新深色載入儀表板與即時進度';
+
+  @override
+  String get v101Beta2LoadingNotes =>
+      '重製遊戲啟動載入介面為深色雙欄排版，顯示啟動階段、分段進度條、已用時長、警告/錯誤計數與 100 行彩色即時 SMAPI 日誌；搭配 SMAPI 4.5.2.5-beta2 結構化進度回報，退場自動釋放全部檢視快取。';
+
+  @override
+  String get v101Beta2BrowserTitle => '內建模組瀏覽器與 GitHub 一鍵更新';
+
+  @override
+  String get v101Beta2BrowserNotes =>
+      '模組管理頁新增內建輕量瀏覽器（即時同步啟動器 MD3 主題色、點頂欄膠囊可輸入 Nexus 尾號直達下載頁與長按複製連結、攔截 .zip/.7z/.rar 下載並自動接管安裝、內建斷網/逾時提示頁）；GitHub Release 模組支援一鍵下載並原地更新。';
+
+  @override
+  String get v101Beta2FixesTitle => '相容基線更新與細節最佳化';
+
+  @override
+  String get v101Beta2FixesNotes =>
+      '更新內建模組相容基線至 2026.12.22.2，補齊外部壓縮檔分享 MIME 辨識（application/x-zip-compressed），並清理啟動器編譯告警。';
+
+  @override
+  String get syncModConfigTitle => '同步修改模組設定（config.json）';
+
+  @override
+  String syncModConfigSubtitle(String bindingKey) {
+    return '修改按鍵後自動寫入 $bindingKey';
+  }
+
+  @override
+  String syncedModConfigToast(String value) {
+    return '已同步寫入模組設定：$value';
+  }
+
+  @override
+  String get syncModConfigSkippedToast => '已儲存螢幕按鍵（未找到可同步的模組設定項目）';
+
+  @override
+  String get importMenuTitle => '選擇匯入類型';
+
+  @override
+  String get importOptionModTitle => '安裝模組';
+
+  @override
+  String get importOptionModSub => '標準模組壓縮檔（含 manifest.json），支援自動辨識';
+
+  @override
+  String get importOptionPortraitTitle => '匯入高清肖像';
+
+  @override
+  String get importOptionPortraitSub => '專為 Portraiture 頭像包設計，自動歸檔套系並支援管理';
+
+  @override
+  String get importOptionTranslationTitle => '匯入漢化包';
+
+  @override
+  String get importOptionTranslationSub => '文字 i18n 或圖片漢化包，自動配對對應模組並防升級遺失';
+
+  @override
+  String get importOptionOverlayTitle => '覆蓋資源到指定模組';
+
+  @override
+  String get importOptionOverlaySub => '先選目標模組，再替換貼圖、地圖或音訊等自訂資源';
+
+  @override
+  String get portraitSheetDesc =>
+      '自動歸檔至 Portraiture/Portraits/<套系名>/，遊戲內按 P 鍵切換畫風；若所選包為標準 CP 內容包會自動按模組安裝。';
+
+  @override
+  String get portraitMissingTitle => '尚未安裝 Portraiture 前置';
+
+  @override
+  String get portraitMissingBody =>
+      '匯入非內容包的高清肖像需要先安裝 Portraiture 模組（Nexus #999）。裝好後回到這裡即可一鍵匯入並管理多套畫風。';
+
+  @override
+  String get portraitDisabledWarning =>
+      '偵測到 Portraiture 目前處於停用狀態，匯入後請在模組清單中啟用它才能在遊戲中生效。';
+
+  @override
+  String get portraitDownloadAction => '前往下載 Portraiture';
+
+  @override
+  String get portraitPackNameLabel => '肖像套系名稱（選填）';
+
+  @override
+  String get portraitPackNameHint => '留空將自動依壓縮檔或資料夾名歸檔';
+
+  @override
+  String get portraitPickFilesAction => '選擇頭像壓縮檔或 PNG 圖片';
+
+  @override
+  String portraitInstalledPacks(int count) {
+    return '已安裝肖像套系（$count）';
+  }
+
+  @override
+  String portraitImageCount(int count) {
+    return '$count 張肖像圖片';
+  }
+
+  @override
+  String get portraitDeleteTitle => '刪除肖像套系？';
+
+  @override
+  String portraitDeleteConfirm(String name) {
+    return '將刪除「$name」及其全部肖像圖片，此操作不可復原。';
+  }
+
+  @override
+  String portraitDeletedToast(String name) {
+    return '已刪除肖像套系「$name」';
+  }
+
+  @override
+  String get pickOverlayTargetTitle => '選擇要覆蓋資源的模組';
+
+  @override
+  String get v101Beta3ImportTitle => '模組分類匯入與高清肖像管理';
+
+  @override
+  String get v101Beta3ImportNotes =>
+      '模組頁「+」升級為 4 項分類匯入選單（安裝模組 / 匯入高清肖像 / 匯入漢化包 / 覆蓋資源到指定模組）；新增 Portraiture 高清肖像專屬面板，支援前置偵測、自動歸檔套系、管理刪除與升級防遺失，並獨立區分肖像、覆蓋資源與漢化匯入提示。';
+
+  @override
+  String get v101Beta3KeysTitle => '螢幕按鍵推薦與設定連動';
+
+  @override
+  String get v101Beta3KeysNotes =>
+      '螢幕按鍵推薦與白名單新增 VolumeUp、VolumeDown 等常用按鍵；橫屏編輯關聯模組的快速鍵時預設支援同步寫回對應模組的 config.json（自動保留手把副綁定）。';
+
+  @override
+  String get v101Beta3FixesTitle => '方案打包與 SMAPI 4.5.2.5-beta3 修復';
+
+  @override
+  String get v101Beta3FixesNotes =>
+      '修復模組方案打包去敏誤過濾正常模組資源檔案的問題；同步 SMAPI 4.5.2.5-beta3 修復部分漢化/自訂農場介面按鈕文字缺少底線導致的點擊閃退。';
+
+  @override
+  String get v101Beta4BundleTitle => '多元件合集漢化與主頁提示修復';
+
+  @override
+  String get v101Beta4BundleNotes =>
+      '支援自動辨識並拆分 SVE 等多元件合集漢化包，逐一比對寫入對應模組的 i18n 目錄；修復主頁異常提醒將不相容或缺少補丁的模組誤報為重複安裝的問題；模組頁展開新詳情面板時自動收回前一個面板。';
+
+  @override
+  String get v101Beta4PluginsTitle => '更多戒指與自訂背包框架適配';
+
+  @override
+  String get v101Beta4PluginsNotes =>
+      '相容列表新增 WearMoreRingsFix（直接相容原版 PC 更多戒指）與 Beta 測試補丁 CustomBackpackFix（支援自訂背包框架與 Pack Collection 等擴充背包套件）。';
+
+  @override
+  String get v101BrowserTitle => '內建線上模組瀏覽器與一鍵安裝';
+
+  @override
+  String get v101BrowserNotes =>
+      '新增內建 Nexus Mods 瀏覽器，支援輸入 Nexus 編號直達模組頁、自動攔截下載壓縮包並保留原有設定一鍵安裝，同時最佳化網路異常提示。';
+
+  @override
+  String get v101ImportTitle => '分類匯入、高畫質肖像專管與合集中文化拆分';
+
+  @override
+  String get v101ImportNotes =>
+      '安裝入口重構為模組／中文化／高畫質肖像／資源覆蓋四分類；內建 Portraiture 高畫質肖像包專管與停用提醒；自動拆分 SVE 等多元件合集中文化套件並精準寫入各模組的 i18n 目錄。';
+
+  @override
+  String get v101PluginsTitle => 'SMAPI 4.5.2.6 與 22 項相容性補丁';
+
+  @override
+  String get v101PluginsNotes =>
+      'SMAPI 升級至 4.5.2.6（選單墊片、音樂串流解碼、45 秒有界貼圖快取、結構化進度回報與精簡核心包）；正式上線 WearMoreRingsFix（相容原版 PC 更多戒指）、CustomBackpackFix（擴充背包分頁）與 CustomMuseumFrameworkFix，並修復 CJB 垃圾桶衝突與多人連線本機模組辨識異常。';
+
+  @override
+  String get v101PolishTitle => '大字體調整、新版啟動看板與全面打磨';
+
+  @override
+  String get v101PolishNotes =>
+      '新增 0.8x–2.0x 全域字體縮放、全域文字自動跑馬燈與大字體版面適配；重製跟隨主題色的原生啟動載入看板；橫螢幕按鍵改鍵支援保留註解同步模組 config.json；模組頁支援下拉聯動重新整理相容庫與單卡片展開收合。';
 }

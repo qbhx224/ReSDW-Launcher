@@ -15,6 +15,10 @@ internal static class ProfileBundleTests
         const string id = "Test.Extras";
         string mod = Directory.CreateDirectory(Path.Combine(PathsConfig.ModsDir, "BundleTest")).FullName;
         File.WriteAllText(Path.Combine(mod, "manifest.json"), """{"Name":"BundleTest","UniqueID":"Test.Extras","Version":"1.1.0"}""");
+        File.WriteAllText(Path.Combine(mod, "content.json"), """{"Format":"2.0.0","DynamicTokens":[{"Name":"SecretToken","Value":"ok"}],"Changes":[]}""");
+        File.WriteAllBytes(Path.Combine(mod, "SecretNoteFramework.dll"), [0x4D, 0x5A]);
+        Directory.CreateDirectory(Path.Combine(mod, "assets"));
+        File.WriteAllText(Path.Combine(mod, "assets", "SecretCookie.json"), """{"Cookie":"Chocolate","Tokens":["a"]}""");
         string config = Path.Combine(mod, "config.json");
         File.WriteAllText(config, """{"Difficulty":2}""");
         foreach (string name in new[] { "ai-diagnosis.json", "remote-coop-session.json", "cookies.txt",
@@ -57,6 +61,12 @@ internal static class ProfileBundleTests
         }).filePath;
         using (var zip = ZipFile.OpenRead(file))
         {
+            Check(zip.Entries.Any(e => e.FullName.EndsWith("/content.json", StringComparison.OrdinalIgnoreCase)),
+                "Export must preserve content.json containing DynamicTokens.");
+            Check(zip.Entries.Any(e => e.FullName.EndsWith("/SecretNoteFramework.dll", StringComparison.OrdinalIgnoreCase)),
+                "Export must preserve mod DLLs containing 'Secret' in filename.");
+            Check(zip.Entries.Any(e => e.FullName.EndsWith("/assets/SecretCookie.json", StringComparison.OrdinalIgnoreCase)),
+                "Export must preserve assets/ files containing game terms like Secret/Cookie/Tokens.");
             foreach (var entry in zip.Entries)
             {
                 using var reader = new StreamReader(entry.Open());

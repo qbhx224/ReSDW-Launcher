@@ -44,7 +44,13 @@ public sealed class SystemRpcHandler
 
             case "saveSettings":
             {
+                var existing = LauncherSettings.Load();
                 var settings = payload.ToObject<LauncherSettings>() ?? new LauncherSettings();
+                // Preserve server-verified beta channel state unless explicitly changed via SmapiRpcHandler
+                if (!payload.ContainsKey("updateChannel"))
+                    settings.UpdateChannel = existing.UpdateChannel;
+                if (!payload.ContainsKey("betaPasscodeHash"))
+                    settings.BetaPasscodeHash = existing.BetaPasscodeHash;
                 var previous = HostLocale.Current;
                 settings.Save();
                 HostLocale.RefreshFromSettings(settings);
@@ -136,6 +142,21 @@ public sealed class SystemRpcHandler
                     (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
                     throw new ArgumentException(HostStrings.Get("rpc.url"));
                 _platform.OpenUrl(url);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
+
+            case "openModBrowser":
+            {
+                string url = (payload["url"]?.ToString() ?? "").Trim();
+                if (string.IsNullOrEmpty(url))
+                    url = ModBrowserActivity.DefaultNexusUrl;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) ||
+                    (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+                    throw new ArgumentException(HostStrings.Get("rpc.url"));
+                string? title = payload["title"]?.ToString();
+                string? themeJson = payload["theme"] is JObject themeObj ? themeObj.ToString(Formatting.None) : null;
+                _platform.OpenModBrowser(url, title, themeJson);
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
             }
@@ -578,6 +599,8 @@ public sealed class SystemRpcHandler
             var profileDetails = new List<string>();
             var importedProfiles = new List<ModProfileImportResult>();
             var appliedTranslations = new List<string>();
+            var appliedPortraits = new List<string>();
+            var appliedOverlays = new List<string>();
             var pendingTranslations = new List<PendingTranslationPromptDto>();
             int reroutedCount = 0;
             var rejectedXnbFiles = new List<string>();
@@ -601,9 +624,11 @@ public sealed class SystemRpcHandler
                     string ext = Path.GetExtension(shortName);
                     string safeExt = ext.Equals(".json", StringComparison.OrdinalIgnoreCase)
                         ? ".json"
-                        : ext.Equals(".xnb", StringComparison.OrdinalIgnoreCase)
-                            ? ".xnb"
-                            : ".archive";
+                        : ext.Equals(".png", StringComparison.OrdinalIgnoreCase)
+                            ? ".png"
+                            : ext.Equals(".xnb", StringComparison.OrdinalIgnoreCase)
+                                ? ".xnb"
+                                : ".archive";
                     string tempFile = Path.Combine(PathsConfig.StagingDir, $"import-{Guid.NewGuid():N}{safeExt}");
                     try
                     {
@@ -654,7 +679,10 @@ public sealed class SystemRpcHandler
                             }
                         }
 
-                        var kind = totalFiles > 1
+                        bool skipKindProbe = string.Equals(importKind, "mod_portrait", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(importKind, "mod_overlay", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(importKind, "mod_translation", StringComparison.OrdinalIgnoreCase);
+                        var kind = totalFiles > 1 && !skipKindProbe
                             ? ArchiveImportService.DetectArchiveKind(tempFile, shortName)
                             : DetectedArchiveKind.Unknown;
                         stagedFiles.Add((tempFile, shortName, kind));
@@ -728,10 +756,22 @@ public sealed class SystemRpcHandler
                                     importedProfiles.Add(res.ProfileImportResult);
                                 break;
                             case DetectedArchiveKind.ModTranslation:
-                                if (res.PendingTranslation != null)
+                                if (res.PendingTranslations.Count > 0)
+                                    pendingTranslations.AddRange(res.PendingTranslations);
+                                else if (res.PendingTranslation != null)
                                     pendingTranslations.Add(res.PendingTranslation);
+                                if (res.AppliedTranslations.Count > 0)
+                                    appliedTranslations.AddRange(res.AppliedTranslations);
                                 else if (!string.IsNullOrWhiteSpace(res.Detail))
                                     appliedTranslations.Add(res.Detail);
+                                break;
+                            case DetectedArchiveKind.ModPortrait:
+                                if (!string.IsNullOrWhiteSpace(res.Detail))
+                                    appliedPortraits.Add(res.Detail);
+                                break;
+                            case DetectedArchiveKind.ModOverlay:
+                                if (!string.IsNullOrWhiteSpace(res.Detail))
+                                    appliedOverlays.Add(res.Detail);
                                 break;
                         }
                     }
@@ -759,6 +799,11 @@ public sealed class SystemRpcHandler
                     done: true);
             }
 
+            if (string.Equals(importKind, "mod_overlay", StringComparison.OrdinalIgnoreCase))
+                ModTranslationService.ClearPendingDirectOverlayTarget();
+            if (string.Equals(importKind, "mod_portrait", StringComparison.OrdinalIgnoreCase))
+                PortraitureService.ClearPendingPortraitPackName();
+
             var parts = new List<string>();
             if (modCount > 0)
             {
@@ -775,6 +820,14 @@ public sealed class SystemRpcHandler
                     ? HostStrings.Format("import.applied", appliedTranslations[0])
                     : HostStrings.Format("import.appliedCount", appliedTranslations.Count));
             }
+            if (appliedPortraits.Count > 0)
+            {
+                parts.Add(HostStrings.Format("import.portraitApplied", string.Join(HostStrings.Get("import.separator"), appliedPortraits)));
+            }
+            if (appliedOverlays.Count > 0)
+            {
+                parts.Add(HostStrings.Format("import.overlayApplied", string.Join(HostStrings.Get("import.separator"), appliedOverlays.Distinct(StringComparer.OrdinalIgnoreCase))));
+            }
             if (saveCount > 0 || saveSkipped > 0 || saveDetails.Count > 0)
             {
                 var saveNotes = new List<string>();
@@ -790,7 +843,8 @@ public sealed class SystemRpcHandler
 
             if (parts.Count > 0)
             {
-                string summaryText = appliedTranslations.Count > 0 && parts.Count == 1
+                bool standaloneFormatted = parts.Count == 1 && (appliedTranslations.Count > 0 || appliedPortraits.Count > 0 || appliedOverlays.Count > 0);
+                string summaryText = standaloneFormatted
                     ? parts[0]
                     : HostStrings.Format(reroutedCount > 0 ? "import.detected" : "import.imported",
                         string.Join(HostStrings.Get("import.separator"), parts));

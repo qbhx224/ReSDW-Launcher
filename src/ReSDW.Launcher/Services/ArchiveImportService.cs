@@ -14,6 +14,8 @@ public enum DetectedArchiveKind
     SmapiCore,
     ModProfile,
     ModTranslation,
+    ModPortrait,
+    ModOverlay,
     LegacyXnbMod
 }
 
@@ -38,6 +40,8 @@ public sealed class ArchiveImportResult
     public string Detail { get; init; } = string.Empty;
     public ModProfileImportResult? ProfileImportResult { get; init; }
     public PendingTranslationPromptDto? PendingTranslation { get; init; }
+    public List<PendingTranslationPromptDto> PendingTranslations { get; init; } = new();
+    public List<string> AppliedTranslations { get; init; } = new();
 }
 
 /// <summary>
@@ -94,7 +98,8 @@ public static class ArchiveImportService
                 if (ModProfileService.IsProfileShareJsonContent(raw))
                     return DetectedArchiveKind.ModProfile;
             }
-            if (ModTranslationService.IsStandaloneTranslationJsonFile(archiveFilePath, displayFileName))
+            if (ModTranslationService.IsStandaloneTranslationJsonFile(archiveFilePath, displayFileName)
+                || ModTranslationService.IsStandaloneAssetOverlayFile(archiveFilePath, displayFileName))
                 return DetectedArchiveKind.ModTranslation;
         }
         catch { }
@@ -241,6 +246,8 @@ public static class ArchiveImportService
         DetectedArchiveKind.SmapiCore => HostStrings.Get("import.core"),
         DetectedArchiveKind.ModProfile => HostStrings.Get("import.profile"),
         DetectedArchiveKind.ModTranslation => HostStrings.Get("import.translation"),
+        DetectedArchiveKind.ModPortrait => HostStrings.Get("import.portrait"),
+        DetectedArchiveKind.ModOverlay => HostStrings.Get("import.overlay"),
         DetectedArchiveKind.LegacyXnbMod => HostStrings.Get("import.xnb"),
         _ => HostStrings.Get("import.unknown")
     };
@@ -252,6 +259,9 @@ public static class ArchiveImportService
         "modfix" => DetectedArchiveKind.ModFix,
         "smapi" => DetectedArchiveKind.SmapiCore,
         "profile" => DetectedArchiveKind.ModProfile,
+        "mod_translation" => DetectedArchiveKind.ModTranslation,
+        "mod_portrait" => DetectedArchiveKind.ModPortrait,
+        "mod_overlay" => DetectedArchiveKind.ModOverlay,
         _ => DetectedArchiveKind.Unknown // "auto"
     };
 
@@ -262,8 +272,54 @@ public static class ArchiveImportService
         string? displayFileName = null)
     {
         var expected = ParseExpectedKind(expectedKindStr);
+        if (string.Equals(expectedKindStr, "mod_portrait", StringComparison.OrdinalIgnoreCase))
+        {
+            string? packName = PortraitureService.PeekPendingPortraitPackName();
+            var portraitRes = PortraitureService.ImportPortraitPackage(archiveFilePath, displayFileName, packName, onProgress);
+            return new ArchiveImportResult
+            {
+                DetectedKind = portraitRes.InstalledAsMod ? DetectedArchiveKind.Mod : DetectedArchiveKind.ModPortrait,
+                AutoRerouted = false,
+                ItemCount = portraitRes.ItemCount,
+                ConfigPreservedCount = portraitRes.ConfigPreservedCount,
+                TranslationReappliedCount = portraitRes.TranslationReappliedCount,
+                Detail = portraitRes.Detail
+            };
+        }
+
+        if (string.Equals(expectedKindStr, "mod_overlay", StringComparison.OrdinalIgnoreCase))
+        {
+            var directTarget = ModTranslationService.PeekPendingDirectOverlayTarget()
+                ?? throw new InvalidOperationException(HostStrings.Get("translation.expired"));
+            var scan = ModService.ScanInstalledMods(ensureDirectories: true);
+            var targetMod = scan.Mods
+                .Where(m => !m.Broken && m.UniqueId.Equals(directTarget.UniqueId, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(m => m.Enabled)
+                .FirstOrDefault()
+                ?? throw new InvalidOperationException(HostStrings.Get("translation.removed"));
+
+            var staged = ModTranslationService.StageTranslationPackage(
+                archiveFilePath,
+                displayFileName,
+                onExtractProgress: (done, total) =>
+                {
+                    int pct = total > 0 ? 28 + (int)Math.Round(Math.Min(1.0, (double)done / total) * 65.0) : 55;
+                    onProgress?.Invoke(HostStrings.Get("import.translation"), pct, done, total);
+                });
+            var applied = ModTranslationService.ApplyStagedTranslation(staged, targetMod, directTarget.TargetSubdir);
+            return new ArchiveImportResult
+            {
+                DetectedKind = DetectedArchiveKind.ModOverlay,
+                AutoRerouted = false,
+                ItemCount = applied.FileCount,
+                Detail = applied.TargetName
+            };
+        }
+
         onProgress?.Invoke(HostStrings.Get("import.detecting"), 26, 0, 0);
-        var detected = DetectArchiveKind(archiveFilePath, displayFileName);
+        var detected = string.Equals(expectedKindStr, "mod_translation", StringComparison.OrdinalIgnoreCase)
+            ? DetectedArchiveKind.ModTranslation
+            : DetectArchiveKind(archiveFilePath, displayFileName);
 
         if (detected == DetectedArchiveKind.LegacyXnbMod)
         {
@@ -354,7 +410,7 @@ public static class ArchiveImportService
             case DetectedArchiveKind.ModTranslation:
             {
                 onProgress?.Invoke(HostStrings.Get("import.validating"), 40, 0, 0);
-                var staged = ModTranslationService.StageTranslationPackage(
+                var stagedList = ModTranslationService.StageTranslationPackages(
                     archiveFilePath,
                     displayFileName,
                     (done, total) =>
@@ -365,45 +421,69 @@ public static class ArchiveImportService
 
                 onProgress?.Invoke(HostStrings.Get("import.matching"), 82, 0, 0);
                 var installedMods = ModService.ScanInstalledMods(ensureDirectories: true).Mods;
-                var (candidates, isHighConfidence) = ModTranslationService.MatchInstalledMods(staged, installedMods);
+                var appliedNames = new List<string>();
+                var pendingList = new List<PendingTranslationPromptDto>();
 
-                if (candidates.Count == 0)
+                try
                 {
-                    staged.Dispose();
-                    throw new InvalidOperationException(HostStrings.Get("import.installFirst"));
-                }
-
-                if (isHighConfidence)
-                {
-                    var top = candidates[0];
-                    var targetMod = installedMods
-                        .Where(m => !m.Broken && m.UniqueId.Equals(top.UniqueId, StringComparison.OrdinalIgnoreCase))
-                        .OrderByDescending(m => m.Enabled)
-                        .First();
-                    onProgress?.Invoke(HostStrings.Format("import.applying", top.DisplayName), 92, 0, 0);
-                    var applied = ModTranslationService.ApplyStagedTranslation(staged, targetMod);
-                    return new ArchiveImportResult
+                    for (int idx = 0; idx < stagedList.Count; idx++)
                     {
-                        DetectedKind = DetectedArchiveKind.ModTranslation,
-                        AutoRerouted = false,
-                        ItemCount = 1,
-                        Detail = $"「{applied.TargetName}」"
-                    };
+                        var staged = stagedList[idx];
+                        var (candidates, isHighConfidence) = ModTranslationService.MatchInstalledMods(staged, installedMods);
+                        if (candidates.Count == 0)
+                        {
+                            staged.Dispose();
+                            continue;
+                        }
+
+                        if (isHighConfidence)
+                        {
+                            var top = candidates[0];
+                            var targetMod = installedMods
+                                .Where(m => !m.Broken && m.UniqueId.Equals(top.UniqueId, StringComparison.OrdinalIgnoreCase))
+                                .OrderByDescending(m => m.Enabled)
+                                .First();
+                            int pct = stagedList.Count > 1
+                                ? 84 + (int)Math.Round(((idx + 1.0) / stagedList.Count) * 14.0)
+                                : 92;
+                            onProgress?.Invoke(HostStrings.Format("import.applying", top.DisplayName), pct, 0, 0);
+                            var applied = ModTranslationService.ApplyStagedTranslation(staged, targetMod);
+                            appliedNames.Add($"「{applied.TargetName}」");
+                        }
+                        else
+                        {
+                            string pendingId = ModTranslationService.RegisterPendingTranslation(staged);
+                            pendingList.Add(new PendingTranslationPromptDto
+                            {
+                                PendingId = pendingId,
+                                SourceName = staged.SourceName,
+                                FileCount = staged.RelativeFiles.Count,
+                                Candidates = candidates
+                            });
+                        }
+                    }
+                }
+                catch
+                {
+                    foreach (var remaining in stagedList)
+                        remaining.Dispose();
+                    throw;
                 }
 
-                string pendingId = ModTranslationService.RegisterPendingTranslation(staged);
+                if (appliedNames.Count == 0 && pendingList.Count == 0)
+                    throw new InvalidOperationException(HostStrings.Get("import.installFirst"));
+
                 return new ArchiveImportResult
                 {
                     DetectedKind = DetectedArchiveKind.ModTranslation,
                     AutoRerouted = false,
-                    ItemCount = 0,
-                    PendingTranslation = new PendingTranslationPromptDto
-                    {
-                        PendingId = pendingId,
-                        SourceName = staged.SourceName,
-                        FileCount = staged.RelativeFiles.Count,
-                        Candidates = candidates
-                    }
+                    ItemCount = appliedNames.Count,
+                    Detail = appliedNames.Count > 0
+                        ? string.Join(HostStrings.Get("import.separator"), appliedNames)
+                        : string.Empty,
+                    AppliedTranslations = appliedNames,
+                    PendingTranslation = pendingList.FirstOrDefault(),
+                    PendingTranslations = pendingList
                 };
             }
             case DetectedArchiveKind.Mod:

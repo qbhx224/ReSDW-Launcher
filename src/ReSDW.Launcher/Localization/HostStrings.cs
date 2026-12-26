@@ -13,7 +13,8 @@ public static class HostStrings
     private static readonly Dictionary<(string Field, string Source), string> RuleKeys =
         Tables[HostLanguage.ZhHans]
             .Where(pair => pair.Key.StartsWith("rule.", StringComparison.Ordinal))
-            .ToDictionary(pair => (pair.Key.Split('.')[1], pair.Value), pair => pair.Key);
+            .GroupBy(pair => (pair.Key.Split('.')[1], pair.Value))
+            .ToDictionary(group => group.Key, group => group.First().Key);
 
     internal static string? RuleKey(string field, string source) =>
         RuleKeys.GetValueOrDefault((field, source));
