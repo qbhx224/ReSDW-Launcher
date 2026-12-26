@@ -36,6 +36,7 @@ public static class OnlineRegistryService
 
     private static readonly object CacheLock = new();
     private static readonly SemaphoreSlim CompatUpdateGate = new(1, 1);
+    private static (string Path, string Sha256)? _pendingCompatRefresh;
     private static readonly TimeSpan RegistryFetchTimeout = TimeSpan.FromSeconds(10);
     private static JObject? _cachedRawRegistry;
     private static DateTime _cacheAtUtc = DateTime.MinValue;
@@ -101,6 +102,7 @@ public static class OnlineRegistryService
         settings.BetaPasscodeHash = hash;
         settings.Save();
         InvalidateCache();
+        ModCompatService.ResetCache();
 
         lock (CacheLock)
         {
@@ -126,6 +128,7 @@ public static class OnlineRegistryService
         settings.BetaPasscodeHash = "";
         settings.Save();
         InvalidateCache();
+        ModCompatService.ResetCache();
         PathsConfig.AppendLauncherLog("Exited beta update channel; switched back to stable.");
         return new
         {
@@ -398,7 +401,14 @@ public static class OnlineRegistryService
             compat["path"] is JValue { Value: string path } && path is ("compat/mod-compat.json" or "beta/compat/mod-compat.json") &&
             compat["sha256"] is JValue { Value: string { Length: 64 } hash } && hash.All(char.IsAsciiHexDigit))
         {
-            _ = Task.Run(() => RefreshModCompatAsync(path, hash));
+            if (forceRefresh)
+            {
+                try { await RefreshModCompatAsync(path, hash); } catch { }
+            }
+            else
+            {
+                _ = Task.Run(() => RefreshModCompatAsync(path, hash));
+            }
         }
 
         return BuildRegistryStatus(raw, usedMirror);
@@ -409,6 +419,7 @@ public static class OnlineRegistryService
         // Build SMAPI status
         bool smapiInstalled = SmapiCoreManager.IsInstalled;
         string installedSmapiVer = SmapiCoreManager.GetInstalledSmapiVersion();
+        int installedBuildCode = SmapiCoreManager.GetInstalledSmapiBuildCode();
         string registryChannel = string.Equals(raw["channel"]?.ToString(), "beta", StringComparison.OrdinalIgnoreCase)
             ? "beta"
             : "stable";
@@ -417,11 +428,14 @@ public static class OnlineRegistryService
         if (raw["smapi"] is JObject sm)
         {
             string remoteVer = sm["version"]?.ToString() ?? "";
+            int remoteBuildCode = sm["buildCode"]?.Value<int>() ?? 0;
             int coreCmp = SmapiCoreManager.CompareSemVer(remoteVer, installedSmapiVer);
             bool needsUpdate = smapiInstalled && !string.IsNullOrWhiteSpace(remoteVer) && (
-                coreCmp > 0 ||
-                (isBetaRegistry && coreCmp >= 0 && !string.Equals(remoteVer, installedSmapiVer, StringComparison.OrdinalIgnoreCase)) ||
-                (!isBetaRegistry && installedSmapiVer.Contains('-') && !remoteVer.Contains('-') && coreCmp >= 0)
+                (remoteBuildCode > 0 && installedBuildCode > 0)
+                    ? remoteBuildCode > installedBuildCode
+                    : (coreCmp > 0 ||
+                       (isBetaRegistry && coreCmp >= 0 && !string.Equals(remoteVer, installedSmapiVer, StringComparison.OrdinalIgnoreCase)) ||
+                       (!isBetaRegistry && installedSmapiVer.Contains('-') && !remoteVer.Contains('-') && coreCmp >= 0))
             );
             string status = !smapiInstalled
                 ? "not_installed"
@@ -761,32 +775,55 @@ public static class OnlineRegistryService
 
     private static async Task RefreshModCompatAsync(string path, string expectedSha256)
     {
-        if (!CompatUpdateGate.Wait(0))
+        lock (CacheLock)
+        {
+            _pendingCompatRefresh = (path, expectedSha256);
+        }
+
+        if (!await CompatUpdateGate.WaitAsync(0))
             return;
 
-        string? tempPath = null;
         try
         {
-            string cachePath = PathsConfig.ModCompatPath;
-            if (File.Exists(cachePath) && ComputeSha256Hex(cachePath).Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
-                return;
+            while (true)
+            {
+                (string Path, string Sha256)? next;
+                lock (CacheLock)
+                {
+                    next = _pendingCompatRefresh;
+                    _pendingCompatRefresh = null;
+                }
+                if (next is null)
+                    break;
 
-            Directory.CreateDirectory(PathsConfig.StagingDir);
-            tempPath = Path.Combine(PathsConfig.StagingDir, $"mod-compat-{Guid.NewGuid():N}.json");
-            await DownloadVerifiedAsync(path, expectedSha256, tempPath, onPercent: null);
-            byte[] bytes = await File.ReadAllBytesAsync(tempPath);
-            string json = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
-            if (!ModCompatService.TryUpdateCacheFromRemote(json, expectedSha256))
-                PathsConfig.AppendLauncherLog("Compatibility catalog update was rejected.");
-        }
-        catch (Exception ex)
-        {
-            PathsConfig.AppendLauncherLog($"Compatibility catalog update failed: {ex.Message}");
+                string? tempPath = null;
+                try
+                {
+                    string cachePath = PathsConfig.ModCompatPath;
+                    if (File.Exists(cachePath) && ComputeSha256Hex(cachePath).Equals(next.Value.Sha256, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    Directory.CreateDirectory(PathsConfig.StagingDir);
+                    tempPath = Path.Combine(PathsConfig.StagingDir, $"mod-compat-{Guid.NewGuid():N}.json");
+                    await DownloadVerifiedAsync(next.Value.Path, next.Value.Sha256, tempPath, onPercent: null);
+                    byte[] bytes = await File.ReadAllBytesAsync(tempPath);
+                    string json = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
+                    if (!ModCompatService.TryUpdateCacheFromRemote(json, next.Value.Sha256))
+                        PathsConfig.AppendLauncherLog("Compatibility catalog update was rejected.");
+                }
+                catch (Exception ex)
+                {
+                    PathsConfig.AppendLauncherLog($"Compatibility catalog update failed: {ex.Message}");
+                }
+                finally
+                {
+                    if (tempPath is not null)
+                        AtomicFile.TryDeleteFile(tempPath);
+                }
+            }
         }
         finally
         {
-            if (tempPath is not null)
-                AtomicFile.TryDeleteFile(tempPath);
             CompatUpdateGate.Release();
         }
     }

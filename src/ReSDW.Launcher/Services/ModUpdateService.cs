@@ -566,7 +566,7 @@ public static class ModUpdateService
         if (string.IsNullOrWhiteSpace(uniqueId)) return;
         lock (CacheLock)
         {
-            var cur = GetCachedUpdates();
+            var cur = ReadCache();
             if (cur != null && cur.Updates.Remove(uniqueId.Trim()))
                 WriteCache(cur);
         }

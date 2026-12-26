@@ -11,7 +11,6 @@ class StartPage extends StatelessWidget {
   final List<ModItem> mods;
   final ModProfilesState profiles;
   final ModUpdateCheckResult? modUpdates;
-  final bool checkingModUpdates;
   final bool visible;
   final bool remoteCoopEnabled;
   final bool launching;
@@ -27,7 +26,6 @@ class StartPage extends StatelessWidget {
     required this.mods,
     this.profiles = const ModProfilesState(),
     this.modUpdates,
-    this.checkingModUpdates = false,
     this.visible = true,
     this.remoteCoopEnabled = false,
     required this.launching,
@@ -58,7 +56,8 @@ class StartPage extends StatelessWidget {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final isTablet = Responsive.isTablet(context);
     final hPad = Responsive.hPad(context);
-    const headerContentHeight = 82.0;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final headerContentHeight = 82.0 + (textScale - 1.0) * 50.0;
 
     final subtitle = status == null
         ? context.l10n.checkingGame
@@ -232,9 +231,8 @@ class StartPage extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            height: 56,
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: double.infinity, minHeight: 56),
             child: FilledButton.icon(
               onPressed: (!ready || launching)
                   ? null

@@ -280,7 +280,8 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final isTablet = Responsive.isTablet(context);
     final hPad = Responsive.hPad(context);
-    const headerContentHeight = 82.0;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final headerContentHeight = 82.0 + (textScale - 1.0) * 50.0;
 
     return Stack(
       children: [

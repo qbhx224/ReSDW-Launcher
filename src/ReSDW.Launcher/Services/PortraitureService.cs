@@ -14,13 +14,10 @@ namespace ReSDW.Launcher.Services;
 public static class PortraitureService
 {
     public const string PortraitureUniqueId = "Platonymous.Portraiture";
-    public const string PortraitureNexusUrl = "https://www.nexusmods.com/stardewvalley/mods/999?tab=files";
 
     private static readonly object PendingLock = new();
     private static string? _pendingPackName;
     private static DateTime _pendingExpiresAtUtc = DateTime.MinValue;
-
-    public sealed record PortraitPackInfo(string Name, int ImageCount);
 
     public sealed record PortraitImportResult(bool InstalledAsMod, int ItemCount, string Detail, int ConfigPreservedCount = 0, int TranslationReappliedCount = 0);
 

@@ -335,23 +335,25 @@ class _LandscapeKeyEditorPageState extends State<_LandscapeKeyEditorPage> with L
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  presetName,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
+                            Flexible(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AutoMarqueeText(
+                                    presetName,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  l10n.dragToMoveTapToEdit,
-                                  style: TextStyle(color: Colors.white70, fontSize: 10.5),
-                                ),
-                              ],
+                                  AutoMarqueeText(
+                                    l10n.dragToMoveTapToEdit,
+                                    style: const TextStyle(color: Colors.white70, fontSize: 10.5),
+                                  ),
+                                ],
+                              ),
                             ),
                             const SizedBox(width: 14),
                             FilledButton.tonalIcon(

@@ -58,9 +58,9 @@ class _AppearanceSubPageState extends State<_AppearanceSubPage> with LocalizedSt
           SegmentedButton<String>(
             showSelectedIcon: false,
             segments: [
-              ButtonSegment(value: 'system', label: Text(l10n.systemMode), icon: Icon(Icons.brightness_auto_rounded, size: 17)),
-              ButtonSegment(value: 'light', label: Text(l10n.light), icon: Icon(Icons.light_mode_outlined, size: 17)),
-              ButtonSegment(value: 'dark', label: Text(l10n.dark), icon: Icon(Icons.dark_mode_outlined, size: 17)),
+              ButtonSegment(value: 'system', label: AutoMarqueeText(l10n.systemMode), icon: const Icon(Icons.brightness_auto_rounded, size: 17)),
+              ButtonSegment(value: 'light', label: AutoMarqueeText(l10n.light), icon: const Icon(Icons.light_mode_outlined, size: 17)),
+              ButtonSegment(value: 'dark', label: AutoMarqueeText(l10n.dark), icon: const Icon(Icons.dark_mode_outlined, size: 17)),
             ],
             selected: {_s.darkMode},
             onSelectionChanged: (set) => _update((s) => s.copyWith(darkMode: set.first)),

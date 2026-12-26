@@ -178,7 +178,7 @@ public static class ModTranslationService
             }
 
             if (restored.Count == 0)
-                return 0;
+                return restoredPortraits;
 
             WriteInlineMeta(targetModDir, new InlineTranslationMeta
             {
@@ -884,18 +884,6 @@ public static class ModTranslationService
             string? effectiveSubdir = string.IsNullOrWhiteSpace(targetSubdir)
                 ? null
                 : targetSubdir.Trim().Replace('\\', '/').Trim('/');
-
-            // Smart Portraiture auto-nesting: if user imports bare *.png HD portraits into Portraiture (or a mod with a Portraits/ folder)
-            // without specifying a subdir, nest them under Portraits/<packName>/ instead of dumping at mod root.
-            if (effectiveSubdir == null
-                && pkg.RelativeFiles.Count > 0
-                && pkg.RelativeFiles.All(r => !r.Contains('/') && r.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
-                && (targetMod.UniqueId.Equals("Platonymous.Portraiture", StringComparison.OrdinalIgnoreCase)
-                    || Directory.Exists(Path.Combine(targetMod.FolderPath, "Portraits"))))
-            {
-                string folderHint = PortraitureService.SanitizePackName(Path.GetFileNameWithoutExtension(pkg.SourceName));
-                effectiveSubdir = $"Portraits/{folderHint}";
-            }
 
             string destBaseDir = string.IsNullOrEmpty(effectiveSubdir)
                 ? targetMod.FolderPath

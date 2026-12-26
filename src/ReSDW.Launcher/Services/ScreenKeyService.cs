@@ -1114,14 +1114,18 @@ public static class ScreenKeyService
 
         var cleanKeys = keys
             .Select(k => (k ?? "").Trim())
-            .Where(k => !string.IsNullOrEmpty(k) && !string.Equals(k, "SMAPI_COMMAND", StringComparison.OrdinalIgnoreCase))
+            .Where(k => !string.IsNullOrEmpty(k)
+                && !string.Equals(k, "SMAPI_COMMAND", StringComparison.OrdinalIgnoreCase)
+                && IsValidSButton(k))
             .ToList();
         if (cleanKeys.Count == 0)
             return new { synced = false, reason = "invalid_args" };
 
         var scan = ModService.ScanMods();
-        var mod = scan.Mods.FirstOrDefault(m =>
-            !m.Broken && string.Equals(m.UniqueId, modId, StringComparison.OrdinalIgnoreCase));
+        var mod = scan.Mods
+            .Where(m => !m.Broken && string.Equals(m.UniqueId, modId, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(m => m.Enabled)
+            .FirstOrDefault();
         if (mod == null || string.IsNullOrWhiteSpace(mod.FolderPath))
             return new { synced = false, reason = "mod_not_found" };
 
@@ -1196,6 +1200,30 @@ public static class ScreenKeyService
         string existing = target.Value.ToString();
         string newCombo = string.Join(" + ", keys);
         updatedValue = MergeHotkeyString(existing, newCombo);
+
+        // Prefer targeted in-place replacement when the property name appears once,
+        // preserving author comments (// or /* */) in SMAPI config.json files.
+        string leafName = target.Name;
+        var inPlaceRegex = new System.Text.RegularExpressions.Regex(
+            $"(\"{System.Text.RegularExpressions.Regex.Escape(leafName)}\"\\s*:\\s*)\"((?:[^\"\\\\]|\\\\.)*)\"",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        var matchesInRaw = inPlaceRegex.Matches(jsonText);
+        if (matchesInRaw.Count == 1)
+        {
+            string escapedNew = JsonConvert.ToString(updatedValue);
+            updatedJson = inPlaceRegex.Replace(jsonText, m => m.Groups[1].Value + escapedNew, 1);
+            try
+            {
+                _ = JObject.Parse(updatedJson, new JsonLoadSettings { CommentHandling = CommentHandling.Ignore });
+                reason = "ok";
+                return true;
+            }
+            catch
+            {
+                // Fall back to standard JObject serialization below
+            }
+        }
+
         target.Value = updatedValue;
         updatedJson = root.ToString(Formatting.Indented);
         reason = "ok";

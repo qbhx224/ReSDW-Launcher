@@ -236,7 +236,6 @@
   "enableDependency": "Enable {dep}",
   "alias": "Alias",
   "configure": "Configure",
-  "importOverlay": "Overlay",
   "importOverlayTitle": "Import resources into \"{name}\"",
   "@importOverlayTitle": { "placeholders": { "name": { "type": "String" } } },
   "importOverlayHint": "Supports image translations, HD portraits, or overlay files (.zip / .7z / .rar / .png / .json). Matching files are overwritten and preserved across mod upgrades.",
@@ -834,7 +833,6 @@
   "inAppUpdatesTitle": "In-app updates",
   "inAppUpdatesNotes": "Check three sources, read release notes and verify downloads before installing updates.",
   "betaRequirements": "Requires 64-bit (ARM64) Android 9 or later with Stardew Valley 1.6.15.3 or later installed.",
-  "betaBackupNote": "This is a limited beta. Back up important saves before testing.",
   "noLocalNotes": "No local release notes. Check for updates to fetch the latest notes.",
   "betaDate": "Beta · {date}",
   "limitedBeta": "Beta",
@@ -1087,6 +1085,7 @@
   "portraitSheetDesc": "Extracts cleanly into Portraiture/Portraits/<pack>/ (press P in-game to cycle styles). Standard CP content packs install as regular mods.",
   "portraitMissingTitle": "Portraiture not installed",
   "portraitMissingBody": "Loose HD portrait packs require the Portraiture mod (Nexus #999). Install it first, then return here to organize multiple portrait sets.",
+  "portraitDisabledWarning": "Portraiture is currently disabled. Enable it in the Mods list after importing so your portraits load in game.",
   "portraitDownloadAction": "Download Portraiture",
   "portraitPackNameLabel": "Portrait set name (optional)",
   "portraitPackNameHint": "Leave blank to infer from archive or folder name",
@@ -1106,5 +1105,13 @@
   "v101Beta4BundleTitle": "Multi-Mod Translation Bundles & UI Fixes",
   "v101Beta4BundleNotes": "Automatically splits multi-component translation archives (such as SVE) and applies each sub-pack to its matching mod's i18n folder; fixed the Home issue banner mislabeling incompatible or patch-needed mods as duplicates; expanding a mod card now collapses the previously expanded card.",
   "v101Beta4PluginsTitle": "Wear More Rings & Custom Backpack Support",
-  "v101Beta4PluginsNotes": "Updated compatibility rules for WearMoreRingsFix (supporting original PC Wear More Rings) and the new Beta plugin CustomBackpackFix (supporting Custom Backpack Framework and packs such as Pack Collection)."
+  "v101Beta4PluginsNotes": "Updated compatibility rules for WearMoreRingsFix (supporting original PC Wear More Rings) and the new Beta plugin CustomBackpackFix (supporting Custom Backpack Framework and packs such as Pack Collection).",
+  "v101BrowserTitle": "Built-in Mod Browser & One-Tap Install",
+  "v101BrowserNotes": "Added a built-in Nexus Mods browser with quick mod-ID jump, automatic archive download interception, and one-tap install that preserves existing mod configs.",
+  "v101ImportTitle": "Categorized Import, Portrait Manager & Bundle Splitting",
+  "v101ImportNotes": "Redesigned import into Mod / Translation / HD Portraits / Resource Overlay flows; added a dedicated Portraiture pack manager; automatically splits multi-component translation bundles (such as SVE) into matching i18n folders.",
+  "v101PluginsTitle": "SMAPI 4.5.2.6 & 22 Compatibility Plugins",
+  "v101PluginsNotes": "Upgraded SMAPI to 4.5.2.6 (PC 1.6 menu shims, OGG music streaming, bounded 45s texture cache, structured startup metrics, and trimmed core archive); promoted WearMoreRingsFix, CustomBackpackFix, and CustomMuseumFrameworkFix to stable, and fixed CJB trash-can and multiplayer local-mod detection bugs.",
+  "v101PolishTitle": "Font Scaling, New Loading Dashboard & Polish",
+  "v101PolishNotes": "Added a 0.8x–2.0x global font scale slider, global AutoMarqueeText, and large-font layout fixes; revamped the theme-aware native loading dashboard; added comment-preserving config.json hotkey sync and Mod-page pull-to-refresh compat sync."
 }

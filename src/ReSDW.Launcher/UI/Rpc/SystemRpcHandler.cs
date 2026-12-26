@@ -679,7 +679,10 @@ public sealed class SystemRpcHandler
                             }
                         }
 
-                        var kind = totalFiles > 1
+                        bool skipKindProbe = string.Equals(importKind, "mod_portrait", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(importKind, "mod_overlay", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(importKind, "mod_translation", StringComparison.OrdinalIgnoreCase);
+                        var kind = totalFiles > 1 && !skipKindProbe
                             ? ArchiveImportService.DetectArchiveKind(tempFile, shortName)
                             : DetectedArchiveKind.Unknown;
                         stagedFiles.Add((tempFile, shortName, kind));

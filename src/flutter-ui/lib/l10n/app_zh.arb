@@ -892,7 +892,6 @@
   },
   "alias": "别名",
   "configure": "编辑配置",
-  "importOverlay": "覆盖资源",
   "importOverlayTitle": "导入资源到「{name}」",
   "@importOverlayTitle": { "placeholders": { "name": { "type": "String" } } },
   "importOverlayHint": "支持图片汉化包、高清头像或覆盖文件（.zip / .7z / .rar / .png / .json），同名文件将自动覆盖并在升级此模组时保留。",
@@ -2392,7 +2391,6 @@
   "inAppUpdatesTitle": "应用内检查更新",
   "inAppUpdatesNotes": "支持三线路检测新版本、查看更新日志并在应用内校验下载覆盖安装。",
   "betaRequirements": "仅支持 64 位（ARM64）Android 9 及以上设备，需先在手机上安装《星露谷物语》1.6.15.3 及以上版本。",
-  "betaBackupNote": "当前为小规模测试版，建议测试前先给重要存档做一次备份。",
   "noLocalNotes": "当前版本暂无本地更新日志，可点击「检查更新」联网获取最新说明。",
   "betaDate": "测试版 · {date}",
   "@betaDate": {
@@ -2916,6 +2914,7 @@
   "portraitSheetDesc": "自动归档至 Portraiture/Portraits/<套系名>/，游戏内按 P 键切换画风；若所选包为标准 CP 内容包会自动按 Mod 安装。",
   "portraitMissingTitle": "尚未安装 Portraiture 前置",
   "portraitMissingBody": "导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。",
+  "portraitDisabledWarning": "检测到 Portraiture 当前处于禁用状态，导入后请在模组列表中启用它才能在游戏中生效。",
   "portraitDownloadAction": "前往下载 Portraiture",
   "portraitPackNameLabel": "肖像套系名称（选填）",
   "portraitPackNameHint": "留空将自动按压缩包或目录名归档",
@@ -2963,5 +2962,13 @@
   "v101Beta4BundleTitle": "多组件合集汉化与主页提示修复",
   "v101Beta4BundleNotes": "支持自动识别并拆分 SVE 等多组件合集汉化包，逐一匹配写入对应 Mod 的 i18n 目录；修复主页异常提醒将不兼容或缺失补丁的 Mod 误报为重复安装的问题；Mod 页展开新详情面板时自动收回前一个面板。",
   "v101Beta4PluginsTitle": "更多戒指与自定义背包框架适配",
-  "v101Beta4PluginsNotes": "兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。"
+  "v101Beta4PluginsNotes": "兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。",
+  "v101BrowserTitle": "内置在线 Mod 浏览器与一键安装",
+  "v101BrowserNotes": "新增内置 Nexus Mods 浏览器，支持输入 Nexus 尾号直达 Mod 页、自动拦截下载压缩包并保留原有配置一键安装，同时优化网络异常提示。",
+  "v101ImportTitle": "分类导入、高清肖像专管与合集汉化拆分",
+  "v101ImportNotes": "安装入口重构为 Mod / 汉化 / 高清肖像 / 资源覆盖四分类；内置 Portraiture 高清肖像包专管与禁用提醒；自动拆分 SVE 等多组件合集汉化包并精准写入各 Mod 的 i18n 目录。",
+  "v101PluginsTitle": "SMAPI 4.5.2.6 与 22 项兼容性补丁",
+  "v101PluginsNotes": "SMAPI 升级至 4.5.2.6（菜单垫片、音乐流式解码、45 秒有界贴图缓存、结构化进度上报与精简核心包）；正式上线 WearMoreRingsFix（兼容原版 PC 更多戒指）、CustomBackpackFix（扩展背包分页）与 CustomMuseumFrameworkFix，并修复 CJB 垃圾桶冲突与多人联机本地 Mod 识别异常。",
+  "v101PolishTitle": "大字体调节、新版启动看板与全面打磨",
+  "v101PolishNotes": "新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。"
 }

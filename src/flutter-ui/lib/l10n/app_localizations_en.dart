@@ -966,9 +966,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get configure => 'Configure';
 
   @override
-  String get importOverlay => 'Overlay';
-
-  @override
   String importOverlayTitle(String name) {
     return 'Import resources into \"$name\"';
   }
@@ -3151,10 +3148,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Requires 64-bit (ARM64) Android 9 or later with Stardew Valley 1.6.15.3 or later installed.';
 
   @override
-  String get betaBackupNote =>
-      'This is a limited beta. Back up important saves before testing.';
-
-  @override
   String get noLocalNotes =>
       'No local release notes. Check for updates to fetch the latest notes.';
 
@@ -4065,6 +4058,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Loose HD portrait packs require the Portraiture mod (Nexus #999). Install it first, then return here to organize multiple portrait sets.';
 
   @override
+  String get portraitDisabledWarning =>
+      'Portraiture is currently disabled. Enable it in the Mods list after importing so your portraits load in game.';
+
+  @override
   String get portraitDownloadAction => 'Download Portraiture';
 
   @override
@@ -4140,4 +4137,33 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get v101Beta4PluginsNotes =>
       'Updated compatibility rules for WearMoreRingsFix (supporting original PC Wear More Rings) and the new Beta plugin CustomBackpackFix (supporting Custom Backpack Framework and packs such as Pack Collection).';
+
+  @override
+  String get v101BrowserTitle => 'Built-in Mod Browser & One-Tap Install';
+
+  @override
+  String get v101BrowserNotes =>
+      'Added a built-in Nexus Mods browser with quick mod-ID jump, automatic archive download interception, and one-tap install that preserves existing mod configs.';
+
+  @override
+  String get v101ImportTitle =>
+      'Categorized Import, Portrait Manager & Bundle Splitting';
+
+  @override
+  String get v101ImportNotes =>
+      'Redesigned import into Mod / Translation / HD Portraits / Resource Overlay flows; added a dedicated Portraiture pack manager; automatically splits multi-component translation bundles (such as SVE) into matching i18n folders.';
+
+  @override
+  String get v101PluginsTitle => 'SMAPI 4.5.2.6 & 22 Compatibility Plugins';
+
+  @override
+  String get v101PluginsNotes =>
+      'Upgraded SMAPI to 4.5.2.6 (PC 1.6 menu shims, OGG music streaming, bounded 45s texture cache, structured startup metrics, and trimmed core archive); promoted WearMoreRingsFix, CustomBackpackFix, and CustomMuseumFrameworkFix to stable, and fixed CJB trash-can and multiplayer local-mod detection bugs.';
+
+  @override
+  String get v101PolishTitle => 'Font Scaling, New Loading Dashboard & Polish';
+
+  @override
+  String get v101PolishNotes =>
+      'Added a 0.8x–2.0x global font scale slider, global AutoMarqueeText, and large-font layout fixes; revamped the theme-aware native loading dashboard; added comment-preserving config.json hotkey sync and Mod-page pull-to-refresh compat sync.';
 }

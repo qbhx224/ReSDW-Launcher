@@ -9,8 +9,8 @@ const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224/ReSDW-Launcher';
 const String kAlipayDonateQrUrl = 'https://qr.alipay.com/fkx16197prisiqogiooyhf9';
 
-const String kCurrentReleaseVersion = '1.0.1-beta.4';
-const String kCurrentReleaseDate = '2026-12-26';
+const String kCurrentReleaseVersion = '1.0.1';
+const String kCurrentReleaseDate = '2026-12-27';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -36,6 +36,29 @@ class ReleaseChangelogEntry {
 }
 
 List<ReleaseChangelogEntry> _releaseChangelogs(AppLocalizations l10n) => [
+  ReleaseChangelogEntry(
+    version: '1.0.1',
+    date: '2026-12-27',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v101BrowserTitle,
+        detail: l10n.v101BrowserNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101ImportTitle,
+        detail: l10n.v101ImportNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101PluginsTitle,
+        detail: l10n.v101PluginsNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v101PolishTitle,
+        detail: l10n.v101PolishNotes,
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '1.0.1-beta.4',
     date: '2026-12-26',
@@ -380,6 +403,8 @@ ReleaseChangelogEntry resolveReleaseChangelog({
     }
   }
 
+  if (localMatch != null) return localMatch;
+
   if (onlineInfo != null && onlineInfo.changelog.trim().isNotEmpty) {
     final onlineVer = onlineInfo.version.trim();
     final sameVersion =
@@ -394,9 +419,7 @@ ReleaseChangelogEntry resolveReleaseChangelog({
           .map((line) => ReleaseChangelogItem(detail: line))
           .toList(growable: false);
       if (parsedItems.isNotEmpty) {
-        final date = onlineInfo.publishedAt.trim().isNotEmpty
-            ? onlineInfo.publishedAt.trim()
-            : (localMatch?.date ?? '');
+        final date = onlineInfo.publishedAt.trim();
         return ReleaseChangelogEntry(
           version: normalizedVersion,
           date: date,
@@ -406,8 +429,6 @@ ReleaseChangelogEntry resolveReleaseChangelog({
       }
     }
   }
-
-  if (localMatch != null) return localMatch;
 
   return ReleaseChangelogEntry(
     version: normalizedVersion,
@@ -748,6 +769,22 @@ class _LauncherUpdateDialogState extends State<_LauncherUpdateDialog> with Local
                       ),
                     ),
                   ),
+                  if (info.version.toLowerCase().contains('beta'))
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: cs.tertiaryContainer,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'BETA',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onTertiaryContainer,
+                        ),
+                      ),
+                    ),
                   if (metaParts.isNotEmpty)
                     Text(
                       metaParts.join(' · '),

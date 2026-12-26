@@ -195,6 +195,48 @@ public static class SmapiCoreManager
         }
     }
 
+    private static (long Length, DateTime LastWriteTimeUtc, int BuildCode)? _cachedBuildCode;
+
+    public static int GetInstalledSmapiBuildCode()
+    {
+        lock (VersionLock)
+        {
+            try
+            {
+                var dll = new FileInfo(PathsConfig.SmapiDllPath);
+                if (!dll.Exists)
+                {
+                    _cachedBuildCode = null;
+                    return 0;
+                }
+
+                long length = dll.Length;
+                DateTime lastWrite = dll.LastWriteTimeUtc;
+                if (_cachedBuildCode is { } cached && cached.Length == length && cached.LastWriteTimeUtc == lastWrite)
+                    return cached.BuildCode;
+
+                int code = ReadSmapiBuildCode(dll.FullName);
+                _cachedBuildCode = (length, lastWrite, code);
+                return code;
+            }
+            catch
+            {
+                _cachedBuildCode = null;
+                return 0;
+            }
+        }
+    }
+
+    private static int ReadSmapiBuildCode(string dllPath)
+    {
+        using var asm = AssemblyDefinition.ReadAssembly(dllPath);
+        var early = asm.MainModule.Types.FirstOrDefault(t => t.FullName == "StardewModdingAPI.EarlyConstants");
+        var field = early?.Fields.FirstOrDefault(f => f.Name == "AndroidBuildCode");
+        if (field?.Constant is int intCode && intCode > 0)
+            return intCode;
+        return 0;
+    }
+
     private static string ReadSmapiVersion(string dllPath)
     {
         using var asm = AssemblyDefinition.ReadAssembly(dllPath);

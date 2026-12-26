@@ -157,6 +157,7 @@ class _PortraitureSheetState extends State<_PortraitureSheet> with LocalizedStat
   final TextEditingController _packNameCtrl = TextEditingController();
   bool _loading = true;
   bool _installed = false;
+  bool _enabled = true;
   List<({String name, int imageCount})> _packs = const [];
 
   @override
@@ -177,6 +178,7 @@ class _PortraitureSheetState extends State<_PortraitureSheet> with LocalizedStat
       if (!mounted) return;
       setState(() {
         _installed = status.installed;
+        _enabled = status.enabled;
         _packs = status.packs;
         _loading = false;
       });
@@ -211,11 +213,10 @@ class _PortraitureSheetState extends State<_PortraitureSheet> with LocalizedStat
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(18, 2, 18, 20 + bottomInset),
+        padding: EdgeInsets.fromLTRB(18, 2, 18, sheetBottomPadding(context, extra: 18)),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -223,7 +224,7 @@ class _PortraitureSheetState extends State<_PortraitureSheet> with LocalizedStat
             children: [
               Text(
                 l10n.importOptionPortraitTitle,
-                style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               Text(
@@ -265,6 +266,28 @@ class _PortraitureSheetState extends State<_PortraitureSheet> with LocalizedStat
                   ),
                 ),
               ] else ...[
+                if (!_enabled) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: cs.errorContainer.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline_rounded, size: 18, color: cs.onErrorContainer),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.portraitDisabledWarning,
+                            style: TextStyle(fontSize: 12, color: cs.onErrorContainer, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 TextField(
                   controller: _packNameCtrl,
                   textInputAction: TextInputAction.done,
@@ -344,7 +367,14 @@ class _TargetModPickerSheet extends StatefulWidget {
 }
 
 class _TargetModPickerSheetState extends State<_TargetModPickerSheet> with LocalizedState<_TargetModPickerSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -364,60 +394,65 @@ class _TargetModPickerSheetState extends State<_TargetModPickerSheet> with Local
       maxChildSize: 0.92,
       expand: false,
       builder: (context, scrollCtrl) {
-        return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(l10n.pickOverlayTargetTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 10),
-                    TextField(
-                      onChanged: (v) => setState(() => _query = v),
-                      style: const TextStyle(fontSize: 13.5),
-                      decoration: InputDecoration(
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: sheetBottomPadding(context, extra: 8)),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.pickOverlayTargetTitle, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 10),
+                      LauncherSearchField(
+                        controller: _searchCtrl,
                         hintText: l10n.modSearchHint,
-                        prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                        isDense: true,
-                        filled: true,
-                        fillColor: cs.surfaceContainerHigh,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none,
+                        onChanged: (v) => setState(() => _query = v),
+                        onCleared: () => setState(() => _query = ''),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: candidates.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              l10n.noMatchingMods,
+                              style: TextStyle(fontSize: 13.5, color: cs.onSurfaceVariant),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          controller: scrollCtrl,
+                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                          itemCount: candidates.length,
+                          itemBuilder: (_, i) {
+                            final mod = candidates[i];
+                            return ListTile(
+                              dense: true,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              title: AutoMarqueeText(
+                                widget.displayName(mod),
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: AutoMarqueeText(
+                                mod.uniqueId,
+                                style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                              ),
+                              trailing: Icon(Icons.chevron_right_rounded, size: 19, color: cs.onSurfaceVariant),
+                              onTap: () => Navigator.pop(context, mod),
+                            );
+                          },
                         ),
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  controller: scrollCtrl,
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 20),
-                  itemCount: candidates.length,
-                  itemBuilder: (_, i) {
-                    final mod = candidates[i];
-                    return ListTile(
-                      dense: true,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      title: AutoMarqueeText(
-                        widget.displayName(mod),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: AutoMarqueeText(
-                        mod.uniqueId,
-                        style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-                      ),
-                      trailing: Icon(Icons.chevron_right_rounded, size: 19, color: cs.onSurfaceVariant),
-                      onTap: () => Navigator.pop(context, mod),
-                    );
-                  },
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
       },

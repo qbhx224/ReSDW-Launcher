@@ -246,6 +246,8 @@ public static class ArchiveImportService
         DetectedArchiveKind.SmapiCore => HostStrings.Get("import.core"),
         DetectedArchiveKind.ModProfile => HostStrings.Get("import.profile"),
         DetectedArchiveKind.ModTranslation => HostStrings.Get("import.translation"),
+        DetectedArchiveKind.ModPortrait => HostStrings.Get("import.portrait"),
+        DetectedArchiveKind.ModOverlay => HostStrings.Get("import.overlay"),
         DetectedArchiveKind.LegacyXnbMod => HostStrings.Get("import.xnb"),
         _ => HostStrings.Get("import.unknown")
     };
@@ -257,6 +259,9 @@ public static class ArchiveImportService
         "modfix" => DetectedArchiveKind.ModFix,
         "smapi" => DetectedArchiveKind.SmapiCore,
         "profile" => DetectedArchiveKind.ModProfile,
+        "mod_translation" => DetectedArchiveKind.ModTranslation,
+        "mod_portrait" => DetectedArchiveKind.ModPortrait,
+        "mod_overlay" => DetectedArchiveKind.ModOverlay,
         _ => DetectedArchiveKind.Unknown // "auto"
     };
 

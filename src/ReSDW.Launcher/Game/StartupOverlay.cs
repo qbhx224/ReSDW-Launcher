@@ -188,8 +188,56 @@ public sealed class StartupOverlay
         _consoleFlushRunnable = null;
     }
 
+    private sealed record OverlayPalette(
+        string BgTop,
+        string BgBottom,
+        string CardBg,
+        string CardBorder,
+        string ConsoleBg,
+        string ConsoleBorder,
+        string Accent,
+        string AccentEnd,
+        string AccentPillBg,
+        string AccentPillBorder,
+        string VersionPillBg,
+        string VersionPillText,
+        string VersionPillBorder);
+
+    private OverlayPalette _palette = null!;
+
+    private static OverlayPalette ResolvePalette()
+    {
+        string theme = "bay";
+        try { theme = Services.LauncherSettings.Load().Theme ?? "bay"; } catch { }
+        return theme.ToLowerInvariant() switch
+        {
+            "lava" => new OverlayPalette(
+                BgTop: "#140F0E", BgBottom: "#1E1614",
+                CardBg: "#241A18", CardBorder: "#44302A",
+                ConsoleBg: "#130E0D", ConsoleBorder: "#362622",
+                Accent: "#FFB59D", AccentEnd: "#F58B5B",
+                AccentPillBg: "#38221A", AccentPillBorder: "#663B2C",
+                VersionPillBg: "#2E1E19", VersionPillText: "#FFD2C2", VersionPillBorder: "#4F342C"),
+            "md3" => new OverlayPalette(
+                BgTop: "#110F18", BgBottom: "#1A1726",
+                CardBg: "#201C2E", CardBorder: "#3B3454",
+                ConsoleBg: "#100E17", ConsoleBorder: "#2E2842",
+                Accent: "#D0BCFF", AccentEnd: "#A98CFA",
+                AccentPillBg: "#2B2242", AccentPillBorder: "#53447A",
+                VersionPillBg: "#241E36", VersionPillText: "#EADDFF", VersionPillBorder: "#443963"),
+            _ => new OverlayPalette(
+                BgTop: "#0E131A", BgBottom: "#151D28",
+                CardBg: "#1A222E", CardBorder: "#2D3C4E",
+                ConsoleBg: "#0D1219", ConsoleBorder: "#243140",
+                Accent: "#94CCFF", AccentEnd: "#5AA9FA",
+                AccentPillBg: "#13293D", AccentPillBorder: "#264D73",
+                VersionPillBg: "#162638", VersionPillText: "#CDE5FF", VersionPillBorder: "#2A435E")
+        };
+    }
+
     private void BuildUi()
     {
+        _palette = ResolvePalette();
         bool isLandscape = _activity.Resources?.DisplayMetrics is { } dm && dm.WidthPixels >= dm.HeightPixels;
 
         _overlay = new FrameLayout(_activity)
@@ -199,7 +247,7 @@ public sealed class StartupOverlay
         };
         var bg = new GradientDrawable(
             GradientDrawable.Orientation.TopBottom,
-            [Color.ParseColor("#0B101D").ToArgb(), Color.ParseColor("#131C30").ToArgb()]);
+            [Color.ParseColor(_palette.BgTop).ToArgb(), Color.ParseColor(_palette.BgBottom).ToArgb()]);
         _overlay.Background = bg;
 
         _safeRoot = new LinearLayout(_activity)
@@ -239,10 +287,13 @@ public sealed class StartupOverlay
         header.AddView(brand, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent, 1f));
 
         string smapiVer = Core.SmapiCoreManager.GetInstalledSmapiVersion();
+        string gameVer = Core.StardewApkTool.CurrentVersionString;
+        if (string.IsNullOrWhiteSpace(gameVer))
+            gameVer = Core.StardewApkTool.MinSupportedVersion.ToString();
         string versionLabel = string.IsNullOrEmpty(smapiVer)
-            ? "SMAPI · SDV 1.6.15.3"
-            : $"SMAPI {smapiVer} · SDV 1.6.15.3";
-        var versionPill = CreatePill(versionLabel, "#1A253D", "#93C5FD", "#2A3A5B", 11f);
+            ? $"SMAPI · SDV {gameVer}"
+            : $"SMAPI {smapiVer} · SDV {gameVer}";
+        var versionPill = CreatePill(versionLabel, _palette.VersionPillBg, _palette.VersionPillText, _palette.VersionPillBorder, 11f);
         header.AddView(versionPill);
 
         var headerLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
@@ -287,12 +338,12 @@ public sealed class StartupOverlay
         var card = new LinearLayout(_activity)
         {
             Orientation = Orientation.Vertical,
-            Background = CreateCardDrawable("#162035", "#2A3A5B", 18)
+            Background = CreateCardDrawable(_palette.CardBg, _palette.CardBorder, 18)
         };
         card.SetPadding(Dp(18), Dp(16), Dp(18), Dp(16));
 
         // Phase pill
-        _phaseBadge = CreatePill($"●  {HostStrings.Get("launch.phasePreparing")}", "#2A2214", "#F5B74B", "#4A3A1E", 11.5f);
+        _phaseBadge = CreatePill($"●  {HostStrings.Get("launch.phasePreparing")}", _palette.AccentPillBg, _palette.Accent, _palette.AccentPillBorder, 11.5f);
         var badgeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
         {
             BottomMargin = Dp(12)
@@ -328,7 +379,7 @@ public sealed class StartupOverlay
         };
         _progressBar.ProgressDrawable = CreateProgressDrawable();
         if (BlendMode.SrcIn != null)
-            _progressBar.IndeterminateDrawable?.SetColorFilter(new BlendModeColorFilter(Color.ParseColor("#F5B74B"), BlendMode.SrcIn));
+            _progressBar.IndeterminateDrawable?.SetColorFilter(new BlendModeColorFilter(Color.ParseColor(_palette.Accent), BlendMode.SrcIn));
         progressRow.AddView(_progressBar, new LinearLayout.LayoutParams(0, Dp(8), 1f) { RightMargin = Dp(10) });
 
         _percentText = new TextView(_activity)
@@ -337,7 +388,7 @@ public sealed class StartupOverlay
             Typeface = Typeface.Monospace
         };
         _percentText.SetTextSize(ComplexUnitType.Sp, 12f);
-        _percentText.SetTextColor(Color.ParseColor("#F5B74B"));
+        _percentText.SetTextColor(Color.ParseColor(_palette.Accent));
         progressRow.AddView(_percentText);
 
         card.AddView(progressRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
@@ -393,7 +444,7 @@ public sealed class StartupOverlay
         var card = new LinearLayout(_activity)
         {
             Orientation = Orientation.Vertical,
-            Background = CreateCardDrawable("#0C1322", "#22304C", 18)
+            Background = CreateCardDrawable(_palette.ConsoleBg, _palette.ConsoleBorder, 18)
         };
         card.SetPadding(Dp(14), Dp(12), Dp(14), Dp(12));
 
@@ -586,10 +637,7 @@ public sealed class StartupOverlay
     {
         _timerRunning = false;
         _consoleFlushScheduled = false;
-        if (_timerTickRunnable != null)
-            _uiHandler.RemoveCallbacks(_timerTickRunnable);
-        if (_consoleFlushRunnable != null)
-            _uiHandler.RemoveCallbacks(_consoleFlushRunnable);
+        _uiHandler.RemoveCallbacksAndMessages(null);
     }
 
     private TextView CreatePill(string text, string fillHex, string textHex, string borderHex, float sp)
@@ -624,7 +672,7 @@ public sealed class StartupOverlay
 
         var fill = new GradientDrawable(
             GradientDrawable.Orientation.LeftRight,
-            [Color.ParseColor("#E69A28").ToArgb(), Color.ParseColor("#F8C864").ToArgb()]);
+            [Color.ParseColor(_palette.AccentEnd).ToArgb(), Color.ParseColor(_palette.Accent).ToArgb()]);
         fill.SetShape(ShapeType.Rectangle);
         fill.SetCornerRadius(Dp(999));
 

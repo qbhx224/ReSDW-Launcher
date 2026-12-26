@@ -57,7 +57,6 @@ public sealed class ModBrowserActivity : Activity
         bool IsDark,
         Color Surface,
         Color SurfaceContainerLow,
-        Color SurfaceContainer,
         Color SurfaceContainerHigh,
         Color Primary,
         Color OnPrimary,
@@ -74,6 +73,7 @@ public sealed class ModBrowserActivity : Activity
     private ImageButton? _backBtn;
     private FrameLayout? _errorOverlay;
     private TextView? _errorDetailText;
+    private Dialog? _activeDialog;
     private string _lastRequestedUrl = DefaultNexusUrl;
     private CancellationTokenSource? _downloadCts;
     private BrowserTheme _theme = null!;
@@ -131,6 +131,7 @@ public sealed class ModBrowserActivity : Activity
 
     protected override void OnDestroy()
     {
+        DismissActiveDialog();
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();
         _downloadCts = null;
@@ -600,7 +601,7 @@ public sealed class ModBrowserActivity : Activity
             onSecondary: () => cts.Cancel(),
             primaryText: null,
             onPrimary: null);
-        progressDialog.Show();
+        ShowTrackedDialog(progressDialog);
 
         string safeExt = Path.GetExtension(fileName);
         if (!ArchiveExtensions.Contains(safeExt, StringComparer.OrdinalIgnoreCase))
@@ -661,7 +662,7 @@ public sealed class ModBrowserActivity : Activity
 
                 RunOnUiThread(() =>
                 {
-                    try { progressDialog.Dismiss(); } catch { }
+                    DismissDialogIfMatch(progressDialog);
                     if (IsDestroyed || IsFinishing)
                     {
                         AtomicFile.TryDeleteFile(tempPath);
@@ -675,7 +676,8 @@ public sealed class ModBrowserActivity : Activity
                 AtomicFile.TryDeleteFile(tempPath);
                 RunOnUiThread(() =>
                 {
-                    try { progressDialog.Dismiss(); } catch { }
+                    DismissDialogIfMatch(progressDialog);
+                    if (IsDestroyed || IsFinishing) return;
                     Toast.MakeText(this, HostStrings.Get("browser.downloadCancelled"), ToastLength.Short)?.Show();
                 });
             }
@@ -685,9 +687,9 @@ public sealed class ModBrowserActivity : Activity
                 PathsConfig.AppendLauncherLog($"ModBrowser download failed ({fileName}): {ex.Message}");
                 RunOnUiThread(() =>
                 {
-                    try { progressDialog.Dismiss(); } catch { }
+                    DismissDialogIfMatch(progressDialog);
                     if (IsDestroyed || IsFinishing) return;
-                    CreateMd3Dialog(
+                    ShowTrackedDialog(CreateMd3Dialog(
                         VectorIconKind.Alert,
                         HostStrings.Get("browser.downloadFailed"),
                         ex.Message,
@@ -696,7 +698,7 @@ public sealed class ModBrowserActivity : Activity
                         secondaryText: null,
                         onSecondary: null,
                         primaryText: HostStrings.Get("browser.ok"),
-                        onPrimary: null).Show();
+                        onPrimary: null));
                 });
             }
         });
@@ -704,7 +706,7 @@ public sealed class ModBrowserActivity : Activity
 
     private void PromptInstallDownloadedArchive(string tempPath, string fileName)
     {
-        CreateMd3Dialog(
+        ShowTrackedDialog(CreateMd3Dialog(
             VectorIconKind.Download,
             HostStrings.Get("browser.downloadComplete"),
             HostStrings.Format("browser.installPrompt", fileName),
@@ -713,7 +715,7 @@ public sealed class ModBrowserActivity : Activity
             secondaryText: HostStrings.Get("browser.cancel"),
             onSecondary: () => AtomicFile.TryDeleteFile(tempPath),
             primaryText: HostStrings.Get("browser.installNow"),
-            onPrimary: () => InstallDownloadedArchive(tempPath, fileName)).Show();
+            onPrimary: () => InstallDownloadedArchive(tempPath, fileName)));
     }
 
     private void InstallDownloadedArchive(string tempPath, string fileName)
@@ -738,7 +740,7 @@ public sealed class ModBrowserActivity : Activity
             onSecondary: null,
             primaryText: null,
             onPrimary: null);
-        installingDialog.Show();
+        ShowTrackedDialog(installingDialog);
 
         Task.Run(() =>
         {
@@ -751,9 +753,9 @@ public sealed class ModBrowserActivity : Activity
                 PathsConfig.AppendLauncherLog($"ModBrowser auto-installed '{fileName}': kind={result.DetectedKind}, count={result.ItemCount}");
                 RunOnUiThread(() =>
                 {
-                    try { installingDialog.Dismiss(); } catch { }
+                    DismissDialogIfMatch(installingDialog);
                     if (IsDestroyed || IsFinishing) return;
-                    CreateMd3Dialog(
+                    ShowTrackedDialog(CreateMd3Dialog(
                         VectorIconKind.Check,
                         HostStrings.Get("browser.installDoneTitle"),
                         summary,
@@ -762,7 +764,7 @@ public sealed class ModBrowserActivity : Activity
                         secondaryText: HostStrings.Get("browser.continueBrowse"),
                         onSecondary: null,
                         primaryText: HostStrings.Get("browser.returnLauncher"),
-                        onPrimary: () => Finish()).Show();
+                        onPrimary: () => Finish()));
                 });
             }
             catch (Exception ex)
@@ -770,9 +772,9 @@ public sealed class ModBrowserActivity : Activity
                 PathsConfig.AppendLauncherLog($"ModBrowser auto-install failed ({fileName}): {ex.Message}");
                 RunOnUiThread(() =>
                 {
-                    try { installingDialog.Dismiss(); } catch { }
+                    DismissDialogIfMatch(installingDialog);
                     if (IsDestroyed || IsFinishing) return;
-                    CreateMd3Dialog(
+                    ShowTrackedDialog(CreateMd3Dialog(
                         VectorIconKind.Alert,
                         HostStrings.Get("browser.installFailedTitle"),
                         ex.Message,
@@ -781,7 +783,7 @@ public sealed class ModBrowserActivity : Activity
                         secondaryText: null,
                         onSecondary: null,
                         primaryText: HostStrings.Get("browser.ok"),
-                        onPrimary: null).Show();
+                        onPrimary: null));
                 });
             }
             finally
@@ -789,6 +791,36 @@ public sealed class ModBrowserActivity : Activity
                 AtomicFile.TryDeleteFile(tempPath);
             }
         });
+    }
+
+    private void ShowTrackedDialog(Dialog dialog)
+    {
+        if (IsDestroyed || IsFinishing) return;
+        DismissActiveDialog();
+        _activeDialog = dialog;
+        dialog.DismissEvent += (_, _) =>
+        {
+            if (ReferenceEquals(_activeDialog, dialog))
+                _activeDialog = null;
+        };
+        dialog.Show();
+    }
+
+    private void DismissDialogIfMatch(Dialog dialog)
+    {
+        try { if (dialog.IsShowing) dialog.Dismiss(); } catch { }
+        if (ReferenceEquals(_activeDialog, dialog))
+            _activeDialog = null;
+    }
+
+    private void DismissActiveDialog()
+    {
+        var d = _activeDialog;
+        _activeDialog = null;
+        if (d != null)
+        {
+            try { if (d.IsShowing) d.Dismiss(); } catch { }
+        }
     }
 
     // ─── MD3 Dialog & Widget Helpers ──────────────────────────────────────────
@@ -1002,7 +1034,6 @@ public sealed class ModBrowserActivity : Activity
                 IsDark: true,
                 Surface: Color.ParseColor("#101418"),
                 SurfaceContainerLow: Color.ParseColor("#181C21"),
-                SurfaceContainer: Color.ParseColor("#1C2025"),
                 SurfaceContainerHigh: Color.ParseColor("#262B30"),
                 Primary: Color.ParseColor("#94CCFF"),
                 OnPrimary: Color.ParseColor("#003352"),
@@ -1015,7 +1046,6 @@ public sealed class ModBrowserActivity : Activity
                 IsDark: false,
                 Surface: Color.ParseColor("#F5FAFF"),
                 SurfaceContainerLow: Color.ParseColor("#EFF4FA"),
-                SurfaceContainer: Color.ParseColor("#E9EEF4"),
                 SurfaceContainerHigh: Color.ParseColor("#E3E9EF"),
                 Primary: Color.ParseColor("#2E6FA8"),
                 OnPrimary: Color.ParseColor("#FFFFFF"),
@@ -1034,7 +1064,6 @@ public sealed class ModBrowserActivity : Activity
                 IsDark: isDark,
                 Surface: ParseColorOr(obj["surface"], def.Surface),
                 SurfaceContainerLow: ParseColorOr(obj["surfaceContainerLow"], def.SurfaceContainerLow),
-                SurfaceContainer: ParseColorOr(obj["surfaceContainer"], def.SurfaceContainer),
                 SurfaceContainerHigh: ParseColorOr(obj["surfaceContainerHigh"], def.SurfaceContainerHigh),
                 Primary: ParseColorOr(obj["primary"], def.Primary),
                 OnPrimary: ParseColorOr(obj["onPrimary"], def.OnPrimary),

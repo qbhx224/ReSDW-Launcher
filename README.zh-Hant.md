@@ -37,9 +37,9 @@
 - **方案打包與分享**：支援將目前模組方案匯出為 `.zip` 分享包，可選附帶關聯存檔（預設不勾選）、螢幕按鍵方案與白名單相容性補丁設定；匯入前提供容量估算，匯入時隔離 `Mods/` 與 `Extras/`、自動略過同名衝突存檔並支援異常回滾。
 - **線上更新與相容性檢查**：支援檢查模組更新（含批次忽略）與離線／線上模組相容性基線檢查，提前標出衝突模組或缺少的相容性補丁。
 
-### 2. SMAPI 核心與 19 項 Android 相容性補丁
+### 2. SMAPI 核心與 22 項 Android 相容性補丁
 - **官方三線路線上分發**：透過 [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) 提供 Cloudflare R2 + 騰訊 CNB + GitHub Raw 三線路測速與容災下載，全量封包均提供 SHA-256 完整性校驗。
-- **相容性補丁外掛化管理**：目前透過線上倉庫提供 **19 項可按需下載** 的行動端相容性補丁（詳見 [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes)，不會預設全部預裝），基於 `info.json` Schema 自動渲染設定表單，涵蓋：
+- **相容性補丁外掛化管理**：目前透過線上倉庫提供 **22 項可按需下載** 的行動端相容性補丁（詳見 [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes)，不會預設全部預裝），基於 `info.json` Schema 自動渲染設定表單，涵蓋：
   - `LookupAnything` 手機適配、`GenericModConfigMenu` / `CjbItemSpawner` / `FashionSense` / `SpaceCore` / `FarmTypeManager` / `SVE` / `Sunberry Village` / `MobilePhone` 等熱門大型模組修復；
   - **智慧存檔**：日間獨立即時存檔與每日清晨原子防損備份；
   - **螢幕快捷鍵**：橫螢幕 1:1 視覺化按鍵編輯器，支援掃描模組熱鍵點選增刪；
@@ -64,7 +64,7 @@
 - 組網成功後，房主需啟動遊戲並於「合作」模式開啟農場，隊友啟動遊戲後前往「加入」頁進入；內建前置環境檢查與一鍵脫敏 **「連線診斷」**（含遊戲農場 UDP 即時探測）。
 
 ### 6. 全棧三語與自適應介面
-- 啟動器介面、引導頁、系統提示、AI 排錯提示詞、螢幕按鍵預設方案、遊戲載入畫面及全部 19 項相容性補丁全面支援 **简体中文 / 繁體中文 / English**，預設跟隨系統語言並可隨時切換。
+- 啟動器介面、引導頁、系統提示、AI 排錯提示詞、螢幕按鍵預設方案、遊戲載入畫面及全部 22 項相容性補丁全面支援 **简体中文 / 繁體中文 / English**，預設跟隨系統語言並可隨時切換。
 - 基於 Material 3 與自適應排版，適配手機直向／橫向與平板雙欄顯示，支援跟隨系統深淺色與多套主題配色。
 
 ---
@@ -170,7 +170,7 @@ dotnet run --project tests\ReSDW.Launcher.ManifestTests\ReSDW.Launcher.ManifestT
 |---|---|
 | [`qbhx224/ReSDW-Launcher`](https://github.com/qbhx224/ReSDW-Launcher) | 啟動器主倉庫（本專案，預設分支 `release`） |
 | [`qbhx224/SMAPI-Android`](https://github.com/qbhx224/SMAPI-Android) | 面向 ReSDW 的 SMAPI Android 核心分支 |
-| [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) | 19 項 Android 相容性補丁與共用程式庫原始碼 |
+| [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) | 22 項 Android 相容性補丁與共用程式庫原始碼 |
 | [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) | 官方三線路線上分發倉庫（APK / SMAPI / 補丁 / 相容基線） |
 
 - **交流與回報**：歡迎在 [GitHub Issues](https://github.com/qbhx224/ReSDW-Launcher/issues) 提交錯誤回報，或加入 [QQ 交流群](https://qm.qq.com/q/gxDHxZ8mE8)。公開回報時建議優先貼出相關報錯片段；如需附帶啟動器「關於軟體 → 一鍵匯出診斷報告」產生的壓縮檔，上傳前請自行核對，避免公開邀請碼、API 金鑰或個人敏感資訊。

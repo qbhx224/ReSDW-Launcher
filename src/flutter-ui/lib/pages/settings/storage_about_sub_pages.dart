@@ -135,12 +135,14 @@ class _AboutSubPage extends StatefulWidget {
   final GameStatus? status;
   final OnlineLauncherInfo? initialUpdateInfo;
   final ValueChanged<OnlineLauncherInfo?>? onUpdateChecked;
+  final Future<void> Function()? onRefresh;
   final void Function(String msg) onToast;
 
   const _AboutSubPage({
     required this.status,
     this.initialUpdateInfo,
     this.onUpdateChecked,
+    this.onRefresh,
     required this.onToast,
   });
 
@@ -204,6 +206,30 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogCtx, setDialogState) {
           final cs = Theme.of(dialogCtx).colorScheme;
+          Future<void> submitPasscode() async {
+            if (submitting) return;
+            final code = controller.text.trim();
+            if (code.isEmpty) {
+              setDialogState(() => errorText = l10n.betaPasscodeEmpty);
+              return;
+            }
+            setDialogState(() {
+              submitting = true;
+              errorText = null;
+            });
+            try {
+              await LauncherApi.instance.smapi.unlockBetaChannel(code);
+              if (dialogCtx.mounted) Navigator.of(dialogCtx).pop(true);
+            } catch (e) {
+              if (dialogCtx.mounted) {
+                setDialogState(() {
+                  submitting = false;
+                  errorText = formatRpcError(e, l10n);
+                });
+              }
+            }
+          }
+
           return AlertDialog(
             title: Text(l10n.betaChannelTitle),
             content: Column(
@@ -220,6 +246,7 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                   autofocus: true,
                   enabled: !submitting,
                   textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => submitPasscode(),
                   decoration: InputDecoration(
                     labelText: l10n.betaPasscodeLabel,
                     hintText: l10n.betaPasscodeHint,
@@ -236,35 +263,12 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                 child: Text(l10n.cancel),
               ),
               FilledButton(
-                onPressed: submitting
-                    ? null
-                    : () async {
-                        final code = controller.text.trim();
-                        if (code.isEmpty) {
-                          setDialogState(() => errorText = l10n.betaPasscodeEmpty);
-                          return;
-                        }
-                        setDialogState(() {
-                          submitting = true;
-                          errorText = null;
-                        });
-                        try {
-                          await LauncherApi.instance.smapi.unlockBetaChannel(code);
-                          if (dialogCtx.mounted) Navigator.of(dialogCtx).pop(true);
-                        } catch (e) {
-                          if (dialogCtx.mounted) {
-                            setDialogState(() {
-                              submitting = false;
-                              errorText = formatRpcError(e, l10n);
-                            });
-                          }
-                        }
-                      },
+                onPressed: submitting ? null : submitPasscode,
                 child: submitting
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(strokeWidth: 2, color: cs.onPrimary),
                       )
                     : Text(l10n.betaUnlockAction),
               ),
@@ -279,6 +283,7 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
       setState(() => _isBetaChannel = true);
       widget.onToast(l10n.betaChannelUnlocked);
       await _checkForUpdates();
+      if (mounted) widget.onRefresh?.call();
     }
   }
 
@@ -315,7 +320,9 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
         _isBetaChannel = false;
         _updateInfo = null;
       });
+      widget.onUpdateChecked?.call(null);
       widget.onToast(l10n.betaChannelExited);
+      if (mounted) widget.onRefresh?.call();
     } catch (e) {
       if (mounted) widget.onToast(formatRpcError(e, l10n));
     } finally {
@@ -518,6 +525,7 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                             TextButton(
                               onPressed: _updatingBetaChannel ? null : _showBetaManageDialog,
                               style: TextButton.styleFrom(
+                                foregroundColor: cs.onTertiaryContainer,
                                 visualDensity: VisualDensity.compact,
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                               ),

@@ -279,6 +279,7 @@ class SettingsPage extends StatelessWidget {
                       status: status,
                       initialUpdateInfo: launcherUpdateInfo,
                       onUpdateChecked: onLauncherUpdateChecked,
+                      onRefresh: onRefresh,
                       onToast: onToast,
                     ),
                   ),

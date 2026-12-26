@@ -69,7 +69,10 @@ public static class ModCompatService
         ["TitleExitButton"] = "plugin.TitleExitButton",
         ["MobilePhoneFix"] = "plugin.MobilePhoneFix",
         ["SelphModsFix"] = "plugin.SelphModsFix",
-        ["SunberryVillageFix"] = "plugin.SunberryVillageFix"
+        ["SunberryVillageFix"] = "plugin.SunberryVillageFix",
+        ["CustomMuseumFrameworkFix"] = "plugin.CustomMuseumFrameworkFix",
+        ["WearMoreRingsFix"] = "plugin.WearMoreRingsFix",
+        ["CustomBackpackFix"] = "plugin.CustomBackpackFix"
     };
     internal static string PluginName(string id) =>
         KnownPluginKeys.TryGetValue(id, out string? key) ? HostStrings.Get(key) : id;
@@ -78,6 +81,15 @@ public static class ModCompatService
     private static readonly System.Text.RegularExpressions.Regex CalendarVersionPattern =
         new(@"^\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     private static Catalog? _catalog;
+
+    public static void ResetCache()
+    {
+        lock (CatalogLock)
+        {
+            _catalog = null;
+            AtomicFile.TryDeleteFile(PathsConfig.ModCompatPath);
+        }
+    }
 
     public static bool TryUpdateCacheFromRemote(string rawJson, string expectedSha256)
     {

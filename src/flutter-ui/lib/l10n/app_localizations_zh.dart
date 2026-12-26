@@ -898,9 +898,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get configure => '编辑配置';
 
   @override
-  String get importOverlay => '覆盖资源';
-
-  @override
   String importOverlayTitle(String name) {
     return '导入资源到「$name」';
   }
@@ -2977,9 +2974,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '仅支持 64 位（ARM64）Android 9 及以上设备，需先在手机上安装《星露谷物语》1.6.15.3 及以上版本。';
 
   @override
-  String get betaBackupNote => '当前为小规模测试版，建议测试前先给重要存档做一次备份。';
-
-  @override
   String get noLocalNotes => '当前版本暂无本地更新日志，可点击「检查更新」联网获取最新说明。';
 
   @override
@@ -3824,6 +3818,10 @@ class AppLocalizationsZh extends AppLocalizations {
       '导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。';
 
   @override
+  String get portraitDisabledWarning =>
+      '检测到 Portraiture 当前处于禁用状态，导入后请在模组列表中启用它才能在游戏中生效。';
+
+  @override
   String get portraitDownloadAction => '前往下载 Portraiture';
 
   @override
@@ -3895,6 +3893,34 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v101Beta4PluginsNotes =>
       '兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。';
+
+  @override
+  String get v101BrowserTitle => '内置在线 Mod 浏览器与一键安装';
+
+  @override
+  String get v101BrowserNotes =>
+      '新增内置 Nexus Mods 浏览器，支持输入 Nexus 尾号直达 Mod 页、自动拦截下载压缩包并保留原有配置一键安装，同时优化网络异常提示。';
+
+  @override
+  String get v101ImportTitle => '分类导入、高清肖像专管与合集汉化拆分';
+
+  @override
+  String get v101ImportNotes =>
+      '安装入口重构为 Mod / 汉化 / 高清肖像 / 资源覆盖四分类；内置 Portraiture 高清肖像包专管与禁用提醒；自动拆分 SVE 等多组件合集汉化包并精准写入各 Mod 的 i18n 目录。';
+
+  @override
+  String get v101PluginsTitle => 'SMAPI 4.5.2.6 与 22 项兼容性补丁';
+
+  @override
+  String get v101PluginsNotes =>
+      'SMAPI 升级至 4.5.2.6（菜单垫片、音乐流式解码、45 秒有界贴图缓存、结构化进度上报与精简核心包）；正式上线 WearMoreRingsFix（兼容原版 PC 更多戒指）、CustomBackpackFix（扩展背包分页）与 CustomMuseumFrameworkFix，并修复 CJB 垃圾桶冲突与多人联机本地 Mod 识别异常。';
+
+  @override
+  String get v101PolishTitle => '大字体调节、新版启动看板与全面打磨';
+
+  @override
+  String get v101PolishNotes =>
+      '新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4788,9 +4814,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get configure => '編輯設定';
-
-  @override
-  String get importOverlay => '覆蓋資源';
 
   @override
   String importOverlayTitle(String name) {
@@ -6868,9 +6891,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '僅支援 64 位元（ARM64）Android 9 及以上裝置，需先在手機上安裝《星露谷物語》1.6.15.3 及以上版本。';
 
   @override
-  String get betaBackupNote => '目前為小規模測試版，建議測試前先給重要存檔做一次備份。';
-
-  @override
   String get noLocalNotes => '目前版本尚無本機版本記錄，可點選「檢查更新」連線取得最新說明。';
 
   @override
@@ -7715,6 +7735,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '匯入非內容包的高清肖像需要先安裝 Portraiture 模組（Nexus #999）。裝好後回到這裡即可一鍵匯入並管理多套畫風。';
 
   @override
+  String get portraitDisabledWarning =>
+      '偵測到 Portraiture 目前處於停用狀態，匯入後請在模組清單中啟用它才能在遊戲中生效。';
+
+  @override
   String get portraitDownloadAction => '前往下載 Portraiture';
 
   @override
@@ -7786,4 +7810,32 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get v101Beta4PluginsNotes =>
       '相容列表新增 WearMoreRingsFix（直接相容原版 PC 更多戒指）與 Beta 測試補丁 CustomBackpackFix（支援自訂背包框架與 Pack Collection 等擴充背包套件）。';
+
+  @override
+  String get v101BrowserTitle => '內建線上模組瀏覽器與一鍵安裝';
+
+  @override
+  String get v101BrowserNotes =>
+      '新增內建 Nexus Mods 瀏覽器，支援輸入 Nexus 編號直達模組頁、自動攔截下載壓縮包並保留原有設定一鍵安裝，同時最佳化網路異常提示。';
+
+  @override
+  String get v101ImportTitle => '分類匯入、高畫質肖像專管與合集中文化拆分';
+
+  @override
+  String get v101ImportNotes =>
+      '安裝入口重構為模組／中文化／高畫質肖像／資源覆蓋四分類；內建 Portraiture 高畫質肖像包專管與停用提醒；自動拆分 SVE 等多元件合集中文化套件並精準寫入各模組的 i18n 目錄。';
+
+  @override
+  String get v101PluginsTitle => 'SMAPI 4.5.2.6 與 22 項相容性補丁';
+
+  @override
+  String get v101PluginsNotes =>
+      'SMAPI 升級至 4.5.2.6（選單墊片、音樂串流解碼、45 秒有界貼圖快取、結構化進度回報與精簡核心包）；正式上線 WearMoreRingsFix（相容原版 PC 更多戒指）、CustomBackpackFix（擴充背包分頁）與 CustomMuseumFrameworkFix，並修復 CJB 垃圾桶衝突與多人連線本機模組辨識異常。';
+
+  @override
+  String get v101PolishTitle => '大字體調整、新版啟動看板與全面打磨';
+
+  @override
+  String get v101PolishNotes =>
+      '新增 0.8x–2.0x 全域字體縮放、全域文字自動跑馬燈與大字體版面適配；重製跟隨主題色的原生啟動載入看板；橫螢幕按鍵改鍵支援保留註解同步模組 config.json；模組頁支援下拉聯動重新整理相容庫與單卡片展開收合。';
 }

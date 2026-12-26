@@ -53,7 +53,7 @@ class _KeyButtonEditorSheetState extends State<_KeyButtonEditorSheet> with Local
         : ['P'];
     _keysCtrl = TextEditingController(text: keys.join('+'));
     _mode = (e?['Mode'] ?? 'Tap').toString();
-    _sizePx = ((e?['SizePx'] as num?)?.toDouble() ?? 64).clamp(44, 150).toDouble();
+    _sizePx = ((e?['SizePx'] as num?)?.toDouble() ?? 64).clamp(44, 140).toDouble();
     _colorHex = (e?['ColorHex'] ?? '#335C81').toString();
     _enabled = e?['Enabled'] != false;
     _onlyWhenLoaded = e?['OnlyWhenModLoaded'] == true;

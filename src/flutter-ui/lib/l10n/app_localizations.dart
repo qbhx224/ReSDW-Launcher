@@ -1515,12 +1515,6 @@ abstract class AppLocalizations {
   /// **'编辑配置'**
   String get configure;
 
-  /// No description provided for @importOverlay.
-  ///
-  /// In zh, this message translates to:
-  /// **'覆盖资源'**
-  String get importOverlay;
-
   /// No description provided for @importOverlayTitle.
   ///
   /// In zh, this message translates to:
@@ -5102,12 +5096,6 @@ abstract class AppLocalizations {
   /// **'仅支持 64 位（ARM64）Android 9 及以上设备，需先在手机上安装《星露谷物语》1.6.15.3 及以上版本。'**
   String get betaRequirements;
 
-  /// No description provided for @betaBackupNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前为小规模测试版，建议测试前先给重要存档做一次备份。'**
-  String get betaBackupNote;
-
   /// No description provided for @noLocalNotes.
   ///
   /// In zh, this message translates to:
@@ -6620,6 +6608,12 @@ abstract class AppLocalizations {
   /// **'导入非内容包的高清肖像需要先安装 Portraiture 模组（Nexus #999）。装好后回到这里即可一键导入并管理多套画风。'**
   String get portraitMissingBody;
 
+  /// No description provided for @portraitDisabledWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测到 Portraiture 当前处于禁用状态，导入后请在模组列表中启用它才能在游戏中生效。'**
+  String get portraitDisabledWarning;
+
   /// No description provided for @portraitDownloadAction.
   ///
   /// In zh, this message translates to:
@@ -6739,6 +6733,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。'**
   String get v101Beta4PluginsNotes;
+
+  /// No description provided for @v101BrowserTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置在线 Mod 浏览器与一键安装'**
+  String get v101BrowserTitle;
+
+  /// No description provided for @v101BrowserNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增内置 Nexus Mods 浏览器，支持输入 Nexus 尾号直达 Mod 页、自动拦截下载压缩包并保留原有配置一键安装，同时优化网络异常提示。'**
+  String get v101BrowserNotes;
+
+  /// No description provided for @v101ImportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'分类导入、高清肖像专管与合集汉化拆分'**
+  String get v101ImportTitle;
+
+  /// No description provided for @v101ImportNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装入口重构为 Mod / 汉化 / 高清肖像 / 资源覆盖四分类；内置 Portraiture 高清肖像包专管与禁用提醒；自动拆分 SVE 等多组件合集汉化包并精准写入各 Mod 的 i18n 目录。'**
+  String get v101ImportNotes;
+
+  /// No description provided for @v101PluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'SMAPI 4.5.2.6 与 22 项兼容性补丁'**
+  String get v101PluginsTitle;
+
+  /// No description provided for @v101PluginsNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'SMAPI 升级至 4.5.2.6（菜单垫片、音乐流式解码、45 秒有界贴图缓存、结构化进度上报与精简核心包）；正式上线 WearMoreRingsFix（兼容原版 PC 更多戒指）、CustomBackpackFix（扩展背包分页）与 CustomMuseumFrameworkFix，并修复 CJB 垃圾桶冲突与多人联机本地 Mod 识别异常。'**
+  String get v101PluginsNotes;
+
+  /// No description provided for @v101PolishTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'大字体调节、新版启动看板与全面打磨'**
+  String get v101PolishTitle;
+
+  /// No description provided for @v101PolishNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。'**
+  String get v101PolishNotes;
 }
 
 class _AppLocalizationsDelegate

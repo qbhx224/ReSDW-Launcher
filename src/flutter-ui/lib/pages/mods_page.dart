@@ -167,8 +167,12 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
     super.dispose();
   }
 
-  double get _headerHeight => 14 + _titleHeight + _headerSpacing + _searchHeight
-      + (_showFilters ? _headerSpacing + _filterHeight : 0) + _headerFade;
+  double _scaledTitleHeight(double scale) => _titleHeight + (scale - 1.0) * 44.0;
+  double _scaledSearchHeight(double scale) => _searchHeight + (scale - 1.0) * 18.0;
+  double _scaledFilterHeight(double scale) => _filterHeight + (scale - 1.0) * 18.0;
+
+  double _headerHeightFor(double scale) => 14 + _scaledTitleHeight(scale) + _headerSpacing + _scaledSearchHeight(scale)
+      + (_showFilters ? _headerSpacing + _scaledFilterHeight(scale) : 0) + _headerFade;
 
   void showFilter(String filter) {
     setState(() {
@@ -489,7 +493,8 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
       final card = cardKey.currentContext?.findRenderObject();
       if (card != null && card.attached) {
         final top = RenderAbstractViewport.of(card).getOffsetToReveal(card, 0).offset;
-        final header = MediaQuery.paddingOf(context).top + _headerHeight + 4;
+        final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+        final header = MediaQuery.paddingOf(context).top + _headerHeightFor(textScale) + 4;
         final offset = (top - header)
             .clamp(position.minScrollExtent, position.maxScrollExtent)
             .toDouble();
@@ -771,7 +776,9 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
+      useSafeArea: true,
       isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (ctx) {
         final theme = Theme.of(ctx);
         final cs = theme.colorScheme;
@@ -779,14 +786,14 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
           builder: (ctx, setSheetState) {
             return SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                padding: EdgeInsets.fromLTRB(18, 2, 18, sheetBottomPadding(ctx, extra: 18)),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      l10n.importOverlayTitle(mod.displayName),
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      l10n.importOverlayTitle(_displayName(mod)),
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -1126,7 +1133,11 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
         filtered.every((m) => _selectedPaths.contains(m.folderPath));
     final twoColumns = isTablet && filtered.length > 1;
     final rows = twoColumns ? (filtered.length + 1) ~/ 2 : filtered.length;
-    final headerHeight = _headerHeight;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final titleHeight = _scaledTitleHeight(textScale);
+    final searchHeight = _scaledSearchHeight(textScale);
+    final filterHeight = _scaledFilterHeight(textScale);
+    final headerHeight = _headerHeightFor(textScale);
     final hasUpdates = _updatesById.isNotEmpty;
     final bannerRows = (hasUpdates ? 1 : 0) + (_compatIssueCounts.isEmpty ? 0 : 1);
 
@@ -1199,7 +1210,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                 SizedBox(
-                  height: _titleHeight,
+                  height: titleHeight,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
                     layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -1212,7 +1223,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                     child: _selectionMode
                         ? SizedBox(
                             key: const ValueKey('batch_hdr'),
-                            height: _titleHeight,
+                            height: titleHeight,
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
@@ -1265,7 +1276,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                   ),
                 ),
                 const SizedBox(height: _headerSpacing),
-                SizedBox(height: _searchHeight, child: Row(
+                SizedBox(height: searchHeight, child: Row(
                   children: [
                     Expanded(
                       child: GlassSurfaceCard(
@@ -1367,7 +1378,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                 if (_showFilters) ...[
                   const SizedBox(height: _headerSpacing),
                   SizedBox(
-                          height: _filterHeight,
+                          height: filterHeight,
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             physics: const BouncingScrollPhysics(),
@@ -2048,7 +2059,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                           position: DecorationPosition.foreground,
                           decoration: BoxDecoration(
                             color: cs.primary.withValues(alpha: 0.10 * pulse),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(22),
                             border: Border.all(
                               color: cs.primary.withValues(alpha: 0.65 * pulse),
                               width: 2,
