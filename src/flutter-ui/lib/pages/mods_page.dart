@@ -1723,7 +1723,9 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                     if (isExpanded) {
                       _expanded.remove(mod.folderPath);
                     } else {
-                      _expanded.add(mod.folderPath);
+                      _expanded
+                        ..clear()
+                        ..add(mod.folderPath);
                     }
                   });
                 }

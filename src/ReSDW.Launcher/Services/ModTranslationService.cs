@@ -41,6 +41,7 @@ public sealed class StagedTranslationPackage : IDisposable
     public string OverlayRoot { get; init; } = string.Empty;
     public string SourceName { get; init; } = string.Empty;
     public string? DeclaredUniqueId { get; init; }
+    public string? RawFolderNameHint { get; init; }
     public List<string> NameHints { get; init; } = new();
     public List<string> RelativeFiles { get; init; } = new();
     public HashSet<string> I18nKeys { get; init; } = new(StringComparer.OrdinalIgnoreCase);
@@ -84,6 +85,13 @@ public static class ModTranslationService
     private static readonly HashSet<string> SidecarDocExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".txt", ".md", ".url", ".pdf", ".rtf"
+    };
+
+    private static readonly HashSet<string> ModInternalDirNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "i18n", "assets", "Portraits", "code", "data", "Maps", "Tilesheets",
+        "Characters", "Strings", "LooseSprites", "Content", "Textures",
+        "Audio", "Sound", "Sounds", "Fonts", "Menus", "Effects", "Shaders"
     };
 
     private static readonly HashSet<string> BlockedFileNames = new(StringComparer.OrdinalIgnoreCase)
@@ -407,6 +415,107 @@ public static class ModTranslationService
     }
 
     /// <summary>
+    /// Stages a translation package (or multi-mod translation bundle, e.g. SVE containing both
+    /// <c>[CP] Stardew Valley Expanded/i18n/zh.json</c> and <c>Stardew Valley Expanded Code/i18n/zh.json</c>),
+    /// returning one <see cref="StagedTranslationPackage"/> per target Mod.
+    /// </summary>
+    public static List<StagedTranslationPackage> StageTranslationPackages(
+        string filePath,
+        string? displayFileName = null,
+        Action<int, int>? onExtractProgress = null)
+    {
+        if (IsStandaloneAssetOverlayFile(filePath, displayFileName)
+            || IsStandaloneTranslationJsonFile(filePath, displayFileName))
+        {
+            return [StageTranslationPackage(filePath, displayFileName, onExtractProgress)];
+        }
+
+        PathsConfig.EnsureCoreDirectories(force: true);
+        string sourceName = string.IsNullOrWhiteSpace(displayFileName) ? Path.GetFileName(filePath) : displayFileName;
+        string stagingRoot = Path.Combine(PathsConfig.StagingDir, $"i18n-stage-{Guid.NewGuid():N}");
+        string rawDir = Path.Combine(stagingRoot, "raw");
+        Directory.CreateDirectory(rawDir);
+
+        var createdSubPackages = new List<StagedTranslationPackage>();
+        try
+        {
+            var outerHints = new List<string>();
+            if (!string.IsNullOrWhiteSpace(sourceName))
+                outerHints.Add(Path.GetFileNameWithoutExtension(sourceName));
+
+            ArchiveExtractor.ExtractSafe(
+                filePath,
+                rawDir,
+                skipEntry: rel => rel.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase),
+                onProgress: onExtractProgress);
+
+            string contentRoot = PeelWrapperDirectories(rawDir, outerHints);
+
+            // Detect multi-mod translation bundle:
+            // no direct non-doc files, no root manifest.json, >=2 subdirs, none of them a standard mod-internal folder,
+            // and >=2 subdirs look like standalone mod translation/overlay roots.
+            var directNonDocFiles = Directory.GetFiles(contentRoot)
+                .Where(f => !IsSidecarDocFile(f) && !BlockedFileNames.Contains(Path.GetFileName(f)))
+                .ToArray();
+            var childDirs = Directory.GetDirectories(contentRoot)
+                .Where(d => !Path.GetFileName(d).Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(d => d, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            bool looksLikeMultiModBundle =
+                directNonDocFiles.Length == 0
+                && !File.Exists(Path.Combine(contentRoot, "manifest.json"))
+                && childDirs.Length >= 2
+                && !childDirs.Any(d => ModInternalDirNames.Contains(Path.GetFileName(d)));
+
+            if (looksLikeMultiModBundle)
+            {
+                var qualifyingDirs = childDirs.Where(LooksLikeModOverlaySubdir).ToList();
+                if (qualifyingDirs.Count >= 2)
+                {
+                    foreach (string subDir in qualifyingDirs)
+                    {
+                        string subName = Path.GetFileName(subDir);
+                        string subStageRoot = Path.Combine(PathsConfig.StagingDir, $"i18n-stage-{Guid.NewGuid():N}");
+                        try
+                        {
+                            var subHints = new List<string> { subName };
+                            string peeledSub = PeelWrapperDirectories(subDir, subHints);
+                            var subPkg = StageContentRoot(
+                                peeledSub,
+                                subStageRoot,
+                                sourceName: $"{subName} ({sourceName})",
+                                rawFolderNameHint: subName,
+                                nameHints: subHints);
+                            createdSubPackages.Add(subPkg);
+                        }
+                        catch
+                        {
+                            try { if (Directory.Exists(subStageRoot)) Directory.Delete(subStageRoot, recursive: true); } catch { }
+                            throw;
+                        }
+                    }
+
+                    // All sub-packages copied into their own staging roots; remove outer extract dir.
+                    try { if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, recursive: true); } catch { }
+                    return createdSubPackages;
+                }
+            }
+
+            // Single-mod package path
+            var single = StageContentRoot(contentRoot, stagingRoot, sourceName, rawFolderNameHint: null, outerHints);
+            return [single];
+        }
+        catch
+        {
+            foreach (var sub in createdSubPackages)
+                sub.Dispose();
+            try { if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, recursive: true); } catch { }
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Stages a translation package (archive or single .json file), validates all JSON files,
     /// normalizes the overlay tree, and extracts matching clues (UniqueID, i18n keys, name hints).
     /// </summary>
@@ -428,8 +537,6 @@ public static class ModTranslationService
             var nameHints = new List<string>();
             if (!string.IsNullOrWhiteSpace(sourceName))
                 nameHints.Add(Path.GetFileNameWithoutExtension(sourceName));
-
-            string? declaredUniqueId = null;
 
             if (IsStandaloneAssetOverlayFile(filePath, displayFileName))
             {
@@ -481,99 +588,142 @@ public static class ModTranslationService
                 skipEntry: rel => rel.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase),
                 onProgress: onExtractProgress);
 
-            // Peel up to 3 single-directory wrappers (e.g. "[CP] Stardew Valley Expanded/" or "CJBCheatMenu-Chinese-1.42.0/"),
-            // ignoring root-level sidecar documentation files such as 帮助.txt or README.md.
-            string contentRoot = rawDir;
-            for (int depth = 0; depth < 3; depth++)
-            {
-                var nonDocFiles = Directory.GetFiles(contentRoot)
-                    .Where(f => !IsSidecarDocFile(f) && !BlockedFileNames.Contains(Path.GetFileName(f)))
-                    .ToArray();
-                var dirs = Directory.GetDirectories(contentRoot)
-                    .Where(d => !Path.GetFileName(d).Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
-                    .ToArray();
-                if (nonDocFiles.Length == 0 && dirs.Length == 1)
-                {
-                    string dirName = Path.GetFileName(dirs[0]);
-                    if (dirName.Equals("i18n", StringComparison.OrdinalIgnoreCase)
-                        || dirName.Equals("assets", StringComparison.OrdinalIgnoreCase)
-                        || dirName.Equals("Portraits", StringComparison.OrdinalIgnoreCase))
-                        break;
-                    nameHints.Add(dirName);
-                    contentRoot = dirs[0];
-                }
-                else
-                {
-                    break;
-                }
-            }
-
-            // Read optional manifest.json UniqueID (without copying manifest.json into overlay)
-            string manifestPath = Path.Combine(contentRoot, "manifest.json");
-            if (File.Exists(manifestPath))
-            {
-                var mObj = PluginConfigService.TryParseJsonFile(manifestPath);
-                declaredUniqueId = mObj?.Property("UniqueID", StringComparison.OrdinalIgnoreCase)?.Value?.ToString()?.Trim();
-                string? mName = mObj?.Property("Name", StringComparison.OrdinalIgnoreCase)?.Value?.ToString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(mName))
-                    nameHints.Add(mName);
-            }
-
-            var relFiles = new List<string>();
-            var i18nKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (string srcFile in Directory.EnumerateFiles(contentRoot, "*", SearchOption.AllDirectories))
-            {
-                string rel = Path.GetRelativePath(contentRoot, srcFile).Replace('\\', '/');
-                if (IsBlockedRelativePath(rel))
-                    continue;
-                if (!rel.Contains('/') && IsSidecarDocFile(srcFile))
-                    continue;
-
-                // If a bare language file like "zh.json" sits directly at root, map it into "i18n/zh.json"
-                string targetRel = (!rel.Contains('/') && LanguageFileRegex.IsMatch(rel))
-                    ? $"i18n/{rel}"
-                    : rel;
-
-                if (targetRel.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-                {
-                    string rawText = File.ReadAllText(srcFile);
-                    var token = ParseJsonTokenLenient(rawText)
-                        ?? throw new InvalidOperationException(HostStrings.Format("translation.corrupt", rel));
-                    if (IsLikelyTranslationJsonPath(targetRel) && token is JObject jObj)
-                    {
-                        foreach (string k in ExtractKeysFromObject(jObj))
-                            i18nKeys.Add(k);
-                    }
-                }
-
-                string dest = PathsConfig.ResolveSafeChild(overlayDir, targetRel);
-                string? parent = Path.GetDirectoryName(dest);
-                if (!string.IsNullOrEmpty(parent))
-                    Directory.CreateDirectory(parent);
-                File.Copy(srcFile, dest, overwrite: true);
-                relFiles.Add(targetRel);
-            }
-
-            if (relFiles.Count == 0)
-                throw new InvalidOperationException(HostStrings.Get("translation.noFiles"));
-
-            return new StagedTranslationPackage
-            {
-                StagingRoot = stagingRoot,
-                OverlayRoot = overlayDir,
-                SourceName = sourceName,
-                DeclaredUniqueId = string.IsNullOrWhiteSpace(declaredUniqueId) ? null : declaredUniqueId,
-                NameHints = nameHints,
-                RelativeFiles = relFiles,
-                I18nKeys = i18nKeys
-            };
+            string contentRoot = PeelWrapperDirectories(rawDir, nameHints);
+            return StageContentRoot(contentRoot, stagingRoot, sourceName, rawFolderNameHint: null, nameHints);
         }
         catch
         {
             try { if (Directory.Exists(stagingRoot)) Directory.Delete(stagingRoot, recursive: true); } catch { }
             throw;
         }
+    }
+
+    private static string PeelWrapperDirectories(string startDir, List<string> nameHints)
+    {
+        string contentRoot = startDir;
+        for (int depth = 0; depth < 3; depth++)
+        {
+            var nonDocFiles = Directory.GetFiles(contentRoot)
+                .Where(f => !IsSidecarDocFile(f) && !BlockedFileNames.Contains(Path.GetFileName(f)))
+                .ToArray();
+            var dirs = Directory.GetDirectories(contentRoot)
+                .Where(d => !Path.GetFileName(d).Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (nonDocFiles.Length == 0 && dirs.Length == 1)
+            {
+                string dirName = Path.GetFileName(dirs[0]);
+                if (dirName.Equals("i18n", StringComparison.OrdinalIgnoreCase)
+                    || dirName.Equals("assets", StringComparison.OrdinalIgnoreCase)
+                    || dirName.Equals("Portraits", StringComparison.OrdinalIgnoreCase))
+                    break;
+                nameHints.Add(dirName);
+                contentRoot = dirs[0];
+            }
+            else
+            {
+                break;
+            }
+        }
+        return contentRoot;
+    }
+
+    private static bool LooksLikeModOverlaySubdir(string dirPath)
+    {
+        try
+        {
+            if (Directory.Exists(Path.Combine(dirPath, "i18n"))
+                || Directory.Exists(Path.Combine(dirPath, "assets"))
+                || Directory.Exists(Path.Combine(dirPath, "Portraits"))
+                || File.Exists(Path.Combine(dirPath, "manifest.json")))
+                return true;
+
+            foreach (string f in Directory.EnumerateFiles(dirPath, "*", SearchOption.AllDirectories))
+            {
+                string rel = Path.GetRelativePath(dirPath, f).Replace('\\', '/');
+                if (IsBlockedRelativePath(rel) || IsSidecarDocFile(f))
+                    continue;
+                if (IsLikelyTranslationJsonPath(rel)
+                    || AssetOverlayExtensions.Contains(Path.GetExtension(f)))
+                    return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private static StagedTranslationPackage StageContentRoot(
+        string contentRoot,
+        string stagingRoot,
+        string sourceName,
+        string? rawFolderNameHint,
+        List<string> nameHints)
+    {
+        string overlayDir = Path.Combine(stagingRoot, "overlay");
+        Directory.CreateDirectory(overlayDir);
+
+        string? declaredUniqueId = null;
+
+        // Read optional manifest.json UniqueID (without copying manifest.json into overlay)
+        string manifestPath = Path.Combine(contentRoot, "manifest.json");
+        if (File.Exists(manifestPath))
+        {
+            var mObj = PluginConfigService.TryParseJsonFile(manifestPath);
+            declaredUniqueId = mObj?.Property("UniqueID", StringComparison.OrdinalIgnoreCase)?.Value?.ToString()?.Trim();
+            string? mName = mObj?.Property("Name", StringComparison.OrdinalIgnoreCase)?.Value?.ToString()?.Trim();
+            if (!string.IsNullOrWhiteSpace(mName))
+                nameHints.Add(mName);
+        }
+
+        var relFiles = new List<string>();
+        var i18nKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string srcFile in Directory.EnumerateFiles(contentRoot, "*", SearchOption.AllDirectories))
+        {
+            string rel = Path.GetRelativePath(contentRoot, srcFile).Replace('\\', '/');
+            if (IsBlockedRelativePath(rel))
+                continue;
+            if (!rel.Contains('/') && IsSidecarDocFile(srcFile))
+                continue;
+
+            // If a bare language file like "zh.json" sits directly at root, map it into "i18n/zh.json"
+            string targetRel = (!rel.Contains('/') && LanguageFileRegex.IsMatch(rel))
+                ? $"i18n/{rel}"
+                : rel;
+
+            if (targetRel.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                string rawText = File.ReadAllText(srcFile);
+                var token = ParseJsonTokenLenient(rawText)
+                    ?? throw new InvalidOperationException(HostStrings.Format("translation.corrupt", rel));
+                if (IsLikelyTranslationJsonPath(targetRel) && token is JObject jObj)
+                {
+                    foreach (string k in ExtractKeysFromObject(jObj))
+                        i18nKeys.Add(k);
+                }
+            }
+
+            string dest = PathsConfig.ResolveSafeChild(overlayDir, targetRel);
+            string? parent = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrEmpty(parent))
+                Directory.CreateDirectory(parent);
+            File.Copy(srcFile, dest, overwrite: true);
+            relFiles.Add(targetRel);
+        }
+
+        if (relFiles.Count == 0)
+            throw new InvalidOperationException(HostStrings.Get("translation.noFiles"));
+
+        return new StagedTranslationPackage
+        {
+            StagingRoot = stagingRoot,
+            OverlayRoot = overlayDir,
+            SourceName = sourceName,
+            DeclaredUniqueId = string.IsNullOrWhiteSpace(declaredUniqueId) ? null : declaredUniqueId,
+            RawFolderNameHint = string.IsNullOrWhiteSpace(rawFolderNameHint) ? null : rawFolderNameHint,
+            NameHints = nameHints,
+            RelativeFiles = relFiles,
+            I18nKeys = i18nKeys
+        };
     }
 
     public static (List<TranslationMatchCandidate> Candidates, bool IsHighConfidence) MatchInstalledMods(
@@ -682,9 +832,14 @@ public static class ModTranslationService
         var top1 = candidates[0];
         double gap = candidates.Count > 1 ? top1.Score - candidates[1].Score : 1.0;
 
+        bool uniqueExactFolderMatch = !string.IsNullOrWhiteSpace(pkg.RawFolderNameHint)
+            && validMods.Count(m => Path.GetFileName(m.FolderPath).Equals(pkg.RawFolderNameHint, StringComparison.OrdinalIgnoreCase)) == 1
+            && Path.GetFileName(top1.FolderPath).Equals(pkg.RawFolderNameHint, StringComparison.OrdinalIgnoreCase);
+
         bool highConfidence =
             (top1.KeyScore >= 0.65 && gap >= 0.20)
-            || (top1.KeyScore == 0 && top1.NameScore >= 0.85 && gap >= 0.20);
+            || (top1.KeyScore == 0 && top1.NameScore >= 0.85 && gap >= 0.20)
+            || uniqueExactFolderMatch;
 
         return (candidates, highConfidence);
     }

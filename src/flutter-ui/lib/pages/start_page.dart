@@ -396,14 +396,35 @@ class StartPage extends StatelessWidget {
       ),
     );
 
+    String buildIssueSubtitle(ModItem mod) {
+      if (mod.broken) {
+        return context.l10n.brokenModDetail(mod.displayName);
+      }
+      if (mod.missingDependencies.isNotEmpty) {
+        return context.l10n.missingModDependencies(
+          mod.displayName,
+          mod.missingDependencies.join(', '),
+        );
+      }
+      if (mod.isDuplicate) {
+        return context.l10n.duplicateModDetail(mod.displayName);
+      }
+      final compat = mod.compat;
+      if (compat != null && compat.hasIssue) {
+        final detail = compat.title.isNotEmpty
+            ? compat.title
+            : (compat.reason.isNotEmpty ? compat.reason : context.l10n.incompatible);
+        return '${mod.displayName} · $detail';
+      }
+      return mod.displayName;
+    }
+
     final issueBanner = issueCount > 0
         ? ErrorBanner(
             title: context.l10n.modsToReview(issueCount),
-            subtitle: issueMods.first.broken
-                ? context.l10n.brokenModDetail(issueMods.first.name)
-                : issueMods.first.missingDependencies.isNotEmpty
-                    ? context.l10n.missingModDependencies(issueMods.first.name, issueMods.first.missingDependencies.join(', '))
-                    : context.l10n.duplicateModDetail(issueMods.first.name),
+            subtitle: issueMods.isNotEmpty
+                ? buildIssueSubtitle(issueMods.first)
+                : context.l10n.modsToReview(issueCount),
             actionLabel: context.l10n.view,
             onAction: () => onNavigate(0, modFilter: 'issues'),
           )

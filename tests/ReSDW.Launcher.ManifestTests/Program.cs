@@ -450,7 +450,7 @@ static void TestModCompatibility()
     Install(patchedId, PathsConfig.ModsDir);
 
     var scan = ModService.ScanMods();
-    Assert(scan.CompatVersion == "2026.12.22.2", "Load embedded compatibility catalog without a local cache.");
+    Assert(scan.CompatVersion == "2026.12.26.2", "Load embedded compatibility catalog without a local cache.");
     Assert(scan.CompatIncompatibleCount == 1 && scan.CompatNeedsAttentionCount == 2, "Count enabled mods needing action.");
     Assert(Find(scan, compatibleId).Compat is { Status: "verified", HasIssue: false }, "Match verified aliases case-insensitively.");
     Assert(Find(scan, patchedId).Compat is { Status: "needs_patch", Plugins: [{ Installed: false }] }, "Report a missing patch.");
@@ -812,6 +812,50 @@ static void TestModTranslationLifecycle(DirectoryInfo root)
         ["MyMod/manifest.json", "MyMod/i18n/zh.json"],
         rel => rel.EndsWith("manifest.json") ? "{ \"UniqueID\": \"Test.DllMod\", \"EntryDll\": \"Test.dll\" }" : null),
         "Detect incomplete manifest+i18n pack missing EntryDll as translation overlay instead of full mod.");
+
+    // 8. Multi-mod translation bundle (e.g. SVE: [CP] Stardew Valley Expanded + Stardew Valley Expanded Code)
+    string sveCpDir = Path.Combine(PathsConfig.DisabledModsDir, "[CP] Stardew Valley Expanded");
+    string sveCodeDir = Path.Combine(PathsConfig.DisabledModsDir, "Stardew Valley Expanded Code");
+    Directory.CreateDirectory(Path.Combine(sveCpDir, "i18n"));
+    Directory.CreateDirectory(Path.Combine(sveCodeDir, "i18n"));
+    File.WriteAllText(Path.Combine(sveCpDir, "manifest.json"),
+        """{ "Name": "Stardew Valley Expanded", "Author": "FlashShifter", "Version": "1.15.11", "UniqueID": "FlashShifter.StardewValleyExpandedCP", "ContentPackFor": { "UniqueID": "Pathoschild.ContentPatcher" } }""");
+    File.WriteAllText(Path.Combine(sveCpDir, "i18n", "default.json"),
+        """{ "sve.npc.andy": "Andy", "sve.npc.olivia": "Olivia", "sve.npc.victor": "Victor" }""");
+    File.WriteAllText(Path.Combine(sveCodeDir, "manifest.json"),
+        """{ "Name": "Stardew Valley Expanded Code", "Author": "FlashShifter", "Version": "1.15.11", "UniqueID": "FlashShifter.StardewValleyExpandedALL", "EntryDll": "StardewValleyExpanded.dll" }""");
+    File.WriteAllText(Path.Combine(sveCodeDir, "StardewValleyExpanded.dll"), "dummy");
+    File.WriteAllText(Path.Combine(sveCodeDir, "i18n", "default.json"),
+        """{ "code.menu.title": "SVE Code", "code.menu.desc": "Desc", "code.menu.ok": "OK" }""");
+
+    string sveBundleZip = Path.Combine(root.FullName, "Stardew_Valley_Expanded_chinese-10342-1-15-11.zip");
+    using (var zip = ZipFile.Open(sveBundleZip, ZipArchiveMode.Create))
+    {
+        var e1 = zip.CreateEntry("Stardew Valley Expanded/[CP] Stardew Valley Expanded/i18n/zh.json");
+        using (var sw = new StreamWriter(e1.Open()))
+            sw.Write("""{ "sve.npc.andy": "安迪", "sve.npc.olivia": "奥利维亚", "sve.npc.victor": "维克多" }""");
+        var e2 = zip.CreateEntry("Stardew Valley Expanded/Stardew Valley Expanded Code/i18n/zh.json");
+        using (var sw = new StreamWriter(e2.Open()))
+            sw.Write("""{ "code.menu.title": "SVE 核心", "code.menu.desc": "说明", "code.menu.ok": "确定" }""");
+    }
+
+    var bundleRes = ArchiveImportService.ImportSmart(sveBundleZip, "mod_translation", displayFileName: Path.GetFileName(sveBundleZip));
+    Assert(bundleRes.DetectedKind == DetectedArchiveKind.ModTranslation && bundleRes.ItemCount == 2 && bundleRes.AppliedTranslations.Count == 2,
+        $"Multi-mod translation bundle should apply to 2 mods, got count={bundleRes.ItemCount}.");
+    Assert(File.Exists(Path.Combine(sveCpDir, "i18n", "zh.json"))
+        && File.ReadAllText(Path.Combine(sveCpDir, "i18n", "zh.json")).Contains("安迪"),
+        "SVE CP mod should receive i18n/zh.json directly inside its i18n/ directory.");
+    Assert(File.Exists(Path.Combine(sveCodeDir, "i18n", "zh.json"))
+        && File.ReadAllText(Path.Combine(sveCodeDir, "i18n", "zh.json")).Contains("SVE 核心"),
+        "SVE Code mod should receive i18n/zh.json directly inside its i18n/ directory.");
+    Assert(!Directory.Exists(Path.Combine(sveCpDir, "[CP] Stardew Valley Expanded"))
+        && !Directory.Exists(Path.Combine(sveCpDir, "Stardew Valley Expanded Code")),
+        "SVE CP mod should NOT contain nested sibling mod folders.");
+    Assert(!Directory.Exists(Path.Combine(sveCodeDir, "[CP] Stardew Valley Expanded"))
+        && !Directory.Exists(Path.Combine(sveCodeDir, "Stardew Valley Expanded Code")),
+        "SVE Code mod should NOT contain nested sibling mod folders.");
+    Directory.Delete(sveCpDir, recursive: true);
+    Directory.Delete(sveCodeDir, recursive: true);
 }
 
 static void TestLegacyXnbModRejection(DirectoryInfo root)

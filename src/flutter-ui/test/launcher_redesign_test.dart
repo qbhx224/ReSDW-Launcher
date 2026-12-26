@@ -262,10 +262,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('当前版本更新日志'), findsOneWidget);
     expect(
-      find.descendant(of: find.byType(AlertDialog), matching: find.text('v1.0.1-beta.3')),
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('v1.0.1-beta.4')),
       findsOneWidget,
     );
-    expect(find.textContaining('Mod 分类导入与高清肖像管理'), findsOneWidget);
+    expect(find.textContaining('多组件合集汉化与主页提示修复'), findsOneWidget);
     expect(find.text('测试须知'), findsNothing);
     expect(find.textContaining('双进程架构与自适应界面'), findsNothing);
     await tester.tap(find.text('知道了'));

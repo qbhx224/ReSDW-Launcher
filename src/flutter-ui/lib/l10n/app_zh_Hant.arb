@@ -1102,5 +1102,9 @@
   "v101Beta3KeysTitle": "螢幕按鍵推薦與設定連動",
   "v101Beta3KeysNotes": "螢幕按鍵推薦與白名單新增 VolumeUp、VolumeDown 等常用按鍵；橫屏編輯關聯模組的快速鍵時預設支援同步寫回對應模組的 config.json（自動保留手把副綁定）。",
   "v101Beta3FixesTitle": "方案打包與 SMAPI 4.5.2.5-beta3 修復",
-  "v101Beta3FixesNotes": "修復模組方案打包去敏誤過濾正常模組資源檔案的問題；同步 SMAPI 4.5.2.5-beta3 修復部分漢化/自訂農場介面按鈕文字缺少底線導致的點擊閃退。"
+  "v101Beta3FixesNotes": "修復模組方案打包去敏誤過濾正常模組資源檔案的問題；同步 SMAPI 4.5.2.5-beta3 修復部分漢化/自訂農場介面按鈕文字缺少底線導致的點擊閃退。",
+  "v101Beta4BundleTitle": "多元件合集漢化與主頁提示修復",
+  "v101Beta4BundleNotes": "支援自動辨識並拆分 SVE 等多元件合集漢化包，逐一比對寫入對應模組的 i18n 目錄；修復主頁異常提醒將不相容或缺少補丁的模組誤報為重複安裝的問題；模組頁展開新詳情面板時自動收回前一個面板。",
+  "v101Beta4PluginsTitle": "更多戒指與自訂背包框架適配",
+  "v101Beta4PluginsNotes": "相容列表新增 WearMoreRingsFix（直接相容原版 PC 更多戒指）與 Beta 測試補丁 CustomBackpackFix（支援自訂背包框架與 Pack Collection 等擴充背包套件）。"
 }

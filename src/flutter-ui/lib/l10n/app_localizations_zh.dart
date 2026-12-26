@@ -3881,6 +3881,20 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v101Beta3FixesNotes =>
       '修复 Mod 方案打包脱敏误过滤正常模组资源文件的问题；同步 SMAPI 4.5.2.5-beta3 修复部分汉化/自定义农场界面按钮文本缺少下划线导致的点击闪退。';
+
+  @override
+  String get v101Beta4BundleTitle => '多组件合集汉化与主页提示修复';
+
+  @override
+  String get v101Beta4BundleNotes =>
+      '支持自动识别并拆分 SVE 等多组件合集汉化包，逐一匹配写入对应 Mod 的 i18n 目录；修复主页异常提醒将不兼容或缺失补丁的 Mod 误报为重复安装的问题；Mod 页展开新详情面板时自动收回前一个面板。';
+
+  @override
+  String get v101Beta4PluginsTitle => '更多戒指与自定义背包框架适配';
+
+  @override
+  String get v101Beta4PluginsNotes =>
+      '兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -7758,4 +7772,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get v101Beta3FixesNotes =>
       '修復模組方案打包去敏誤過濾正常模組資源檔案的問題；同步 SMAPI 4.5.2.5-beta3 修復部分漢化/自訂農場介面按鈕文字缺少底線導致的點擊閃退。';
+
+  @override
+  String get v101Beta4BundleTitle => '多元件合集漢化與主頁提示修復';
+
+  @override
+  String get v101Beta4BundleNotes =>
+      '支援自動辨識並拆分 SVE 等多元件合集漢化包，逐一比對寫入對應模組的 i18n 目錄；修復主頁異常提醒將不相容或缺少補丁的模組誤報為重複安裝的問題；模組頁展開新詳情面板時自動收回前一個面板。';
+
+  @override
+  String get v101Beta4PluginsTitle => '更多戒指與自訂背包框架適配';
+
+  @override
+  String get v101Beta4PluginsNotes =>
+      '相容列表新增 WearMoreRingsFix（直接相容原版 PC 更多戒指）與 Beta 測試補丁 CustomBackpackFix（支援自訂背包框架與 Pack Collection 等擴充背包套件）。';
 }

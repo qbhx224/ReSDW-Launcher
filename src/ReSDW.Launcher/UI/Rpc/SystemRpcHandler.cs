@@ -753,8 +753,12 @@ public sealed class SystemRpcHandler
                                     importedProfiles.Add(res.ProfileImportResult);
                                 break;
                             case DetectedArchiveKind.ModTranslation:
-                                if (res.PendingTranslation != null)
+                                if (res.PendingTranslations.Count > 0)
+                                    pendingTranslations.AddRange(res.PendingTranslations);
+                                else if (res.PendingTranslation != null)
                                     pendingTranslations.Add(res.PendingTranslation);
+                                if (res.AppliedTranslations.Count > 0)
+                                    appliedTranslations.AddRange(res.AppliedTranslations);
                                 else if (!string.IsNullOrWhiteSpace(res.Detail))
                                     appliedTranslations.Add(res.Detail);
                                 break;

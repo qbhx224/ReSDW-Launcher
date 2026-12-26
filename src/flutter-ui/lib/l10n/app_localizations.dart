@@ -6715,6 +6715,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'修复 Mod 方案打包脱敏误过滤正常模组资源文件的问题；同步 SMAPI 4.5.2.5-beta3 修复部分汉化/自定义农场界面按钮文本缺少下划线导致的点击闪退。'**
   String get v101Beta3FixesNotes;
+
+  /// No description provided for @v101Beta4BundleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'多组件合集汉化与主页提示修复'**
+  String get v101Beta4BundleTitle;
+
+  /// No description provided for @v101Beta4BundleNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持自动识别并拆分 SVE 等多组件合集汉化包，逐一匹配写入对应 Mod 的 i18n 目录；修复主页异常提醒将不兼容或缺失补丁的 Mod 误报为重复安装的问题；Mod 页展开新详情面板时自动收回前一个面板。'**
+  String get v101Beta4BundleNotes;
+
+  /// No description provided for @v101Beta4PluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多戒指与自定义背包框架适配'**
+  String get v101Beta4PluginsTitle;
+
+  /// No description provided for @v101Beta4PluginsNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容列表新增 WearMoreRingsFix（直接兼容原版 PC 更多戒指）与 Beta 测试补丁 CustomBackpackFix（支持自定义背包框架与 Pack Collection 等扩展背包包）。'**
+  String get v101Beta4PluginsNotes;
 }
 
 class _AppLocalizationsDelegate

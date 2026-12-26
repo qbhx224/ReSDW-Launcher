@@ -4125,4 +4125,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get v101Beta3FixesNotes =>
       'Fixed profile bundle privacy filtering from accidentally skipping legitimate mod assets, and paired with SMAPI 4.5.2.5-beta3 fixing a farm-chooser crash when localized farm descriptions omit an ASCII underscore.';
+
+  @override
+  String get v101Beta4BundleTitle => 'Multi-Mod Translation Bundles & UI Fixes';
+
+  @override
+  String get v101Beta4BundleNotes =>
+      'Automatically splits multi-component translation archives (such as SVE) and applies each sub-pack to its matching mod\'s i18n folder; fixed the Home issue banner mislabeling incompatible or patch-needed mods as duplicates; expanding a mod card now collapses the previously expanded card.';
+
+  @override
+  String get v101Beta4PluginsTitle =>
+      'Wear More Rings & Custom Backpack Support';
+
+  @override
+  String get v101Beta4PluginsNotes =>
+      'Updated compatibility rules for WearMoreRingsFix (supporting original PC Wear More Rings) and the new Beta plugin CustomBackpackFix (supporting Custom Backpack Framework and packs such as Pack Collection).';
 }
