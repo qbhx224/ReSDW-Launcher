@@ -6,7 +6,7 @@
 
 Built with **.NET 9 for Android + Flutter Impeller (Material 3) + Rust + SMAPI-Android + SDWModFixes**
 
-[![Version](https://img.shields.io/badge/version-v1.0.0-2f6f4e?style=flat-square)](https://github.com/qbhx224/ReSDW-Launcher/tags)
+[![Version](https://img.shields.io/badge/version-v1.0.1-2f6f4e?style=flat-square)](https://github.com/qbhx224/ReSDW-Launcher/releases)
 [![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028%2B)%20%7C%20arm64--v8a-3ddc84?style=flat-square)](#requirements--first-launch)
 [![Game](https://img.shields.io/badge/Stardew%20Valley-1.6.15.3%2B-f4a261?style=flat-square)](#requirements--first-launch)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](./LICENSE)
@@ -37,9 +37,9 @@ Built with **.NET 9 for Android + Flutter Impeller (Material 3) + Rust + SMAPI-A
 - **Profile Sharing & Bundle Extras**: Export a mod profile as a `.zip` archive with optional linked saves (unchecked by default), screen-key preset, and allowlisted Compatibility Plugin settings, complete with pre-export size estimation, `Mods/` vs `Extras/` isolation, conflict skipping for existing saves, and rollback on failure.
 - **Update & Compatibility Checks**: Check mods for updates (including batch ignore) and flag known incompatible mods or missing Compatibility Plugins against offline and online baselines.
 
-### 2. SMAPI Core & 22 Android Compatibility Plugins
+### 2. SMAPI Core & Android Compatibility Plugins
 - **Multi-Mirror Online Registry**: [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) distributes updates across Tencent CNB, Cloudflare R2, and GitHub Raw with SHA-256 verification.
-- **On-Demand Compatibility Plugins**: Provides **22 downloadable Android Compatibility Plugins** via [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) (installed on demand rather than pre-bundled), with schema-driven config forms rendered from each plugin's `info.json`:
+- **On-Demand Compatibility Plugins**: Provides **downloadable Android Compatibility Plugins** via [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) (installed on demand rather than pre-bundled), with schema-driven config forms rendered from each plugin's `info.json`:
   - Mobile fixes for `LookupAnything`, `GenericModConfigMenu`, `CjbItemSpawner`, `FashionSense`, `SpaceCore`, `FarmTypeManager`, `Stardew Valley Expanded (SVE)`, `Sunberry Village`, `MobilePhone`, `Harvest With Scythe`, `Unlockable Bundles`, `ExtraMachineConfig` / `ExtraAnimalConfig`, and more;
   - **Smart Save**: Mid-day quick saves isolated from your 6:00 AM morning save plus atomic daily morning backups;
   - **On-Screen Keys**: 1:1 landscape virtual key editor with scanned mod hotkey selection;
@@ -64,7 +64,7 @@ Built with **.NET 9 for Android + Flutter Impeller (Material 3) + Rust + SMAPI-A
 - Once connected, the host launches the game and opens a farm in Co-op while guests join from the Join tab; includes environment preflight checks and redacted **Co-op Diagnostics** with live UDP farm probing.
 
 ### 6. Full Trilingual Support & Adaptive UI
-- Complete **Simplified Chinese, Traditional Chinese, and English** localization across the launcher UI, onboarding, system dialogs, AI diagnosis prompts, screen-key defaults, startup loading overlay, and all 22 Compatibility Plugins (follows system locale by default).
+- Complete **Simplified Chinese, Traditional Chinese, and English** localization across the launcher UI, onboarding, system dialogs, AI diagnosis prompts, screen-key defaults, startup loading overlay, and all Compatibility Plugins (follows system locale by default).
 - Material 3 adaptive layout supporting portrait/landscape phones, two-column tablets, system dark/light mode, and multiple themes.
 
 ---
@@ -167,7 +167,7 @@ dotnet run --project tests\ReSDW.Launcher.ManifestTests\ReSDW.Launcher.ManifestT
 |---|---|
 | [`qbhx224/ReSDW-Launcher`](https://github.com/qbhx224/ReSDW-Launcher) | Main Android launcher repository (default branch: `release`) |
 | [`qbhx224/SMAPI-Android`](https://github.com/qbhx224/SMAPI-Android) | Community SMAPI-Android core port maintained for ReSDW |
-| [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) | 22 Android Compatibility Plugins and shared library |
+| [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) | Android Compatibility Plugins and shared library |
 | [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) | Official multi-mirror online distribution registry |
 
 - **Community & Bug Reports**: Open an issue at [GitHub Issues](https://github.com/qbhx224/ReSDW-Launcher/issues) or join the [QQ Community](https://qm.qq.com/q/gxDHxZ8mE8). When reporting publicly, prefer sharing relevant error excerpts first; if attaching a diagnostic bundle from **About → Export diagnostic report**, review it beforehand and avoid sharing room invite codes, API keys, or personal information.
