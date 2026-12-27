@@ -1,5 +1,7 @@
 part of '../smapi_page.dart';
 
+enum _PatchCategory { all, controlsUi, utilityCoop, framework, modFix }
+
 class _ModFixesSubPage extends StatefulWidget {
   final List<ModFixPlugin> initialFixes;
   final int initialPluginUpdateCount;
@@ -22,6 +24,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
   StreamSubscription<NativeEvent>? _eventSub;
 
   int _tab = 0; // 0 = 已安装, 1 = 在线下载中心
+  _PatchCategory _category = _PatchCategory.all;
   OnlineRegistryData? _registry;
   bool _loadingOnline = false;
   bool _checkingUpdates = false;
@@ -307,21 +310,93 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
     }
   }
 
-  Future<void> _importPlugin() async {
-    LauncherApi.instance.haptic('confirm');
-    try {
-      await LauncherApi.instance.smapi.pickAndImportModFix();
-    } catch (e) {
-      widget.onToast(l10n.cannotOpenFilePicker(formatRpcError(e, l10n)));
-    }
-  }
-
   void _switchTab(int next) {
     LauncherApi.instance.haptic();
     setState(() => _tab = next);
     if (next == 1 && !_loadingOnline) {
       _loadOnlineRegistry(force: true, refreshLocal: true);
     }
+  }
+
+  static const Set<String> _controlsUiIds = {
+    'virtualjoypadenhancer',
+    'screenkeyoverlay',
+    'menuautofit',
+    'mobilemoduifix',
+    'titleexitbutton',
+  };
+
+  static const Set<String> _utilityCoopIds = {
+    'smartsavebackup',
+    'heavymodperffix',
+    'mobilecoopenhancer',
+  };
+
+  static const Set<String> _frameworkIds = {
+    'spacecorefix',
+    'svefix',
+    'sunberryvillagefix',
+    'farmtypemanagerfix',
+    'custommuseumframeworkfix',
+    'custombackpackfix',
+  };
+
+  _PatchCategory _classifyPlugin(String id, String targetModId) {
+    final key = id.trim().toLowerCase();
+    if (_controlsUiIds.contains(key)) return _PatchCategory.controlsUi;
+    if (_utilityCoopIds.contains(key)) return _PatchCategory.utilityCoop;
+    if (_frameworkIds.contains(key)) return _PatchCategory.framework;
+    return targetModId.trim().isNotEmpty ? _PatchCategory.modFix : _PatchCategory.utilityCoop;
+  }
+
+  bool _matchesCategory(String id, String targetModId) {
+    if (_category == _PatchCategory.all) return true;
+    return _classifyPlugin(id, targetModId) == _category;
+  }
+
+  Widget _buildCategoryFilterBar(ColorScheme cs, Map<_PatchCategory, int> counts, int totalCount) {
+    Widget chip(_PatchCategory cat, String label, int count, IconData icon) {
+      final selected = _category == cat;
+      return ChoiceChip(
+        selected: selected,
+        showCheckmark: false,
+        avatar: Icon(
+          icon,
+          size: 16,
+          color: selected ? cs.onSecondaryContainer : cs.onSurfaceVariant,
+        ),
+        label: Text('$label ($count)'),
+        visualDensity: VisualDensity.compact,
+        onSelected: (_) {
+          if (_category == cat) return;
+          LauncherApi.instance.haptic();
+          setState(() => _category = cat);
+        },
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(Responsive.hPad(context), 0, Responsive.hPad(context), 8),
+      child: ResponsiveCenter(
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              chip(_PatchCategory.all, l10n.patchCategoryAll, totalCount, Icons.apps_rounded),
+              const SizedBox(width: 8),
+              chip(_PatchCategory.controlsUi, l10n.patchCategoryControlsUi, counts[_PatchCategory.controlsUi] ?? 0, Icons.gamepad_outlined),
+              const SizedBox(width: 8),
+              chip(_PatchCategory.utilityCoop, l10n.patchCategoryUtilityCoop, counts[_PatchCategory.utilityCoop] ?? 0, Icons.auto_awesome_outlined),
+              const SizedBox(width: 8),
+              chip(_PatchCategory.framework, l10n.patchCategoryFramework, counts[_PatchCategory.framework] ?? 0, Icons.extension_outlined),
+              const SizedBox(width: 8),
+              chip(_PatchCategory.modFix, l10n.patchCategoryModFix, counts[_PatchCategory.modFix] ?? 0, Icons.build_outlined),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -346,7 +421,7 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
                     0,
                 onPressed: (_checkingUpdates || _batchInstalling) ? null : _checkPluginUpdates,
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 14),
             ],
             if (_tab == 1) ...[
               HeaderActionButton(
@@ -354,14 +429,8 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
                 tooltip: l10n.reloadCatalog,
                 onPressed: _loadingOnline ? null : () => _loadOnlineRegistry(force: true, refreshLocal: true),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 14),
             ],
-            HeaderActionButton(
-              icon: Icons.add_rounded,
-              tooltip: l10n.importPatchZip,
-              onPressed: _importPlugin,
-            ),
-            const SizedBox(width: 14),
           ],
         ),
         body: Column(
@@ -433,23 +502,43 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
       );
     }
 
-    return RefreshIndicator(
-      onRefresh: _reload,
-      child: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 32 + bottomInset),
-        children: [
-          ResponsiveCenter(
-            child: ResponsiveTwoColumn(
-              gap: 10,
-              columnGap: 14,
+    final counts = <_PatchCategory, int>{};
+    for (final f in _fixes) {
+      final cat = _classifyPlugin(f.id, f.targetModId);
+      counts[cat] = (counts[cat] ?? 0) + 1;
+    }
+    final visibleFixes = _fixes.where((f) => _matchesCategory(f.id, f.targetModId)).toList();
+
+    return Column(
+      children: [
+        _buildCategoryFilterBar(cs, counts, _fixes.length),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _reload,
+            child: ListView(
+              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+              padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 32 + bottomInset),
               children: [
-                for (final f in _fixes) _buildInstalledPluginCard(cs, f),
+                ResponsiveCenter(
+                  child: visibleFixes.isEmpty
+                      ? EmptyStateCard(
+                          icon: Icons.filter_list_off_rounded,
+                          title: l10n.noPatchesInCategory,
+                          subtitle: l10n.noPatchesInCategoryHint,
+                        )
+                      : ResponsiveTwoColumn(
+                          gap: 10,
+                          columnGap: 14,
+                          children: [
+                            for (final f in visibleFixes) _buildInstalledPluginCard(cs, f),
+                          ],
+                        ),
+                ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -742,72 +831,92 @@ class _ModFixesSubPageState extends State<_ModFixesSubPage> with LocalizedState<
 
     final updatableList = reg.plugins.where((p) => p.installed && p.status == 'update_available').toList();
     final missingList = reg.plugins.where((p) => !p.installed).toList();
+    final counts = <_PatchCategory, int>{};
+    for (final p in reg.plugins) {
+      final cat = _classifyPlugin(p.id, p.targetModId);
+      counts[cat] = (counts[cat] ?? 0) + 1;
+    }
+    final visibleOnline = reg.plugins.where((p) => _matchesCategory(p.id, p.targetModId)).toList();
 
-    return RefreshIndicator(
-      onRefresh: () => _loadOnlineRegistry(force: true, refreshLocal: true),
-      child: ListView(
-        physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-        padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 32 + bottomInset),
-        children: [
-          ResponsiveCenter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      children: [
+        _buildCategoryFilterBar(cs, counts, reg.plugins.length),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => _loadOnlineRegistry(force: true, refreshLocal: true),
+            child: ListView(
+              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+              padding: EdgeInsets.fromLTRB(hPad, 4, hPad, 32 + bottomInset),
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.bolt_rounded, size: 15, color: cs.primary),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: AutoMarqueeText(
-                        l10n.patchSource(reg.activeMirrorName.isNotEmpty ? reg.activeMirrorName : l10n.automatic, reg.plugins.length),
-                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ResponsiveCenter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.bolt_rounded, size: 15, color: cs.primary),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: AutoMarqueeText(
+                              l10n.patchSource(reg.activeMirrorName.isNotEmpty ? reg.activeMirrorName : l10n.automatic, reg.plugins.length),
+                              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                            ),
+                          ),
+                          if (updatableList.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: _batchInstalling ? null : () => _installBatch(updatableList, isUpdateOnly: true),
+                              icon: _batchInstalling
+                                  ? const SizedBox(
+                                      width: 13,
+                                      height: 13,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.system_update_alt_rounded, size: 16),
+                              label: Text(_batchInstalling ? l10n.updating : l10n.updatePatchCount(updatableList.length)),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                            )
+                          else if (missingList.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: _batchInstalling ? null : () => _installBatch(missingList),
+                              icon: _batchInstalling
+                                  ? const SizedBox(
+                                      width: 13,
+                                      height: 13,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.download_for_offline_outlined, size: 16),
+                              label: Text(_batchInstalling ? l10n.installing : l10n.installAllCount(missingList.length)),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                              ),
+                            ),
+                        ],
                       ),
-                    ),
-                    if (updatableList.isNotEmpty)
-                      TextButton.icon(
-                        onPressed: _batchInstalling ? null : () => _installBatch(updatableList, isUpdateOnly: true),
-                        icon: _batchInstalling
-                            ? const SizedBox(
-                                width: 13,
-                                height: 13,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.system_update_alt_rounded, size: 16),
-                        label: Text(_batchInstalling ? l10n.updating : l10n.updatePatchCount(updatableList.length)),
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                      const SizedBox(height: 8),
+                      if (visibleOnline.isEmpty)
+                        EmptyStateCard(
+                          icon: Icons.filter_list_off_rounded,
+                          title: l10n.noPatchesInCategory,
+                          subtitle: l10n.noPatchesInCategoryHint,
+                        )
+                      else
+                        ResponsiveTwoColumn(
+                          gap: 10,
+                          columnGap: 14,
+                          children: [for (final item in visibleOnline) _buildOnlinePluginCard(cs, item)],
                         ),
-                      )
-                    else if (missingList.isNotEmpty)
-                      TextButton.icon(
-                        onPressed: _batchInstalling ? null : () => _installBatch(missingList),
-                        icon: _batchInstalling
-                            ? const SizedBox(
-                                width: 13,
-                                height: 13,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.download_for_offline_outlined, size: 16),
-                        label: Text(_batchInstalling ? l10n.installing : l10n.installAllCount(missingList.length)),
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ResponsiveTwoColumn(
-                  gap: 10,
-                  columnGap: 14,
-                  children: [for (final item in reg.plugins) _buildOnlinePluginCard(cs, item)],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

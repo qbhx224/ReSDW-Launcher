@@ -17,7 +17,6 @@ public sealed class AndroidPlatformBridge
 {
     public const int RequestPickModArchive = 4001;
     public const int RequestPickSaveArchive = 4002;
-    public const int RequestPickModFixArchive = 4003;
     public const int RequestPickSmapiArchive = 4004;
     public const int RequestPickModProfile = 4005;
     public const int RequestPickModOverlay = 4006;

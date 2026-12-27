@@ -2232,9 +2232,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reloadCatalog => '刷新在线列表';
 
   @override
-  String get importPatchZip => '本地导入补丁 ZIP';
-
-  @override
   String installedCount(Object count) {
     return '已安装 ($count)';
   }
@@ -3328,6 +3325,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get patchesPageTitle => '兼容性补丁';
 
   @override
+  String get patchCategoryAll => '全部';
+
+  @override
+  String get patchCategoryControlsUi => '操作与界面';
+
+  @override
+  String get patchCategoryUtilityCoop => '实用与联机';
+
+  @override
+  String get patchCategoryFramework => '框架与扩展';
+
+  @override
+  String get patchCategoryModFix => '玩法 Mod 适配';
+
+  @override
+  String get noPatchesInCategory => '当前分类下暂无补丁';
+
+  @override
+  String get noPatchesInCategoryHint => '切换其他分类查看，或前往在线下载中心按需安装。';
+
+  @override
   String get needsPrep => '待准备';
 
   @override
@@ -3921,6 +3939,24 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v101PolishNotes =>
       '新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。';
+
+  @override
+  String patchFilterAll(int count) {
+    return '全部 ($count)';
+  }
+
+  @override
+  String patchFilterModFixes(int count) {
+    return 'Mod 修复 ($count)';
+  }
+
+  @override
+  String patchFilterEnhancements(int count) {
+    return '功能增强 ($count)';
+  }
+
+  @override
+  String get showAllPatches => '查看全部';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -6150,9 +6186,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get reloadCatalog => '重新整理線上清單';
 
   @override
-  String get importPatchZip => '本機匯入補丁 ZIP';
-
-  @override
   String installedCount(Object count) {
     return '已安裝 ($count)';
   }
@@ -7245,6 +7278,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get patchesPageTitle => '相容性補丁';
 
   @override
+  String get patchCategoryAll => '全部';
+
+  @override
+  String get patchCategoryControlsUi => '操作與介面';
+
+  @override
+  String get patchCategoryUtilityCoop => '實用與連線';
+
+  @override
+  String get patchCategoryFramework => '框架與擴充';
+
+  @override
+  String get patchCategoryModFix => '玩法模組適配';
+
+  @override
+  String get noPatchesInCategory => '目前分類下暫無補丁';
+
+  @override
+  String get noPatchesInCategoryHint => '切換其他分類檢視，或前往線上資源下載中心按需安裝。';
+
+  @override
   String get needsPrep => '待準備';
 
   @override
@@ -7838,4 +7892,22 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get v101PolishNotes =>
       '新增 0.8x–2.0x 全域字體縮放、全域文字自動跑馬燈與大字體版面適配；重製跟隨主題色的原生啟動載入看板；橫螢幕按鍵改鍵支援保留註解同步模組 config.json；模組頁支援下拉聯動重新整理相容庫與單卡片展開收合。';
+
+  @override
+  String patchFilterAll(int count) {
+    return '全部 ($count)';
+  }
+
+  @override
+  String patchFilterModFixes(int count) {
+    return '模組修復 ($count)';
+  }
+
+  @override
+  String patchFilterEnhancements(int count) {
+    return '功能增強 ($count)';
+  }
+
+  @override
+  String get showAllPatches => '檢視全部';
 }

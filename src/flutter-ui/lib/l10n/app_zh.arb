@@ -1975,7 +1975,6 @@
   },
   "checkForPatchUpdates": "检查已安装补丁更新",
   "reloadCatalog": "刷新在线列表",
-  "importPatchZip": "本地导入补丁 ZIP",
   "installedCount": "已安装 ({count})",
   "@installedCount": {
     "placeholders": {
@@ -2724,6 +2723,13 @@
   },
   "systemMode": "跟随系统",
   "patchesPageTitle": "兼容性补丁",
+  "patchCategoryAll": "全部",
+  "patchCategoryControlsUi": "操作与界面",
+  "patchCategoryUtilityCoop": "实用与联机",
+  "patchCategoryFramework": "框架与扩展",
+  "patchCategoryModFix": "玩法 Mod 适配",
+  "noPatchesInCategory": "该分类下暂无补丁",
+  "noPatchesInCategoryHint": "切换其他分类查看，或前往在线下载中心按需安装。",
   "needsPrep": "待准备",
   "preparing": "准备中",
   "coopTitle": "异地联机",
@@ -2970,5 +2976,31 @@
   "v101PluginsTitle": "SMAPI 4.5.2.6 与 22 项兼容性补丁",
   "v101PluginsNotes": "SMAPI 升级至 4.5.2.6（菜单垫片、音乐流式解码、45 秒有界贴图缓存、结构化进度上报与精简核心包）；正式上线 WearMoreRingsFix（兼容原版 PC 更多戒指）、CustomBackpackFix（扩展背包分页）与 CustomMuseumFrameworkFix，并修复 CJB 垃圾桶冲突与多人联机本地 Mod 识别异常。",
   "v101PolishTitle": "大字体调节、新版启动看板与全面打磨",
-  "v101PolishNotes": "新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。"
+  "v101PolishNotes": "新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。",
+  "patchFilterAll": "全部 ({count})",
+  "@patchFilterAll": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "patchFilterModFixes": "Mod 修复 ({count})",
+  "@patchFilterModFixes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "patchFilterEnhancements": "功能增强 ({count})",
+  "@patchFilterEnhancements": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noPatchesInCategory": "当前分类下暂无补丁",
+  "showAllPatches": "查看全部"
 }

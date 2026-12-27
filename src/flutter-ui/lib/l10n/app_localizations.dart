@@ -3795,12 +3795,6 @@ abstract class AppLocalizations {
   /// **'刷新在线列表'**
   String get reloadCatalog;
 
-  /// No description provided for @importPatchZip.
-  ///
-  /// In zh, this message translates to:
-  /// **'本地导入补丁 ZIP'**
-  String get importPatchZip;
-
   /// No description provided for @installedCount.
   ///
   /// In zh, this message translates to:
@@ -5678,6 +5672,48 @@ abstract class AppLocalizations {
   /// **'兼容性补丁'**
   String get patchesPageTitle;
 
+  /// No description provided for @patchCategoryAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get patchCategoryAll;
+
+  /// No description provided for @patchCategoryControlsUi.
+  ///
+  /// In zh, this message translates to:
+  /// **'操作与界面'**
+  String get patchCategoryControlsUi;
+
+  /// No description provided for @patchCategoryUtilityCoop.
+  ///
+  /// In zh, this message translates to:
+  /// **'实用与联机'**
+  String get patchCategoryUtilityCoop;
+
+  /// No description provided for @patchCategoryFramework.
+  ///
+  /// In zh, this message translates to:
+  /// **'框架与扩展'**
+  String get patchCategoryFramework;
+
+  /// No description provided for @patchCategoryModFix.
+  ///
+  /// In zh, this message translates to:
+  /// **'玩法 Mod 适配'**
+  String get patchCategoryModFix;
+
+  /// No description provided for @noPatchesInCategory.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前分类下暂无补丁'**
+  String get noPatchesInCategory;
+
+  /// No description provided for @noPatchesInCategoryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换其他分类查看，或前往在线下载中心按需安装。'**
+  String get noPatchesInCategoryHint;
+
   /// No description provided for @needsPrep.
   ///
   /// In zh, this message translates to:
@@ -6781,6 +6817,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新增 0.8x–2.0x 全局字体缩放、全局文字自动跑马灯与大字体布局适配；重制跟随主题色的原生启动加载看板；横屏按键改键支持保注释同步 Mod config.json；Mod 页支持下拉联动刷新兼容库与单卡片展开收起。'**
   String get v101PolishNotes;
+
+  /// No description provided for @patchFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部 ({count})'**
+  String patchFilterAll(int count);
+
+  /// No description provided for @patchFilterModFixes.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mod 修复 ({count})'**
+  String patchFilterModFixes(int count);
+
+  /// No description provided for @patchFilterEnhancements.
+  ///
+  /// In zh, this message translates to:
+  /// **'功能增强 ({count})'**
+  String patchFilterEnhancements(int count);
+
+  /// No description provided for @showAllPatches.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看全部'**
+  String get showAllPatches;
 }
 
 class _AppLocalizationsDelegate

@@ -36,11 +36,6 @@ public sealed class SmapiRpcHandler
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
 
-            case "pickAndImportModFix":
-                _platform.StartSafPicker(AndroidPlatformBridge.RequestPickModFixArchive);
-                resultTask = Task.FromResult<object?>(new { ok = true });
-                return true;
-
             case "pickAndImportSmapi":
                 _platform.StartSafPicker(AndroidPlatformBridge.RequestPickSmapiArchive);
                 resultTask = Task.FromResult<object?>(new { ok = true });

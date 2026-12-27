@@ -2379,9 +2379,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reloadCatalog => 'Reload catalog';
 
   @override
-  String get importPatchZip => 'Import plugin ZIP';
-
-  @override
   String installedCount(Object count) {
     return 'Installed ($count)';
   }
@@ -3542,6 +3539,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get patchesPageTitle => 'Plugins';
 
   @override
+  String get patchCategoryAll => 'All';
+
+  @override
+  String get patchCategoryControlsUi => 'Controls & UI';
+
+  @override
+  String get patchCategoryUtilityCoop => 'Utility & Co-op';
+
+  @override
+  String get patchCategoryFramework => 'Frameworks';
+
+  @override
+  String get patchCategoryModFix => 'Mod Fixes';
+
+  @override
+  String get noPatchesInCategory => 'No plugins in this category';
+
+  @override
+  String get noPatchesInCategoryHint =>
+      'Switch categories or browse the catalog to install plugins.';
+
+  @override
   String get needsPrep => 'Needs prep';
 
   @override
@@ -4166,4 +4185,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get v101PolishNotes =>
       'Added a 0.8x–2.0x global font scale slider, global AutoMarqueeText, and large-font layout fixes; revamped the theme-aware native loading dashboard; added comment-preserving config.json hotkey sync and Mod-page pull-to-refresh compat sync.';
+
+  @override
+  String patchFilterAll(int count) {
+    return 'All ($count)';
+  }
+
+  @override
+  String patchFilterModFixes(int count) {
+    return 'Mod Fixes ($count)';
+  }
+
+  @override
+  String patchFilterEnhancements(int count) {
+    return 'Enhancements ($count)';
+  }
+
+  @override
+  String get showAllPatches => 'Show all';
 }

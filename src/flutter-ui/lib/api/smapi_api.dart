@@ -45,10 +45,6 @@ class SmapiApi {
     await NativeBridge.instance.call('pickAndImportSmapi');
   }
 
-  Future<void> pickAndImportModFix() async {
-    await NativeBridge.instance.call('pickAndImportModFix');
-  }
-
   Future<List<Map<String, dynamic>>> testDownloadMirrors() async {
     final raw = await NativeBridge.instance.call('testDownloadMirrors');
     if (raw is List) {

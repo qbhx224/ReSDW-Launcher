@@ -40,7 +40,6 @@ public class FlutterLauncherActivity extends FlutterActivity {
 
     public static final int REQUEST_PICK_MOD_ARCHIVE = 4001;
     public static final int REQUEST_PICK_SAVE_ARCHIVE = 4002;
-    public static final int REQUEST_PICK_MODFIX_ARCHIVE = 4003;
     public static final int REQUEST_PICK_SMAPI_ARCHIVE = 4004;
     public static final int REQUEST_PICK_MOD_PROFILE = 4005;
     public static final int REQUEST_PICK_MOD_OVERLAY = 4006;
@@ -223,8 +222,6 @@ public class FlutterLauncherActivity extends FlutterActivity {
             kind = "mod";
         } else if (requestCode == REQUEST_PICK_SAVE_ARCHIVE) {
             kind = "save";
-        } else if (requestCode == REQUEST_PICK_MODFIX_ARCHIVE) {
-            kind = "modfix";
         } else if (requestCode == REQUEST_PICK_SMAPI_ARCHIVE) {
             kind = "smapi";
         } else if (requestCode == REQUEST_PICK_MOD_PROFILE) {

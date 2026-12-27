@@ -617,7 +617,6 @@
   "cannotOpenFilePicker": "Cannot open file picker. {error}",
   "checkForPatchUpdates": "Check for plugin updates",
   "reloadCatalog": "Reload catalog",
-  "importPatchZip": "Import plugin ZIP",
   "installedCount": "Installed ({count})",
   "catalog": "Catalog",
   "noPatchesInstalled": "No plugins installed",
@@ -930,6 +929,13 @@
   "releaseItemHeading": "{title}: ",
   "systemMode": "System",
   "patchesPageTitle": "Plugins",
+  "patchCategoryAll": "All",
+  "patchCategoryControlsUi": "Controls & UI",
+  "patchCategoryUtilityCoop": "Utility & Co-op",
+  "patchCategoryFramework": "Frameworks",
+  "patchCategoryModFix": "Mod Fixes",
+  "noPatchesInCategory": "No plugins in this category",
+  "noPatchesInCategoryHint": "Switch categories or browse the catalog to install plugins.",
   "needsPrep": "Needs prep",
   "preparing": "Preparing",
   "coopTitle": "Remote Co-op",
@@ -1113,5 +1119,10 @@
   "v101PluginsTitle": "SMAPI 4.5.2.6 & 22 Compatibility Plugins",
   "v101PluginsNotes": "Upgraded SMAPI to 4.5.2.6 (PC 1.6 menu shims, OGG music streaming, bounded 45s texture cache, structured startup metrics, and trimmed core archive); promoted WearMoreRingsFix, CustomBackpackFix, and CustomMuseumFrameworkFix to stable, and fixed CJB trash-can and multiplayer local-mod detection bugs.",
   "v101PolishTitle": "Font Scaling, New Loading Dashboard & Polish",
-  "v101PolishNotes": "Added a 0.8x–2.0x global font scale slider, global AutoMarqueeText, and large-font layout fixes; revamped the theme-aware native loading dashboard; added comment-preserving config.json hotkey sync and Mod-page pull-to-refresh compat sync."
+  "v101PolishNotes": "Added a 0.8x–2.0x global font scale slider, global AutoMarqueeText, and large-font layout fixes; revamped the theme-aware native loading dashboard; added comment-preserving config.json hotkey sync and Mod-page pull-to-refresh compat sync.",
+  "patchFilterAll": "All ({count})",
+  "patchFilterModFixes": "Mod Fixes ({count})",
+  "patchFilterEnhancements": "Enhancements ({count})",
+  "noPatchesInCategory": "No plugins in this category",
+  "showAllPatches": "Show all"
 }
