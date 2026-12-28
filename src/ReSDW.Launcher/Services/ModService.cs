@@ -54,8 +54,10 @@ public sealed class ModScanResponseDto
 public sealed class ConfigFieldDto
 {
     [JsonProperty("key")] public string Key { get; set; } = string.Empty;
-    [JsonProperty("type")] public string Type { get; set; } = "string"; // bool | number | string | json
+    [JsonProperty("type")] public string Type { get; set; } = "string"; // bool | string_bool | number | string | json
     [JsonProperty("value")] public object? Value { get; set; }
+    [JsonProperty("label", NullValueHandling = NullValueHandling.Ignore)] public string? Label { get; set; }
+    [JsonProperty("description", NullValueHandling = NullValueHandling.Ignore)] public string? Description { get; set; }
 }
 
 public sealed class StructuredConfigDto
@@ -896,7 +898,9 @@ public static class ModService
         string raw = ReadModConfig(folderPath);
         try
         {
-            return ParseModConfigText(raw);
+            var dto = ParseModConfigText(raw);
+            ApplyModI18nLabels(folderPath, dto);
+            return dto;
         }
         catch (FormatException)
         {
@@ -918,8 +922,10 @@ public static class ModService
             {
                 (string type, object? value) = prop.Value switch
                 {
-                    JValue { Type: JTokenType.Boolean or JTokenType.String } scalar =>
-                        (scalar.Type == JTokenType.Boolean ? "bool" : "string", scalar.Value),
+                    JValue { Type: JTokenType.Boolean } boolean => ("bool", boolean.Value),
+                    JValue { Type: JTokenType.String } str when IsBooleanString(str.Value?.ToString()) =>
+                        ("string_bool", str.Value),
+                    JValue { Type: JTokenType.String } str => ("string", str.Value),
                     JValue { Value: long or double } number => ("number", number.Value),
                     _ => ("json", prop.Value.ToString(Formatting.None))
                 };
@@ -927,6 +933,84 @@ public static class ModService
             }
         }
         return result;
+    }
+
+    private static bool IsBooleanString(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string trimmed = raw.Trim();
+        return trimmed.Equals("true", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("false", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void ApplyModI18nLabels(string folderPath, StructuredConfigDto dto)
+    {
+        if (dto.Fields.Count == 0 || string.IsNullOrWhiteSpace(folderPath))
+            return;
+
+        try
+        {
+            string i18nDir = Path.Combine(folderPath, "i18n");
+            if (!Directory.Exists(i18nDir))
+                return;
+
+            string[] candidates = HostLocale.Current switch
+            {
+                HostLanguage.ZhHans => ["zh.json", "zh-CN.json", "zh-Hans.json"],
+                HostLanguage.ZhHant => ["zh-TW.json", "zh-Hant.json", "zh.json"],
+                _ => ["default.json", "en.json"]
+            };
+
+            string? i18nFile = candidates
+                .Select(name => Path.Combine(i18nDir, name))
+                .FirstOrDefault(File.Exists);
+            if (i18nFile == null)
+                return;
+
+            using var reader = new JsonTextReader(new StringReader(File.ReadAllText(i18nFile))) { DateParseHandling = DateParseHandling.None };
+            if (JToken.Load(reader, new JsonLoadSettings { CommentHandling = CommentHandling.Ignore }) is not JObject i18nObj)
+                return;
+
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in i18nObj.Properties())
+            {
+                if (p.Value.Type == JTokenType.String)
+                {
+                    string val = p.Value.ToString().Trim();
+                    if (!string.IsNullOrEmpty(val))
+                        map[p.Name] = val;
+                }
+            }
+
+            foreach (var field in dto.Fields)
+            {
+                string key = field.Key;
+                if (TryGetFirst(map, out string label, $"config.{key}.name", $"config.{key}", $"gmcm.{key}.name", $"{key}.name")
+                    && !label.Equals(key, StringComparison.OrdinalIgnoreCase))
+                {
+                    field.Label = label;
+                }
+                if (TryGetFirst(map, out string desc, $"config.{key}.description", $"config.{key}.tooltip", $"gmcm.{key}.tooltip", $"gmcm.{key}.description"))
+                {
+                    field.Description = desc;
+                }
+            }
+        }
+        catch { }
+    }
+
+    private static bool TryGetFirst(Dictionary<string, string> map, out string value, params string[] keys)
+    {
+        foreach (string k in keys)
+        {
+            if (map.TryGetValue(k, out string? found) && !string.IsNullOrWhiteSpace(found))
+            {
+                value = found;
+                return true;
+            }
+        }
+        value = string.Empty;
+        return false;
     }
 
     private static JToken ParseConfigJson(string content)

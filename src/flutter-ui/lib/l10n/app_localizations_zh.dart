@@ -2347,7 +2347,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showFpsAndMemory => '游戏内显示帧率与内存';
 
   @override
-  String get performanceOverlayHint => '在游戏画面右上角显示实时帧率（FPS）与内存占用';
+  String get performanceOverlayHint => '在游戏画面顶部显示实时帧率（FPS）与内存占用';
 
   @override
   String get checkingOnlineVersion => '正在检查云端版本...';
@@ -3346,6 +3346,76 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noPatchesInCategoryHint => '切换其他分类查看，或前往在线下载中心按需安装。';
 
   @override
+  String get modDownloadsTitle => '下载管理';
+
+  @override
+  String get downloadSaveLocation => '保存位置';
+
+  @override
+  String get changeDirectory => '更改目录';
+
+  @override
+  String get resetDefaultDir => '恢复默认';
+
+  @override
+  String get downloadDirReset => '已恢复默认保存位置（Download/ReSDW Downloads）';
+
+  @override
+  String get noModDownloadsYet => '暂无下载任务';
+
+  @override
+  String get noModDownloadsHint =>
+      '在内置 Nexus 浏览器中下载 Mod、汉化或高清肖像包时，会自动加入后台下载列表并保留压缩包副本。';
+
+  @override
+  String get downloadStatusQueued => '排队等待下载…';
+
+  @override
+  String get downloadStatusFailed => '下载失败';
+
+  @override
+  String get downloadStatusCancelled => '已取消';
+
+  @override
+  String get installAsPortraitPack => '作为高清肖像安装';
+
+  @override
+  String get installAsTranslation => '作为汉化包安装';
+
+  @override
+  String get installAsStandardMod => '作为普通 Mod 安装';
+
+  @override
+  String get removeDownloadRecord => '删除下载记录';
+
+  @override
+  String get alsoDeleteDownloadedFile => '同时删除本地压缩包文件';
+
+  @override
+  String get clearCompletedDownloads => '清理已完成记录';
+
+  @override
+  String get alsoDeleteDownloadedFiles => '同时删除对应的本地压缩包文件';
+
+  @override
+  String downloadInstalledDetail(String detail) {
+    return '安装完成：$detail';
+  }
+
+  @override
+  String downloadInstalledCount(String name, int count) {
+    return '已安装 $name（共 $count 项）';
+  }
+
+  @override
+  String downloadInstallFailed(String error) {
+    return '安装失败：$error';
+  }
+
+  @override
+  String get selectTargetModForTranslation => '选择要应用到的目标 Mod';
+
+  @override
   String get needsPrep => '待准备';
 
   @override
@@ -3957,6 +4027,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get showAllPatches => '查看全部';
+
+  @override
+  String get translateConfigKeys => '翻译选项名';
+
+  @override
+  String get showOriginalConfigKeys => '仅显示原文';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -6301,7 +6377,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get showFpsAndMemory => '遊戲內顯示影格率與記憶體';
 
   @override
-  String get performanceOverlayHint => '在遊戲畫面右上角顯示即時影格率（FPS）與記憶體用量';
+  String get performanceOverlayHint => '在遊戲畫面頂部顯示即時影格率（FPS）與記憶體用量';
 
   @override
   String get checkingOnlineVersion => '正在檢查雲端版本...';
@@ -7299,6 +7375,76 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get noPatchesInCategoryHint => '切換其他分類檢視，或前往線上資源下載中心按需安裝。';
 
   @override
+  String get modDownloadsTitle => '下載管理';
+
+  @override
+  String get downloadSaveLocation => '儲存位置';
+
+  @override
+  String get changeDirectory => '變更目錄';
+
+  @override
+  String get resetDefaultDir => '恢復預設';
+
+  @override
+  String get downloadDirReset => '已恢復預設儲存位置（Download/ReSDW Downloads）';
+
+  @override
+  String get noModDownloadsYet => '暫無下載任務';
+
+  @override
+  String get noModDownloadsHint =>
+      '在內建 Nexus 瀏覽器中下載模組、中文化或高畫質肖像包時，會自動加入背景下載清單並保留壓縮包副本。';
+
+  @override
+  String get downloadStatusQueued => '排隊等待下載…';
+
+  @override
+  String get downloadStatusFailed => '下載失敗';
+
+  @override
+  String get downloadStatusCancelled => '已取消';
+
+  @override
+  String get installAsPortraitPack => '作為高畫質肖像安裝';
+
+  @override
+  String get installAsTranslation => '作為中文化套件安裝';
+
+  @override
+  String get installAsStandardMod => '作為一般模組安裝';
+
+  @override
+  String get removeDownloadRecord => '刪除下載紀錄';
+
+  @override
+  String get alsoDeleteDownloadedFile => '同時刪除本機壓縮包檔案';
+
+  @override
+  String get clearCompletedDownloads => '清理已完成紀錄';
+
+  @override
+  String get alsoDeleteDownloadedFiles => '同時刪除對應的本機壓縮包檔案';
+
+  @override
+  String downloadInstalledDetail(String detail) {
+    return '安裝完成：$detail';
+  }
+
+  @override
+  String downloadInstalledCount(String name, int count) {
+    return '已安裝 $name（共 $count 項）';
+  }
+
+  @override
+  String downloadInstallFailed(String error) {
+    return '安裝失敗：$error';
+  }
+
+  @override
+  String get selectTargetModForTranslation => '選擇要套用至的目標模組';
+
+  @override
   String get needsPrep => '待準備';
 
   @override
@@ -7910,4 +8056,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get showAllPatches => '檢視全部';
+
+  @override
+  String get translateConfigKeys => '翻譯選項名';
+
+  @override
+  String get showOriginalConfigKeys => '僅顯示原文';
 }

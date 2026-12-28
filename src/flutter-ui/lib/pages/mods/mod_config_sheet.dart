@@ -20,10 +20,15 @@ class _ModConfigSheet extends StatefulWidget {
 }
 
 class _ModConfigSheetState extends State<_ModConfigSheet> with LocalizedState<_ModConfigSheet> {
+  static final Map<String, Map<String, String>> _translationCache = {};
+
   late TextEditingController _rawCtrl;
   late List<Map<String, dynamic>> _fields;
   final _nestedDrafts = <int, String>{};
   final _invalidNumbers = <int, String>{};
+  Map<String, String> _translatedLabels = {};
+  bool _showMachineTranslations = true;
+  bool _translating = false;
   bool _formMode = true;
   bool _busy = false;
 
@@ -35,6 +40,10 @@ class _ModConfigSheetState extends State<_ModConfigSheet> with LocalizedState<_M
         .map((e) => Map<String, dynamic>.from(e))
         .toList();
     _formMode = _fields.isNotEmpty;
+    final cached = _translationCache[widget.mod.uniqueId];
+    if (cached != null) {
+      _translatedLabels = Map<String, String>.from(cached);
+    }
   }
 
   @override
@@ -114,11 +123,78 @@ class _ModConfigSheetState extends State<_ModConfigSheet> with LocalizedState<_M
       widget.onError(l10n.noEditableFields);
       return;
     }
+    final oldMeta = <String, ({String? label, String? description})>{
+      for (final f in _fields)
+        (f['key'] ?? '').toString(): (
+          label: f['label']?.toString(),
+          description: f['description']?.toString(),
+        ),
+    };
+    final nextFields = parsed.fields.map((f) {
+      final copy = Map<String, dynamic>.from(f);
+      final meta = oldMeta[(copy['key'] ?? '').toString()];
+      if (meta != null) {
+        if (meta.label != null && meta.label!.isNotEmpty) copy['label'] = meta.label;
+        if (meta.description != null && meta.description!.isNotEmpty) copy['description'] = meta.description;
+      }
+      return copy;
+    }).toList();
     setState(() {
-      _fields = parsed.fields;
+      _fields = nextFields;
       _formMode = true;
     });
   });
+
+  bool _isZhHans(BuildContext context) {
+    final locale = Localizations.localeOf(context);
+    return locale.languageCode == 'zh' && locale.scriptCode != 'Hant';
+  }
+
+  Future<void> _toggleTranslateKeys() async {
+    if (_translating || _busy) return;
+    final pendingKeys = _fields
+        .where((f) {
+          final key = (f['key'] ?? '').toString();
+          final localLabel = (f['label'] ?? '').toString().trim();
+          return key.isNotEmpty && localLabel.isEmpty && !_translatedLabels.containsKey(key);
+        })
+        .map((f) => (f['key'] ?? '').toString())
+        .toList();
+
+    if (pendingKeys.isEmpty) {
+      if (_translatedLabels.isNotEmpty) {
+        setState(() => _showMachineTranslations = !_showMachineTranslations);
+      }
+      return;
+    }
+
+    setState(() => _translating = true);
+    try {
+      final result = await LauncherApi.instance.mods.translateModConfigKeys(pendingKeys);
+      if (!mounted) return;
+      if (result.isNotEmpty) {
+        _translatedLabels.addAll(result);
+        _translationCache[widget.mod.uniqueId] = Map<String, String>.from(_translatedLabels);
+      }
+      setState(() => _showMachineTranslations = true);
+    } catch (e) {
+      if (mounted) {
+        widget.onError(formatRpcError(e, l10n));
+      }
+    } finally {
+      if (mounted) setState(() => _translating = false);
+    }
+  }
+
+  bool _isStringBoolTrue(Object? raw) =>
+      (raw ?? '').toString().trim().toLowerCase() == 'true';
+
+  String _formatStringBool(Object? prevRaw, bool nextValue) {
+    final prev = (prevRaw ?? '').toString().trim();
+    final capitalized = prev.isNotEmpty && prev[0] == prev[0].toUpperCase() && prev[0] != prev[0].toLowerCase();
+    if (capitalized) return nextValue ? 'True' : 'False';
+    return nextValue ? 'true' : 'false';
+  }
 
   Future<void> _save() => _runConfigAction(() async {
     if (_formMode) await _applyFormDrafts();
@@ -192,6 +268,33 @@ class _ModConfigSheetState extends State<_ModConfigSheet> with LocalizedState<_M
                     ],
                   ),
                 ),
+                if (_formMode && _fields.isNotEmpty && _isZhHans(context)) ...[
+                  IconButton.filledTonal(
+                    tooltip: _translatedLabels.isNotEmpty && _showMachineTranslations
+                        ? l10n.showOriginalConfigKeys
+                        : l10n.translateConfigKeys,
+                    onPressed: (_busy || _translating) ? null : _toggleTranslateKeys,
+                    style: IconButton.styleFrom(
+                      backgroundColor: _translatedLabels.isNotEmpty && _showMachineTranslations
+                          ? cs.primaryContainer
+                          : null,
+                      foregroundColor: _translatedLabels.isNotEmpty && _showMachineTranslations
+                          ? cs.onPrimaryContainer
+                          : null,
+                    ),
+                    icon: _translating
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: cs.primary,
+                            ),
+                          )
+                        : const Icon(Icons.translate_rounded, size: 18),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 FilledButton.tonal(
                   onPressed: _busy ? null : _toggleMode,
                   child: Text(
@@ -211,6 +314,12 @@ class _ModConfigSheetState extends State<_ModConfigSheet> with LocalizedState<_M
                         final f = _fields[i];
                         final type = (f['type'] ?? 'string').toString();
                         final key = (f['key'] ?? '').toString();
+                        final localLabel = (f['label'] ?? '').toString().trim();
+                        final machineLabel = _showMachineTranslations
+                            ? (_translatedLabels[key] ?? '').trim()
+                            : '';
+                        final displayLabel = localLabel.isNotEmpty ? localLabel : machineLabel;
+                        final description = (f['description'] ?? '').toString().trim();
                         return GlassSurfaceCard(
                           borderRadius: 16,
                           tintColor: cs.surfaceContainer,
@@ -221,20 +330,64 @@ class _ModConfigSheetState extends State<_ModConfigSheet> with LocalizedState<_M
                           child: Row(
                             children: [
                               Expanded(
-                                child: Text(
-                                  key,
-                                  style: const TextStyle(
-                                    fontSize: 12.5,
-                                    fontFamily: 'monospace',
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (displayLabel.isNotEmpty) ...[
+                                      Text(
+                                        displayLabel,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        key,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontFamily: 'monospace',
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ] else
+                                      Text(
+                                        key,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontFamily: 'monospace',
+                                        ),
+                                      ),
+                                    if (description.isNotEmpty) ...[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        description,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: cs.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               if (type == 'bool')
                                 Switch(
                                   value: f['value'] == true,
                                   onChanged: _busy
                                       ? null
                                       : (v) => _updateField(i, v),
+                                )
+                              else if (type == 'string_bool')
+                                Switch(
+                                  value: _isStringBoolTrue(f['value']),
+                                  onChanged: _busy
+                                      ? null
+                                      : (v) => _updateField(i, _formatStringBool(f['value'], v)),
                                 )
                               else
                                 SizedBox(

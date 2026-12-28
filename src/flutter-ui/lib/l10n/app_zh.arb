@@ -2051,7 +2051,7 @@
   "preventRotationFreezes": "横屏显示防卡死",
   "rotationHint": "避免部分新系统手机在旋转屏幕时画面卡住",
   "showFpsAndMemory": "游戏内显示帧率与内存",
-  "performanceOverlayHint": "在游戏画面右上角显示实时帧率（FPS）与内存占用",
+  "performanceOverlayHint": "在游戏画面顶部显示实时帧率（FPS）与内存占用",
   "checkingOnlineVersion": "正在检查云端版本...",
   "couldNotFetchSmapiVersion": "未能获取云端 SMAPI 版本信息",
   "downloadSmapi": "下载 SMAPI 核心",
@@ -2730,6 +2730,51 @@
   "patchCategoryModFix": "玩法 Mod 适配",
   "noPatchesInCategory": "该分类下暂无补丁",
   "noPatchesInCategoryHint": "切换其他分类查看，或前往在线下载中心按需安装。",
+  "modDownloadsTitle": "下载管理",
+  "downloadSaveLocation": "保存位置",
+  "changeDirectory": "更改目录",
+  "resetDefaultDir": "恢复默认",
+  "downloadDirReset": "已恢复默认保存位置（Download/ReSDW Downloads）",
+  "noModDownloadsYet": "暂无下载任务",
+  "noModDownloadsHint": "在内置 Nexus 浏览器中下载 Mod、汉化或高清肖像包时，会自动加入后台下载列表并保留压缩包副本。",
+  "downloadStatusQueued": "排队等待下载…",
+  "downloadStatusFailed": "下载失败",
+  "downloadStatusCancelled": "已取消",
+  "installAsPortraitPack": "作为高清肖像安装",
+  "installAsTranslation": "作为汉化包安装",
+  "installAsStandardMod": "作为普通 Mod 安装",
+  "removeDownloadRecord": "删除下载记录",
+  "alsoDeleteDownloadedFile": "同时删除本地压缩包文件",
+  "clearCompletedDownloads": "清理已完成记录",
+  "alsoDeleteDownloadedFiles": "同时删除对应的本地压缩包文件",
+  "downloadInstalledDetail": "安装完成：{detail}",
+  "@downloadInstalledDetail": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadInstalledCount": "已安装 {name}（共 {count} 项）",
+  "@downloadInstalledCount": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadInstallFailed": "安装失败：{error}",
+  "@downloadInstallFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "selectTargetModForTranslation": "选择要应用到的目标 Mod",
   "needsPrep": "待准备",
   "preparing": "准备中",
   "coopTitle": "异地联机",
@@ -3002,5 +3047,7 @@
     }
   },
   "noPatchesInCategory": "当前分类下暂无补丁",
-  "showAllPatches": "查看全部"
+  "showAllPatches": "查看全部",
+  "translateConfigKeys": "翻译选项名",
+  "showOriginalConfigKeys": "仅显示原文"
 }

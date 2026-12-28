@@ -2501,7 +2501,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get performanceOverlayHint =>
-      'Show live frame rate and memory use in the top right';
+      'Show live frame rate and memory use at the top';
 
   @override
   String get checkingOnlineVersion => 'Checking online version…';
@@ -3561,6 +3561,78 @@ class AppLocalizationsEn extends AppLocalizations {
       'Switch categories or browse the catalog to install plugins.';
 
   @override
+  String get modDownloadsTitle => 'Downloads';
+
+  @override
+  String get downloadSaveLocation => 'Save location';
+
+  @override
+  String get changeDirectory => 'Change folder';
+
+  @override
+  String get resetDefaultDir => 'Reset default';
+
+  @override
+  String get downloadDirReset =>
+      'Reset to default folder (Download/ReSDW Downloads)';
+
+  @override
+  String get noModDownloadsYet => 'No downloads yet';
+
+  @override
+  String get noModDownloadsHint =>
+      'Mods, translations, and HD portrait packs downloaded in the built-in Nexus browser appear here and keep a saved copy.';
+
+  @override
+  String get downloadStatusQueued => 'Queued…';
+
+  @override
+  String get downloadStatusFailed => 'Download failed';
+
+  @override
+  String get downloadStatusCancelled => 'Cancelled';
+
+  @override
+  String get installAsPortraitPack => 'Install as HD portraits';
+
+  @override
+  String get installAsTranslation => 'Install as translation';
+
+  @override
+  String get installAsStandardMod => 'Install as standard mod';
+
+  @override
+  String get removeDownloadRecord => 'Remove record';
+
+  @override
+  String get alsoDeleteDownloadedFile => 'Also delete saved archive file';
+
+  @override
+  String get clearCompletedDownloads => 'Clear finished records';
+
+  @override
+  String get alsoDeleteDownloadedFiles =>
+      'Also delete corresponding saved archive files';
+
+  @override
+  String downloadInstalledDetail(String detail) {
+    return 'Installed: $detail';
+  }
+
+  @override
+  String downloadInstalledCount(String name, int count) {
+    return 'Installed $name ($count item(s))';
+  }
+
+  @override
+  String downloadInstallFailed(String error) {
+    return 'Install failed: $error';
+  }
+
+  @override
+  String get selectTargetModForTranslation => 'Select target mod';
+
+  @override
   String get needsPrep => 'Needs prep';
 
   @override
@@ -4203,4 +4275,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get showAllPatches => 'Show all';
+
+  @override
+  String get translateConfigKeys => 'Translate options';
+
+  @override
+  String get showOriginalConfigKeys => 'Show original keys';
 }

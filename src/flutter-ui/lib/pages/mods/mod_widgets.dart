@@ -3,16 +3,20 @@ part of '../mods_page.dart';
 class _ModPageHeader extends StatelessWidget {
   final String profileName;
   final String enabledSummary;
+  final int activeDownloadCount;
   final VoidCallback onProfiles;
   final VoidCallback onBrowseOnline;
+  final VoidCallback onDownloads;
   final VoidCallback onImport;
 
   const _ModPageHeader({
     super.key,
     required this.profileName,
     required this.enabledSummary,
+    this.activeDownloadCount = 0,
     required this.onProfiles,
     required this.onBrowseOnline,
+    required this.onDownloads,
     required this.onImport,
   });
 
@@ -62,6 +66,13 @@ class _ModPageHeader extends StatelessWidget {
           icon: Icons.travel_explore_rounded,
           tooltip: context.l10n.browseModsOnline,
           onPressed: onBrowseOnline,
+        ),
+        const SizedBox(width: 8),
+        HeaderActionButton(
+          icon: Icons.download_for_offline_outlined,
+          tooltip: context.l10n.modDownloadsTitle,
+          showBadge: activeDownloadCount > 0,
+          onPressed: onDownloads,
         ),
         const SizedBox(width: 8),
         HeaderActionButton(

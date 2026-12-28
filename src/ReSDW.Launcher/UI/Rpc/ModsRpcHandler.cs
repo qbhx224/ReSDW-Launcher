@@ -206,6 +206,75 @@ public sealed class ModsRpcHandler
                 return true;
             }
 
+            case "getModDownloads":
+                resultTask = Task.FromResult<object?>(ModDownloadService.GetStatePayload());
+                return true;
+
+            case "cancelModDownload":
+            {
+                string id = payload["id"]?.ToString() ?? "";
+                resultTask = Task.FromResult<object?>(new { ok = ModDownloadService.CancelTask(id) });
+                return true;
+            }
+
+            case "retryModDownload":
+            {
+                string id = payload["id"]?.ToString() ?? "";
+                var retried = ModDownloadService.RetryTask(id);
+                resultTask = Task.FromResult<object?>(new { ok = retried != null, task = retried });
+                return true;
+            }
+
+            case "removeModDownload":
+            {
+                string id = payload["id"]?.ToString() ?? "";
+                bool deleteFile = payload["deleteFile"]?.Value<bool>() ?? false;
+                ModDownloadService.RemoveTask(id, deleteFile);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
+
+            case "clearCompletedModDownloads":
+            {
+                bool deleteFiles = payload["deleteFiles"]?.Value<bool>() ?? false;
+                ModDownloadService.ClearCompleted(deleteFiles);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+            }
+
+            case "pickModDownloadDirectory":
+                _platform.StartSafPicker(AndroidPlatformBridge.RequestPickDownloadDir);
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
+            case "resetModDownloadDirectory":
+                ModDownloadService.ResetDownloadDirectory();
+                resultTask = Task.FromResult<object?>(ModDownloadService.GetStatePayload());
+                return true;
+
+            case "installModDownload":
+            {
+                string id = payload["id"]?.ToString() ?? "";
+                string mode = payload["mode"]?.ToString() ?? "auto";
+                resultTask = Task.Run<object?>(() =>
+                {
+                    var res = ModDownloadService.InstallDownloadedTask(id, mode);
+                    return new
+                    {
+                        ok = true,
+                        detectedKind = res.DetectedKind.ToString(),
+                        itemCount = res.ItemCount,
+                        detail = res.Detail,
+                        configPreservedCount = res.ConfigPreservedCount,
+                        translationReappliedCount = res.TranslationReappliedCount,
+                        appliedTranslations = res.AppliedTranslations,
+                        pendingTranslation = res.PendingTranslation,
+                        pendingTranslations = res.PendingTranslations
+                    };
+                });
+                return true;
+            }
+
             case "modDirectoryExists":
                 resultTask = Task.FromResult<object?>(new
                 {
@@ -246,6 +315,16 @@ public sealed class ModsRpcHandler
                     payload["content"]?.ToString() ?? "");
                 resultTask = Task.FromResult<object?>(new { ok = true });
                 return true;
+
+            case "translateModConfigKeys":
+            {
+                var keys = (payload["keys"] as JArray)?
+                    .Select(x => x?.ToString() ?? "")
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .ToList() ?? new List<string>();
+                resultTask = TranslateModConfigKeysRpcAsync(keys);
+                return true;
+            }
 
             case "setModAlias":
             {
@@ -348,5 +427,11 @@ public sealed class ModsRpcHandler
         string name = await OnlineRegistryService.InstallOnlinePluginAsync(pluginId);
         ModFixService.TogglePlugin(pluginId, enable: true);
         return new { ok = true, name };
+    }
+
+    private static async Task<object?> TranslateModConfigKeysRpcAsync(List<string> keys)
+    {
+        var translations = await WebPageTranslationService.TranslateModConfigKeysAsync(keys);
+        return new { ok = true, translations };
     }
 }

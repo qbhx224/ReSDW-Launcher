@@ -244,6 +244,19 @@ class ModsApi {
     });
   }
 
+  Future<Map<String, String>> translateModConfigKeys(List<String> keys) async {
+    if (keys.isEmpty) return const {};
+    final res = await NativeBridge.instance.call('translateModConfigKeys', {
+      'keys': keys,
+    });
+    if (res is Map && res['translations'] is Map) {
+      return (res['translations'] as Map).map(
+        (k, v) => MapEntry(k.toString(), (v ?? '').toString()),
+      );
+    }
+    return const {};
+  }
+
   Future<String> setModAlias(String uniqueId, String alias) async {
     final res = await NativeBridge.instance.call('setModAlias', {
       'uniqueId': uniqueId,
@@ -253,5 +266,123 @@ class ModsApi {
       throw RpcResponseError((l10n) => l10n.aliasNotSaved);
     }
     return (res['alias'] ?? '').toString();
+  }
+
+  Future<ModDownloadsState> getModDownloads() async {
+    final res = await NativeBridge.instance.call('getModDownloads');
+    if (res is Map) {
+      return ModDownloadsState.fromJson(Map<String, dynamic>.from(res));
+    }
+    return const ModDownloadsState(
+      directoryDisplay: 'Download/ReSDW Downloads',
+      isCustomDirectory: false,
+      activeCount: 0,
+      tasks: [],
+    );
+  }
+
+  Future<void> cancelModDownload(String id) async {
+    await NativeBridge.instance.call('cancelModDownload', {'id': id});
+  }
+
+  Future<void> retryModDownload(String id) async {
+    await NativeBridge.instance.call('retryModDownload', {'id': id});
+  }
+
+  Future<void> removeModDownload(String id, {bool deleteFile = false}) async {
+    await NativeBridge.instance.call('removeModDownload', {'id': id, 'deleteFile': deleteFile});
+  }
+
+  Future<void> clearCompletedModDownloads({bool deleteFiles = false}) async {
+    await NativeBridge.instance.call('clearCompletedModDownloads', {'deleteFiles': deleteFiles});
+  }
+
+  Future<void> pickModDownloadDirectory() async {
+    await NativeBridge.instance.call('pickModDownloadDirectory');
+  }
+
+  Future<ModDownloadsState> resetModDownloadDirectory() async {
+    final res = await NativeBridge.instance.call('resetModDownloadDirectory');
+    if (res is Map) {
+      return ModDownloadsState.fromJson(Map<String, dynamic>.from(res));
+    }
+    return getModDownloads();
+  }
+
+  Future<Map<String, dynamic>> installModDownload(String id, {String mode = 'auto'}) async {
+    final res = await NativeBridge.instance.call('installModDownload', {'id': id, 'mode': mode});
+    if (res is Map) {
+      return Map<String, dynamic>.from(res);
+    }
+    return const <String, dynamic>{};
+  }
+}
+
+class ModDownloadTask {
+  final String id;
+  final String fileName;
+  final String status; // queued | downloading | completed | failed | cancelled
+  final int downloadedBytes;
+  final int totalBytes;
+  final int speedBytesPerSec;
+  final int progressPercent;
+  final String error;
+  final String savedDisplayPath;
+  final bool installed;
+  final String installedKind;
+  final String installedSummary;
+
+  const ModDownloadTask({
+    required this.id,
+    required this.fileName,
+    required this.status,
+    required this.downloadedBytes,
+    required this.totalBytes,
+    required this.speedBytesPerSec,
+    required this.progressPercent,
+    required this.error,
+    required this.savedDisplayPath,
+    required this.installed,
+    required this.installedKind,
+    required this.installedSummary,
+  });
+
+  factory ModDownloadTask.fromJson(Map<String, dynamic> j) => ModDownloadTask(
+        id: (j['Id'] ?? j['id'] ?? '').toString(),
+        fileName: (j['FileName'] ?? j['fileName'] ?? '').toString(),
+        status: (j['Status'] ?? j['status'] ?? 'queued').toString(),
+        downloadedBytes: (j['DownloadedBytes'] ?? j['downloadedBytes'] as num?)?.toInt() ?? 0,
+        totalBytes: (j['TotalBytes'] ?? j['totalBytes'] as num?)?.toInt() ?? 0,
+        speedBytesPerSec: (j['SpeedBytesPerSec'] ?? j['speedBytesPerSec'] as num?)?.toInt() ?? 0,
+        progressPercent: (j['ProgressPercent'] ?? j['progressPercent'] as num?)?.toInt() ?? 0,
+        error: (j['Error'] ?? j['error'] ?? '').toString(),
+        savedDisplayPath: (j['SavedDisplayPath'] ?? j['savedDisplayPath'] ?? '').toString(),
+        installed: (j['Installed'] ?? j['installed']) == true,
+        installedKind: (j['InstalledKind'] ?? j['installedKind'] ?? '').toString(),
+        installedSummary: (j['InstalledSummary'] ?? j['installedSummary'] ?? '').toString(),
+      );
+}
+
+class ModDownloadsState {
+  final String directoryDisplay;
+  final bool isCustomDirectory;
+  final int activeCount;
+  final List<ModDownloadTask> tasks;
+
+  const ModDownloadsState({
+    required this.directoryDisplay,
+    required this.isCustomDirectory,
+    required this.activeCount,
+    required this.tasks,
+  });
+
+  factory ModDownloadsState.fromJson(Map<String, dynamic> j) {
+    final rawTasks = j['tasks'] as List? ?? const [];
+    return ModDownloadsState(
+      directoryDisplay: (j['directoryDisplay'] ?? 'Download/ReSDW Downloads').toString(),
+      isCustomDirectory: j['isCustomDirectory'] == true,
+      activeCount: (j['activeCount'] as num?)?.toInt() ?? 0,
+      tasks: rawTasks.whereType<Map>().map((e) => ModDownloadTask.fromJson(Map<String, dynamic>.from(e))).toList(),
+    );
   }
 }

@@ -1,5 +1,7 @@
 using Android.App;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using ReSDW.Launcher.Services;
 using ReSDW.Launcher.UI.Rpc;
 using ReSDW.Launcher.Localization;
 
@@ -33,6 +35,8 @@ public sealed class RpcDispatcher
         _smapi = new SmapiRpcHandler(_platform);
         _screenKey = new ScreenKeyRpcHandler(_platform);
         _system = new SystemRpcHandler(_platform);
+        ModDownloadService.AttachEventEmitter((name, payload) =>
+            host.EmitEvent(name, JsonConvert.SerializeObject(payload)));
     }
 
     public Task<object?> DispatchAsync(string method, JObject payload)
@@ -47,8 +51,15 @@ public sealed class RpcDispatcher
         throw new RpcException("UNKNOWN_METHOD", HostStrings.Format("rpc.unknown", method));
     }
 
-    public void ImportFromContentUris(List<Android.Net.Uri> uris, string importKind) =>
+    public void ImportFromContentUris(List<Android.Net.Uri> uris, string importKind)
+    {
+        if (string.Equals(importKind, "download_dir", StringComparison.OrdinalIgnoreCase) && uris.Count > 0)
+        {
+            ModDownloadService.SetCustomDownloadDirectory(uris[0]);
+            return;
+        }
         _system.ImportFromContentUris(uris, importKind);
+    }
 
     public void EmitSystemThemeChanged() =>
         _platform.EmitSystemThemeChanged();

@@ -152,6 +152,18 @@ public sealed class ReSdwApplication : Application
         {
             _activity.RunOnUiThread(() =>
             {
+                if (requestCode == AndroidPlatformBridge.RequestPickDownloadDir)
+                {
+                    var treeIntent = new Intent(Intent.ActionOpenDocumentTree);
+                    treeIntent.AddFlags(
+                        ActivityFlags.GrantReadUriPermission
+                        | ActivityFlags.GrantWriteUriPermission
+                        | ActivityFlags.GrantPersistableUriPermission
+                        | ActivityFlags.GrantPrefixUriPermission);
+                    _activity.StartActivityForResult(treeIntent, requestCode);
+                    return;
+                }
+
                 var intent = new Intent(Intent.ActionOpenDocument);
                 intent.AddCategory(Intent.CategoryOpenable);
                 intent.SetType("*/*");

@@ -33,11 +33,15 @@ namespace ReSDW.Launcher.Game;
     AlwaysRetainTaskState = true,
     LaunchMode = LaunchMode.SingleInstance,
     ScreenOrientation = ScreenOrientation.SensorLandscape,
-    ConfigurationChanges = ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Orientation |
-                           ConfigChanges.ScreenLayout | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.UiMode)]
+    ConfigurationChanges = ConfigChanges.ColorMode | ConfigChanges.Density | ConfigChanges.FontScale |
+                           ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.LayoutDirection |
+                           ConfigChanges.Locale | ConfigChanges.Mcc | ConfigChanges.Mnc | ConfigChanges.Navigation |
+                           ConfigChanges.Orientation | ConfigChanges.ScreenLayout | ConfigChanges.ScreenSize |
+                           ConfigChanges.SmallestScreenSize | ConfigChanges.Touchscreen | ConfigChanges.UiMode)]
 public class SMAPIActivity : AndroidGameActivity
 {
     public static SMAPIActivity? Instance { get; private set; }
+    private static int _bootedInProcess;
 
     // --- StardewValley.MainActivity contract members (rewritten by ActivityMemberRewriter) ---
     public bool IsDoingStorageMigration;
@@ -65,6 +69,16 @@ public class SMAPIActivity : AndroidGameActivity
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
+        if (Interlocked.Exchange(ref _bootedInProcess, 1) != 0)
+        {
+            PathsConfig.AppendLauncherLog(
+                $"SMAPIActivity.OnCreate re-entered in dirty :game process (PID={Android.OS.Process.MyPid()}); terminating cleanly to prevent duplicate SMAPI boot.");
+            base.OnCreate(savedInstanceState);
+            Finish();
+            Android.OS.Process.KillProcess(Android.OS.Process.MyPid());
+            return;
+        }
+
         DiagnosticsService.InstallCrashHandlers("game");
         RenderOnUIThread = false;
         // Use DynamicMethod (skipVisibility: true) instead of MonoMod's Cecil generator,
@@ -489,13 +503,24 @@ public class SMAPIActivity : AndroidGameActivity
 
     protected override void OnDestroy()
     {
-        _memoryOverlay?.Stop();
-        _startupOverlay?.Dismiss();
-        if (!IsChangingConfigurations && CoopSessionStore.Read() is { } session)
-            CoopKeepAliveService.RequestDisconnect(this, session.SessionId);
-        base.OnDestroy();
-        // Cleanly exit isolated :game process so memory is returned 100% to Android
-        Android.OS.Process.KillProcess(Android.OS.Process.MyPid());
+        try
+        {
+            _memoryOverlay?.Stop();
+            _startupOverlay?.Dismiss();
+            if (!IsChangingConfigurations && CoopSessionStore.Read() is { } session)
+                CoopKeepAliveService.RequestDisconnect(this, session.SessionId);
+            base.OnDestroy();
+        }
+        catch (Exception ex)
+        {
+            PathsConfig.AppendLauncherLog($"SMAPIActivity.OnDestroy cleanup error: {ex.Message}");
+        }
+        finally
+        {
+            // Cleanly exit isolated :game process so memory is returned 100% to Android
+            // and a subsequent launch never re-enters a dirty process with stale static game state.
+            Android.OS.Process.KillProcess(Android.OS.Process.MyPid());
+        }
     }
 
     private void DispatchGameLifecycle(bool resume)

@@ -72,7 +72,8 @@ public static class ModCompatService
         ["SunberryVillageFix"] = "plugin.SunberryVillageFix",
         ["CustomMuseumFrameworkFix"] = "plugin.CustomMuseumFrameworkFix",
         ["WearMoreRingsFix"] = "plugin.WearMoreRingsFix",
-        ["CustomBackpackFix"] = "plugin.CustomBackpackFix"
+        ["CustomBackpackFix"] = "plugin.CustomBackpackFix",
+        ["VirtualJoypadEnhancer"] = "plugin.VirtualJoypadEnhancer"
     };
     internal static string PluginName(string id) =>
         KnownPluginKeys.TryGetValue(id, out string? key) ? HostStrings.Get(key) : id;

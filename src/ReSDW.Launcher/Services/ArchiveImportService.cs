@@ -142,6 +142,9 @@ public static class ArchiveImportService
                 catch { }
             }
 
+            if (IsPortraitPackEntryList(names))
+                return DetectedArchiveKind.ModPortrait;
+
             if (ModTranslationService.IsTranslationOverlayEntryList(names, rel =>
             {
                 var e = zip.Entries.FirstOrDefault(x => x.FullName.Replace('\\', '/').TrimStart('/').Equals(rel, StringComparison.OrdinalIgnoreCase));
@@ -168,6 +171,8 @@ public static class ArchiveImportService
                 if (rarBackupType == "save") return DetectedArchiveKind.Save;
                 if (rarBackupType == "mod") return DetectedArchiveKind.Mod;
                 if (!string.IsNullOrWhiteSpace(rarProfileJson)) return DetectedArchiveKind.ModProfile;
+                if (IsPortraitPackEntryList(rarPaths))
+                    return DetectedArchiveKind.ModPortrait;
                 if (ModTranslationService.IsTranslationOverlayEntryList(rarPaths))
                     return DetectedArchiveKind.ModTranslation;
                 return ClassifyEntryPaths(rarPaths);
@@ -183,6 +188,8 @@ public static class ArchiveImportService
                     var relPaths = Directory.EnumerateFiles(probeDir, "*", SearchOption.AllDirectories)
                         .Select(f => Path.GetRelativePath(probeDir, f).Replace('\\', '/'))
                         .ToList();
+                    if (IsPortraitPackEntryList(relPaths))
+                        return DetectedArchiveKind.ModPortrait;
                     if (ModTranslationService.IsTranslationOverlayEntryList(relPaths, rel =>
                     {
                         string full = PathsConfig.ResolveSafeChild(probeDir, rel);
@@ -199,6 +206,80 @@ public static class ArchiveImportService
             }
             return DetectedArchiveKind.Unknown;
         }
+    }
+
+    private static readonly HashSet<string> StandardPortraitNpcNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Abigail", "Alex", "Caroline", "Clint", "Demetrius", "Dwarf", "Elliott", "Emily",
+        "Evelyn", "George", "Gus", "Haley", "Harvey", "Jas", "Jodi", "Kent", "Krobus",
+        "Leah", "Leo", "Lewis", "Linus", "Marnie", "Maru", "Pam", "Penny", "Pierre",
+        "Robin", "Sam", "Sandy", "Sebastian", "Shane", "Vincent", "Willy", "Wizard"
+    };
+
+    /// <summary>
+    /// Detects standalone Portraiture HD portrait packs (no manifest.json/.dll/i18n, pure PNG portraits
+    /// under Portraits/ or matching standard Stardew Valley NPC portrait filenames).
+    /// </summary>
+    public static bool IsPortraitPackEntryList(IReadOnlyCollection<string> paths)
+    {
+        if (paths.Count == 0) return false;
+
+        int pngCount = 0;
+        int portraitPathPngCount = 0;
+        int npcNamedPngCount = 0;
+
+        foreach (string raw in paths)
+        {
+            string norm = raw.Replace('\\', '/').Trim('/');
+            if (string.IsNullOrEmpty(norm)) continue;
+            string fileName = Path.GetFileName(norm);
+            if (fileName.StartsWith('.') || norm.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            // Any SMAPI mod, plugin, save, XNB, or i18n JSON disqualifies standalone portrait pack.
+            if (fileName.Equals("manifest.json", StringComparison.OrdinalIgnoreCase)
+                || fileName.Equals("info.json", StringComparison.OrdinalIgnoreCase)
+                || fileName.Equals("SaveGameInfo", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".xnb", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (norm.Contains("/i18n/", StringComparison.OrdinalIgnoreCase)
+                || norm.StartsWith("i18n/", StringComparison.OrdinalIgnoreCase)
+                || norm.Contains("/Tilesheets/", StringComparison.OrdinalIgnoreCase)
+                || norm.Contains("/Maps/", StringComparison.OrdinalIgnoreCase)
+                || norm.Contains("/LooseSprites/", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (fileName.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+            {
+                pngCount++;
+                if (norm.StartsWith("Portraits/", StringComparison.OrdinalIgnoreCase)
+                    || norm.Contains("/Portraits/", StringComparison.OrdinalIgnoreCase))
+                {
+                    portraitPathPngCount++;
+                }
+
+                string stem = Path.GetFileNameWithoutExtension(fileName);
+                int sep = stem.IndexOf('_');
+                string baseNpc = sep > 0 ? stem[..sep] : stem;
+                if (StandardPortraitNpcNames.Contains(baseNpc))
+                    npcNamedPngCount++;
+            }
+            else if (fileName.EndsWith(".tmx", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".tbin", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
+                || fileName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                // Ignore harmless metadata/doc files; real game assets/json indicate a general overlay/translation.
+                if (!fileName.Equals("portrait.json", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+        }
+
+        if (pngCount == 0) return false;
+        return portraitPathPngCount > 0 || npcNamedPngCount >= 2;
     }
 
     private static DetectedArchiveKind ClassifyEntryPaths(List<string> paths)
@@ -405,6 +486,19 @@ public static class ArchiveImportService
                     ConfigPreservedCount = imp.ConfigPreservedCount,
                     Detail = summary,
                     ProfileImportResult = imp
+                };
+            }
+            case DetectedArchiveKind.ModPortrait:
+            {
+                var portraitRes = PortraitureService.ImportPortraitPackage(archiveFilePath, displayFileName, null, onProgress);
+                return new ArchiveImportResult
+                {
+                    DetectedKind = portraitRes.InstalledAsMod ? DetectedArchiveKind.Mod : DetectedArchiveKind.ModPortrait,
+                    AutoRerouted = rerouted,
+                    ItemCount = portraitRes.ItemCount,
+                    ConfigPreservedCount = portraitRes.ConfigPreservedCount,
+                    TranslationReappliedCount = portraitRes.TranslationReappliedCount,
+                    Detail = portraitRes.Detail
                 };
             }
             case DetectedArchiveKind.ModTranslation:

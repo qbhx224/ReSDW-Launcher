@@ -4008,7 +4008,7 @@ abstract class AppLocalizations {
   /// No description provided for @performanceOverlayHint.
   ///
   /// In zh, this message translates to:
-  /// **'在游戏画面右上角显示实时帧率（FPS）与内存占用'**
+  /// **'在游戏画面顶部显示实时帧率（FPS）与内存占用'**
   String get performanceOverlayHint;
 
   /// No description provided for @checkingOnlineVersion.
@@ -5714,6 +5714,132 @@ abstract class AppLocalizations {
   /// **'切换其他分类查看，或前往在线下载中心按需安装。'**
   String get noPatchesInCategoryHint;
 
+  /// No description provided for @modDownloadsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载管理'**
+  String get modDownloadsTitle;
+
+  /// No description provided for @downloadSaveLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存位置'**
+  String get downloadSaveLocation;
+
+  /// No description provided for @changeDirectory.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改目录'**
+  String get changeDirectory;
+
+  /// No description provided for @resetDefaultDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复默认'**
+  String get resetDefaultDir;
+
+  /// No description provided for @downloadDirReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'已恢复默认保存位置（Download/ReSDW Downloads）'**
+  String get downloadDirReset;
+
+  /// No description provided for @noModDownloadsYet.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无下载任务'**
+  String get noModDownloadsYet;
+
+  /// No description provided for @noModDownloadsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在内置 Nexus 浏览器中下载 Mod、汉化或高清肖像包时，会自动加入后台下载列表并保留压缩包副本。'**
+  String get noModDownloadsHint;
+
+  /// No description provided for @downloadStatusQueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'排队等待下载…'**
+  String get downloadStatusQueued;
+
+  /// No description provided for @downloadStatusFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载失败'**
+  String get downloadStatusFailed;
+
+  /// No description provided for @downloadStatusCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消'**
+  String get downloadStatusCancelled;
+
+  /// No description provided for @installAsPortraitPack.
+  ///
+  /// In zh, this message translates to:
+  /// **'作为高清肖像安装'**
+  String get installAsPortraitPack;
+
+  /// No description provided for @installAsTranslation.
+  ///
+  /// In zh, this message translates to:
+  /// **'作为汉化包安装'**
+  String get installAsTranslation;
+
+  /// No description provided for @installAsStandardMod.
+  ///
+  /// In zh, this message translates to:
+  /// **'作为普通 Mod 安装'**
+  String get installAsStandardMod;
+
+  /// No description provided for @removeDownloadRecord.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除下载记录'**
+  String get removeDownloadRecord;
+
+  /// No description provided for @alsoDeleteDownloadedFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'同时删除本地压缩包文件'**
+  String get alsoDeleteDownloadedFile;
+
+  /// No description provided for @clearCompletedDownloads.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理已完成记录'**
+  String get clearCompletedDownloads;
+
+  /// No description provided for @alsoDeleteDownloadedFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'同时删除对应的本地压缩包文件'**
+  String get alsoDeleteDownloadedFiles;
+
+  /// No description provided for @downloadInstalledDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装完成：{detail}'**
+  String downloadInstalledDetail(String detail);
+
+  /// No description provided for @downloadInstalledCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装 {name}（共 {count} 项）'**
+  String downloadInstalledCount(String name, int count);
+
+  /// No description provided for @downloadInstallFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装失败：{error}'**
+  String downloadInstallFailed(String error);
+
+  /// No description provided for @selectTargetModForTranslation.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择要应用到的目标 Mod'**
+  String get selectTargetModForTranslation;
+
   /// No description provided for @needsPrep.
   ///
   /// In zh, this message translates to:
@@ -6841,6 +6967,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'查看全部'**
   String get showAllPatches;
+
+  /// No description provided for @translateConfigKeys.
+  ///
+  /// In zh, this message translates to:
+  /// **'翻译选项名'**
+  String get translateConfigKeys;
+
+  /// No description provided for @showOriginalConfigKeys.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅显示原文'**
+  String get showOriginalConfigKeys;
 }
 
 class _AppLocalizationsDelegate

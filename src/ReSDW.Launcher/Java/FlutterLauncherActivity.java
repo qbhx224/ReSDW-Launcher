@@ -45,10 +45,14 @@ public class FlutterLauncherActivity extends FlutterActivity {
     public static final int REQUEST_PICK_MOD_OVERLAY = 4006;
     public static final int REQUEST_PICK_PORTRAIT_PACK = 4007;
     public static final int REQUEST_PICK_MOD_TRANSLATION = 4008;
+    public static final int REQUEST_PICK_DOWNLOAD_DIR = 4009;
+
+    private static final String EXTRA_OPEN_MOD_DOWNLOADS = "resdw_open_mod_downloads";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ConcurrentHashMap<String, MethodChannel.Result> pendingResults = new ConcurrentHashMap<>();
     private volatile EventChannel.EventSink eventSink;
+    private volatile boolean pendingOpenModDownloads = false;
     private boolean hasResumedOnce = false;
 
     private Method appAttachMethod;
@@ -128,6 +132,15 @@ public class FlutterLauncherActivity extends FlutterActivity {
                 @Override
                 public void onListen(Object arguments, EventChannel.EventSink events) {
                     eventSink = events;
+                    if (pendingOpenModDownloads) {
+                        pendingOpenModDownloads = false;
+                        mainHandler.postDelayed(new Runnable() {
+                            @Override
+                            public void run() {
+                                emitEvent("openModDownloads", "{}");
+                            }
+                        }, 350);
+                    }
                 }
 
                 @Override
@@ -232,6 +245,8 @@ public class FlutterLauncherActivity extends FlutterActivity {
             kind = "mod_portrait";
         } else if (requestCode == REQUEST_PICK_MOD_TRANSLATION) {
             kind = "mod_translation";
+        } else if (requestCode == REQUEST_PICK_DOWNLOAD_DIR) {
+            kind = "download_dir";
         }
         if (kind != null) {
             dispatchImportList(uris, kind);
@@ -240,6 +255,14 @@ public class FlutterLauncherActivity extends FlutterActivity {
 
     private void handleExternalImportIntent(Intent intent) {
         if (intent == null) return;
+        if (intent.getBooleanExtra(EXTRA_OPEN_MOD_DOWNLOADS, false)) {
+            intent.removeExtra(EXTRA_OPEN_MOD_DOWNLOADS);
+            if (eventSink != null) {
+                emitEvent("openModDownloads", "{}");
+            } else {
+                pendingOpenModDownloads = true;
+            }
+        }
         ArrayList<String> multi = intent.getStringArrayListExtra("shared_archive_uris");
         if (multi != null && !multi.isEmpty()) {
             intent.removeExtra("shared_archive_uris");

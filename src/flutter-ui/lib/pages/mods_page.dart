@@ -11,6 +11,7 @@ import '../models/models.dart';
 import '../theme/palettes.dart';
 import '../widgets/md3_components.dart';
 import '../widgets/mod_profiles_sheet.dart';
+import 'mods/mod_downloads_page.dart';
 
 part 'mods/mod_widgets.dart';
 part 'mods/mod_config_sheet.dart';
@@ -106,6 +107,9 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
   final Map<String, bool> _optimisticEnabled = {};
   final Map<String, String> _optimisticAliases = {};
   int _aliasRevision = 0;
+  int _activeDownloadCount = 0;
+  StreamSubscription<NativeEvent>? _downloadEventSub;
+  bool _downloadsPageOpen = false;
 
   /// Called by the root PopScope on system back gesture.
   /// Returns true if multi-select mode was active and has now been dismissed.
@@ -130,6 +134,36 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
     _countMods();
     _showFilters = _filter != 'all';
     _syncUpdates();
+    _downloadEventSub = LauncherApi.instance.events.listen((ev) {
+      if (!mounted) return;
+      if (ev.name == 'modDownloadsChanged') {
+        final active = (ev.payload['activeCount'] as num?)?.toInt() ?? 0;
+        if (active != _activeDownloadCount) {
+          setState(() => _activeDownloadCount = active);
+        }
+      } else if (ev.name == 'openModDownloads') {
+        _openModDownloadsPage();
+      }
+    });
+  }
+
+  Future<void> _openModDownloadsPage() async {
+    if (_downloadsPageOpen || !mounted) return;
+    _downloadsPageOpen = true;
+    LauncherApi.instance.haptic();
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ModDownloadsPage(
+            onModsChanged: widget.onModsChanged,
+            onOpenBrowser: _openModBrowserHome,
+            onToast: widget.onToast,
+          ),
+        ),
+      );
+    } finally {
+      _downloadsPageOpen = false;
+    }
   }
 
   @override
@@ -160,6 +194,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
 
   @override
   void dispose() {
+    _downloadEventSub?.cancel();
     _searchTimer?.cancel();
     _searchCtrl.dispose();
     _listCtrl.dispose();
@@ -1269,8 +1304,10 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                                     ? l10n.defaultProfile
                                     : widget.profiles.activeProfile?.displayName(l10n) ?? l10n.defaultProfile,
                             enabledSummary: '$_enabledCount/${widget.mods.length}',
+                            activeDownloadCount: _activeDownloadCount,
                             onProfiles: _openProfilesSheet,
                             onBrowseOnline: _openModBrowserHome,
+                            onDownloads: _openModDownloadsPage,
                             onImport: _showImportMenuSheet,
                           ),
                   ),

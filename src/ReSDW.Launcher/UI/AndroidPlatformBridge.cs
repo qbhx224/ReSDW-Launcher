@@ -22,6 +22,7 @@ public sealed class AndroidPlatformBridge
     public const int RequestPickModOverlay = 4006;
     public const int RequestPickPortraitPack = 4007;
     public const int RequestPickModTranslation = 4008;
+    public const int RequestPickDownloadDir = 4009;
 
     private readonly ILauncherUiHost _host;
 

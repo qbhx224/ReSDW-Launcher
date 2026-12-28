@@ -414,6 +414,11 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   void _onNativeEvent(NativeEvent ev) {
     if (!mounted) return;
     switch (ev.name) {
+      case 'openModDownloads':
+        if (_tabIndex != 0) {
+          setState(() => _tabIndex = 0);
+        }
+        break;
       case 'launchProgress':
         final p = LaunchProgress.fromJson(ev.payload);
         setState(() {

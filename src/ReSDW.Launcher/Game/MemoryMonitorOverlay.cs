@@ -30,6 +30,11 @@ public sealed class MemoryMonitorOverlay
     private TextView? _label;
     private CancellationTokenSource? _cts;
     private string _lastDisplayedText = string.Empty;
+    private int _lastColorArgb = Color.ParseColor("#F0B443");
+
+    private static readonly int ColorNormal = Color.ParseColor("#F0B443");
+    private static readonly int ColorWarn = Color.ParseColor("#FF9800");
+    private static readonly int ColorHigh = Color.ParseColor("#FF5252");
 
     [DllImport("c", EntryPoint = "malloc_trim")]
     private static extern int MallocTrim(IntPtr pad);
@@ -178,15 +183,18 @@ public sealed class MemoryMonitorOverlay
                     double gcMb = heapBytes > 0 ? heapBytes / (1024.0 * 1024.0) : 0.0;
 
                     string nextText = $"FPS {fps:0} | RSS {rssMb:0}MB | GC {gcMb:0}MB";
-                    if (string.Equals(nextText, _lastDisplayedText, StringComparison.Ordinal))
+                    int nextColor = rssMb >= 2000 ? ColorHigh : (rssMb >= 1500 ? ColorWarn : ColorNormal);
+                    if (string.Equals(nextText, _lastDisplayedText, StringComparison.Ordinal) && nextColor == _lastColorArgb)
                         continue;
 
                     _lastDisplayedText = nextText;
+                    _lastColorArgb = nextColor;
                     _activity.RunOnUiThread(() =>
                     {
                         if (!cts.IsCancellationRequested && _label != null && !_activity.IsDestroyed && !_activity.IsFinishing)
                         {
                             _label.Text = nextText;
+                            _label.SetTextColor(new Color(nextColor));
                         }
                     });
                 }
