@@ -7,50 +7,137 @@ import '../models/models.dart';
 import '../widgets/md3_components.dart';
 
 /// 4-step first-launch onboarding wizard for ReSDW Launcher.
-/// Steps: 欢迎 → 隐私与使用说明 → 环境检测与偏好 → 准备就绪
+/// Steps: 欢迎 → 隐私与使用说明 → 环境检测与外观 → 推荐兼容性补丁（完成后自动衔接主界面聚光灯引导）
 class OnboardingPage extends StatefulWidget {
   final GameStatus? status;
   final LauncherSettings settings;
+  final List<ModFixPlugin> installedModFixes;
   final Future<void> Function() onRefreshStatus;
   final SaveSettings onSaveSettings;
-  final Future<void> Function() onComplete;
-  final bool isReplay;
+  final Future<void> Function(List<String> selectedPluginIds) onComplete;
 
   const OnboardingPage({
     super.key,
     required this.status,
     required this.settings,
+    this.installedModFixes = const [],
     required this.onRefreshStatus,
     required this.onSaveSettings,
     required this.onComplete,
-    this.isReplay = false,
   });
 
   @override
   State<OnboardingPage> createState() => _OnboardingPageState();
 }
 
+class _OnboardingPluginSpec {
+  final String id;
+  final IconData icon;
+  final bool recommended;
+  final String Function(AppLocalizations l10n) title;
+  final String Function(AppLocalizations l10n) description;
+
+  const _OnboardingPluginSpec({
+    required this.id,
+    required this.icon,
+    required this.recommended,
+    required this.title,
+    required this.description,
+  });
+}
+
 class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<OnboardingPage> {
+  static final List<_OnboardingPluginSpec> _pluginSpecs = [
+    _OnboardingPluginSpec(
+      id: 'ScreenKeyOverlay',
+      icon: Icons.keyboard_alt_outlined,
+      recommended: true,
+      title: (l10n) => l10n.onboardingPluginScreenKeyTitle,
+      description: (l10n) => l10n.onboardingPluginScreenKeyDesc,
+    ),
+    _OnboardingPluginSpec(
+      id: 'MenuAutoFit',
+      icon: Icons.fit_screen_rounded,
+      recommended: true,
+      title: (l10n) => l10n.onboardingPluginMenuAutoFitTitle,
+      description: (l10n) => l10n.onboardingPluginMenuAutoFitDesc,
+    ),
+    _OnboardingPluginSpec(
+      id: 'MobileModUiFix',
+      icon: Icons.touch_app_outlined,
+      recommended: true,
+      title: (l10n) => l10n.onboardingPluginMobileUiTitle,
+      description: (l10n) => l10n.onboardingPluginMobileUiDesc,
+    ),
+    _OnboardingPluginSpec(
+      id: 'TitleExitButton',
+      icon: Icons.exit_to_app_rounded,
+      recommended: true,
+      title: (l10n) => l10n.onboardingPluginTitleExitTitle,
+      description: (l10n) => l10n.onboardingPluginTitleExitDesc,
+    ),
+    _OnboardingPluginSpec(
+      id: 'SmartSaveBackup',
+      icon: Icons.save_outlined,
+      recommended: true,
+      title: (l10n) => l10n.onboardingPluginSmartSaveTitle,
+      description: (l10n) => l10n.onboardingPluginSmartSaveDesc,
+    ),
+    _OnboardingPluginSpec(
+      id: 'HeavyModPerfFix',
+      icon: Icons.speed_rounded,
+      recommended: true,
+      title: (l10n) => l10n.onboardingPluginHeavyPerfTitle,
+      description: (l10n) => l10n.onboardingPluginHeavyPerfDesc,
+    ),
+    _OnboardingPluginSpec(
+      id: 'MobileCoopEnhancer',
+      icon: Icons.groups_outlined,
+      recommended: false,
+      title: (l10n) => l10n.onboardingPluginCoopTitle,
+      description: (l10n) => l10n.onboardingPluginCoopDesc,
+    ),
+    _OnboardingPluginSpec(
+      id: 'VirtualJoypadEnhancer',
+      icon: Icons.sports_esports_outlined,
+      recommended: false,
+      title: (l10n) => l10n.onboardingPluginJoypadTitle,
+      description: (l10n) => l10n.onboardingPluginJoypadDesc,
+    ),
+  ];
+
   int _page = 0;
   int _direction = 1; // 1 = forward, -1 = backward
   bool _privacyAgreed = false;
   bool _checking = false;
   late LauncherSettings _s;
+  late Set<String> _selectedPlugins;
 
   static const int _totalPages = 4;
+
+  Set<String> get _installedPluginIds =>
+      widget.installedModFixes.map((f) => f.id.toLowerCase()).toSet();
+
+  bool _isInstalled(String id) => _installedPluginIds.contains(id.toLowerCase());
 
   @override
   void initState() {
     super.initState();
     _s = widget.settings;
-    if (widget.isReplay) _privacyAgreed = true;
+    _selectedPlugins = {
+      for (final p in _pluginSpecs)
+        if (p.recommended && !_isInstalled(p.id)) p.id,
+    };
   }
 
   @override
   void didUpdateWidget(covariant OnboardingPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.isReplay && widget.settings != oldWidget.settings) {
+    if (widget.settings != oldWidget.settings) {
       _s = widget.settings;
+    }
+    if (widget.installedModFixes != oldWidget.installedModFixes) {
+      _selectedPlugins.removeWhere(_isInstalled);
     }
   }
 
@@ -81,7 +168,11 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
 
   Future<void> _finish() async {
     LauncherApi.instance.haptic('confirm');
-    await widget.onComplete();
+    final ordered = [
+      for (final p in _pluginSpecs)
+        if (_selectedPlugins.contains(p.id) && !_isInstalled(p.id)) p.id,
+    ];
+    await widget.onComplete(ordered);
   }
 
   double _adaptiveBottom(double sysBottom) {
@@ -97,7 +188,7 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
     final navBottom = _adaptiveBottom(sysBottom);
 
     return PopScope(
-      canPop: widget.isReplay && _page == 0,
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_page > 0) {
@@ -110,20 +201,13 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
           body: Column(
             children: [
               SizedBox(height: topPad + 8),
-              if (_page == 0 || widget.isReplay)
+              if (_page == 0)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      if (_page == 0) _buildLanguageButton(context),
-                      if (_page == 0 && widget.isReplay) const SizedBox(width: 8),
-                      if (widget.isReplay)
-                        TextButton.icon(
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                          label: Text(l10n.closeGuide),
-                        ),
+                      _buildLanguageButton(context),
                     ],
                   ),
                 ),
@@ -163,7 +247,7 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
                         0 => _buildWelcomePage(context),
                         1 => _buildPrivacyPage(context),
                         2 => _buildEnvCheckPage(context),
-                        _ => _buildCompletePage(context),
+                        _ => _buildPluginsPage(context),
                       },
                     ),
                   ),
@@ -416,14 +500,8 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () {
-                    if (widget.isReplay) {
-                      Navigator.of(context).pop();
-                    } else {
-                      SystemNavigator.pop();
-                    }
-                  },
-                  child: Text(widget.isReplay ? l10n.close : l10n.declineAndExit),
+                  onPressed: () => SystemNavigator.pop(),
+                  child: Text(l10n.declineAndExit),
                 ),
               ),
               const SizedBox(width: 10),
@@ -545,50 +623,161 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
     );
   }
 
-  Widget _buildCompletePage(BuildContext context) {
+  Widget _buildPluginsPage(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.symmetric(horizontal: Responsive.hPad(context), vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GlassSurfaceCard(
-              borderRadius: 32,
-              padding: const EdgeInsets.all(22),
-              tintColor: cs.primaryContainer,
-              child: Icon(Icons.check_circle_rounded, size: 68, color: cs.onPrimaryContainer),
+    final recommended = _pluginSpecs.where((p) => p.recommended).toList();
+    final optional = _pluginSpecs.where((p) => !p.recommended).toList();
+
+    Widget buildPluginTile(_OnboardingPluginSpec spec) {
+      final installed = _isInstalled(spec.id);
+      final selected = installed || _selectedPlugins.contains(spec.id);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: GlassSurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          tintColor: selected && !installed
+              ? cs.primaryContainer.withValues(alpha: 0.36)
+              : null,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: installed
+                ? null
+                : () {
+                    LauncherApi.instance.haptic();
+                    setState(() {
+                      if (_selectedPlugins.contains(spec.id)) {
+                        _selectedPlugins.remove(spec.id);
+                      } else {
+                        _selectedPlugins.add(spec.id);
+                      }
+                    });
+                  },
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: selected ? cs.primaryContainer : cs.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Icon(
+                    spec.icon,
+                    size: 19,
+                    color: selected ? cs.primary : cs.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              spec.title(l10n),
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (installed) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: cs.secondaryContainer,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                l10n.onboardingPluginInstalledTag,
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: cs.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        spec.description(l10n),
+                        style: TextStyle(
+                          fontSize: 11.8,
+                          color: cs.onSurfaceVariant,
+                          height: 1.38,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Checkbox(
+                  value: selected,
+                  onChanged: installed
+                      ? null
+                      : (v) {
+                          LauncherApi.instance.haptic();
+                          setState(() {
+                            if (v == true) {
+                              _selectedPlugins.add(spec.id);
+                            } else {
+                              _selectedPlugins.remove(spec.id);
+                            }
+                          });
+                        },
+                ),
+              ],
             ),
-            const SizedBox(height: 24),
-            Text(
-              l10n.allSet,
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.onboardingCompleteDetail,
-              style: TextStyle(fontSize: 14.5, color: cs.onSurfaceVariant),
-            ),
-            const SizedBox(height: 24),
-            GlassSurfaceCard(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(l10n.quickTips, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  SizedBox(height: 12),
-                  _TipLine(num: '1', text: l10n.firstLaunchTip),
-                  SizedBox(height: 9),
-                  _TipLine(num: '2', text: l10n.importModsTip),
-                  SizedBox(height: 9),
-                  _TipLine(num: '3', text: l10n.shareArchivesTip),
-                  SizedBox(height: 9),
-                  _TipLine(num: '4', text: l10n.restoreBackupsTip),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
+      );
+    }
+
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(22, 10, 22, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.onboardingPluginsTitle,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+          ),
+          const SizedBox(height: 8),
+          GlassSurfaceCard(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            tintColor: cs.secondaryContainer.withValues(alpha: 0.45),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline_rounded, size: 18, color: cs.onSecondaryContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.onboardingPluginsAdvice,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSecondaryContainer,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SectionHeader(title: l10n.onboardingPluginsRecommendedSection),
+          for (final spec in recommended) buildPluginTile(spec),
+          const SizedBox(height: 6),
+          SectionHeader(title: l10n.onboardingPluginsOptionalSection),
+          for (final spec in optional) buildPluginTile(spec),
+        ],
       ),
     );
   }
@@ -596,65 +785,78 @@ class _OnboardingPageState extends State<OnboardingPage> with LocalizedState<Onb
   Widget _buildBottomBar(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
-    final row = Row(
+    final dots = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        SizedBox(
-          width: 96,
-          child: _page > 0
-              ? TextButton.icon(
-                  onPressed: () => _goTo(_page - 1),
-                  icon: const Icon(Icons.arrow_back_rounded, size: 17),
-                  label: Text(l10n.back),
-                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-                )
-              : const SizedBox.shrink(),
+        for (var i = 0; i < _totalPages; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            width: i == _page ? 20 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: i == _page
+                  ? cs.primary
+                  : cs.onSurfaceVariant.withValues(alpha: 0.32),
+              borderRadius: BorderRadius.circular(99),
+            ),
+          ),
+      ],
+    );
+
+    final row = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 8),
+          child: dots,
         ),
-        Expanded(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < _totalPages; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  width: i == _page ? 22 : 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: i == _page
-                        ? cs.primary
-                        : cs.onSurfaceVariant.withValues(alpha: 0.32),
-                    borderRadius: BorderRadius.circular(99),
-                  ),
+        Row(
+          children: [
+            if (_page > 0) ...[
+              TextButton.icon(
+                onPressed: () => _goTo(_page - 1),
+                icon: const Icon(Icons.arrow_back_rounded, size: 17),
+                label: Text(l10n.back),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 40),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
+              ),
+              const SizedBox(width: 8),
             ],
-          ),
-        ),
-        SizedBox(
-          width: 110,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: _page == 1
-                ? const SizedBox.shrink()
-                : _page == _totalPages - 1
-                    ? FilledButton.icon(
-                        onPressed: _finish,
-                        icon: const Icon(Icons.check_rounded, size: 17),
-                        label: Text(l10n.getStarted),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                      )
-                    : FilledButton.icon(
-                        onPressed: () => _goTo(_page + 1),
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 17),
-                        label: Text(l10n.next),
-                        iconAlignment: IconAlignment.end,
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                      ),
-          ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: _page == 1
+                    ? const SizedBox.shrink()
+                    : _page == _totalPages - 1
+                        ? FilledButton.icon(
+                            onPressed: _finish,
+                            icon: const Icon(Icons.check_rounded, size: 17),
+                            label: AutoMarqueeText(
+                              _selectedPlugins.isNotEmpty
+                                  ? l10n.onboardingInstallAndStart(_selectedPlugins.length)
+                                  : l10n.getStarted,
+                            ),
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                          )
+                        : FilledButton.icon(
+                            onPressed: () => _goTo(_page + 1),
+                            icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+                            label: AutoMarqueeText(l10n.next),
+                            iconAlignment: IconAlignment.end,
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                            ),
+                          ),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -788,47 +990,6 @@ class _CheckTile extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _TipLine extends StatelessWidget {
-  final String num;
-  final String text;
-
-  const _TipLine({required this.num, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 20,
-          height: 20,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: cs.primaryContainer,
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            num,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: cs.onPrimaryContainer,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.45),
-          ),
-        ),
-      ],
     );
   }
 }

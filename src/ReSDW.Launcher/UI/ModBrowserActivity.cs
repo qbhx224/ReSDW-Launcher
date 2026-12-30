@@ -282,8 +282,9 @@ public sealed class ModBrowserActivity : Activity
 
         var downloadsBtn = CreateBottomBarIconButton(VectorIconKind.Download, HostStrings.Get("download.openList"), () =>
         {
-            ModDownloadService.RequestOpenDownloadsUi();
-            Finish();
+            var intent = new Intent();
+            intent.SetClassName(this, "org.qbhx.resdwlauncher.ModDownloadsActivity");
+            StartActivity(intent);
         });
         var downloadsCell = WrapBottomBarCell(downloadsBtn);
         _downloadBadge = new TextView(this)

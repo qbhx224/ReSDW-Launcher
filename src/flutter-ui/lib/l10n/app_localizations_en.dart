@@ -984,9 +984,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importOverlayPickFiles => 'Pick files to overlay';
 
   @override
-  String get closeGuide => 'Close guide';
-
-  @override
   String get launcherTagline => 'Stardew Valley mod launcher for Android';
 
   @override
@@ -1136,32 +1133,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dark => 'Dark';
-
-  @override
-  String get allSet => 'All set!';
-
-  @override
-  String get onboardingCompleteDetail =>
-      'Start managing your Stardew Valley mods and saves.';
-
-  @override
-  String get quickTips => 'Quick tips';
-
-  @override
-  String get firstLaunchTip =>
-      'Tap Start Game on the Play tab. The first launch downloads SMAPI and prepares game files.';
-
-  @override
-  String get importModsTip =>
-      'Tap + in Mods to import archives. Touch and hold a mod to toggle, back up or delete several at once.';
-
-  @override
-  String get shareArchivesTip =>
-      'Share mod archives to this app from QQ, WeChat or your file manager to import them.';
-
-  @override
-  String get restoreBackupsTip =>
-      'Restore mods and saves anytime from Settings → Backups.';
 
   @override
   String get back => 'Back';
@@ -3327,17 +3298,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Small file with mods and versions. Import warns about missing mods.';
 
   @override
-  String packingMods(int packModCount) {
-    String _temp0 = intl.Intl.pluralLogic(
-      packModCount,
-      locale: localeName,
-      other: 'mods',
-      one: 'mod',
-    );
-    return 'Packing $packModCount $_temp0…';
-  }
-
-  @override
   String profileMissingCount(Object name, int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -4281,4 +4241,197 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get showOriginalConfigKeys => 'Show original keys';
+
+  @override
+  String get starterGuideTitle => 'Starter Guide';
+
+  @override
+  String get starterGuideSubtitle => 'Take a step-by-step tour of the launcher';
+
+  @override
+  String get guideSkip => 'Skip';
+
+  @override
+  String get guidePrevious => 'Back';
+
+  @override
+  String get guideNext => 'Next';
+
+  @override
+  String get guideFinish => 'Get started';
+
+  @override
+  String guideStepProgress(int current, int total) {
+    return '$current / $total';
+  }
+
+  @override
+  String get guideStepStartTitle => 'Launch & Mod Profiles';
+
+  @override
+  String get guideStepStartDesc =>
+      'Once the game and SMAPI are ready, tap here to play. Use the profile bar above to switch mod sets or launch vanilla anytime.';
+
+  @override
+  String get guideStepSmapiCoreTitle => 'Install & Update SMAPI';
+
+  @override
+  String get guideStepSmapiCoreDesc =>
+      'Download or update SMAPI online in one tap, import a local SMAPI archive, or repair game files if something goes wrong.';
+
+  @override
+  String get guideStepSmapiToolsTitle => 'Compatibility Plugins & Logs';
+
+  @override
+  String get guideStepSmapiToolsDesc =>
+      'Install and update Android Compatibility Plugins for PC mods here. If the game crashes, open Logs & Troubleshooting for error details or AI diagnosis.';
+
+  @override
+  String get guideStepModsTitle => 'Browse & Import Mods';
+
+  @override
+  String get guideStepModsDesc =>
+      'Use these buttons to browse Nexus Mods with background downloads, manage active downloads, or import local mod, translation, and portrait archives.';
+
+  @override
+  String get guideStepSavesTitle => 'Import & Back Up Saves';
+
+  @override
+  String get guideStepSavesDesc =>
+      'Tap here to import a save archive. Expand any save card to back up, export, or launch directly with a specific mod profile.';
+
+  @override
+  String get guideStepSettingsTitle => 'Settings & Replay Tour';
+
+  @override
+  String get guideStepSettingsDesc =>
+      'Adjust theme, font size, download mirrors, AI diagnosis, and Remote Co-op here. Open About anytime to replay this starter guide.';
+
+  @override
+  String get onboardingPluginsTitle => 'Recommended Plugins';
+
+  @override
+  String get onboardingPluginsAdvice =>
+      'These Compatibility Plugins are independent of the game and install automatically in the background when you enter the launcher. You can toggle or remove them anytime under SMAPI → Compatibility Plugins. Mod-specific fixes are suggested automatically when matching mods are installed.';
+
+  @override
+  String get onboardingPluginsRecommendedSection =>
+      'Recommended (selected by default)';
+
+  @override
+  String get onboardingPluginsOptionalSection => 'Optional add-ons';
+
+  @override
+  String get onboardingPluginInstalledTag => 'Installed';
+
+  @override
+  String get onboardingPluginScreenKeyTitle => 'Screen Key Overlay';
+
+  @override
+  String get onboardingPluginScreenKeyDesc =>
+      'Add customizable on-screen hotkeys for PC mods that require keyboard shortcuts.';
+
+  @override
+  String get onboardingPluginMenuAutoFitTitle => 'Menu Auto-Fit';
+
+  @override
+  String get onboardingPluginMenuAutoFitDesc =>
+      'Automatically scales oversized PC mod menus to fit centered on phone screens.';
+
+  @override
+  String get onboardingPluginMobileUiTitle => 'Mobile Mod UI Fix';
+
+  @override
+  String get onboardingPluginMobileUiDesc =>
+      'Adds soft-keyboard input, touch scrolling, clipboard, and missing back buttons to mod UIs.';
+
+  @override
+  String get onboardingPluginTitleExitTitle => 'Title Exit Button';
+
+  @override
+  String get onboardingPluginTitleExitDesc =>
+      'Adds a Stardew-style exit button on the title screen to return cleanly to the launcher.';
+
+  @override
+  String get onboardingPluginSmartSaveTitle => 'Smart Save Backup';
+
+  @override
+  String get onboardingPluginSmartSaveDesc =>
+      'Quick-save anytime during the day without overwriting your 6:00 AM main save.';
+
+  @override
+  String get onboardingPluginHeavyPerfTitle => 'Heavy Mod Perf Fix';
+
+  @override
+  String get onboardingPluginHeavyPerfDesc =>
+      'Optimizes heavy mod updates and frees idle texture memory to reduce crashes.';
+
+  @override
+  String get onboardingPluginCoopTitle => 'Mobile Co-op Enhancer';
+
+  @override
+  String get onboardingPluginCoopDesc =>
+      'Optional: unlocks the Co-op menu for LAN and remote multiplayer sessions.';
+
+  @override
+  String get onboardingPluginJoypadTitle => 'Virtual Joypad Enhancer';
+
+  @override
+  String get onboardingPluginJoypadDesc =>
+      'Optional: upgraded virtual joystick and action wheel with 360° slingshot aiming.';
+
+  @override
+  String onboardingInstallAndStart(int count) {
+    return 'Install & start ($count)';
+  }
+
+  @override
+  String onboardingPluginsInstallingToast(int count) {
+    return 'Installing $count selected Compatibility Plugins in background…';
+  }
+
+  @override
+  String onboardingPluginsInstalledToast(int count) {
+    return 'Installed $count Compatibility Plugins';
+  }
+
+  @override
+  String onboardingPluginsPartialToast(int installed, int failed) {
+    return 'Installed $installed plugins, $failed failed (retry anytime under Compatibility Plugins)';
+  }
+
+  @override
+  String backingUpFile(Object batchPrefix, Object fileName) {
+    return 'Backing up$batchPrefix: $fileName';
+  }
+
+  @override
+  String backingUpArchive(Object batchPrefix) {
+    return 'Backing up$batchPrefix…';
+  }
+
+  @override
+  String exportingFile(Object batchPrefix, Object fileName) {
+    return 'Exporting$batchPrefix: $fileName';
+  }
+
+  @override
+  String exportingArchive(Object batchPrefix) {
+    return 'Packing mod pack$batchPrefix…';
+  }
+
+  @override
+  String restoringFile(Object fileName) {
+    return 'Restoring: $fileName';
+  }
+
+  @override
+  String get restoringArchive => 'Restoring backup…';
+
+  @override
+  String get processingTask => 'Processing files, please wait…';
+
+  @override
+  String get largePackHint =>
+      'Large archives take longer to compress and pack. Please wait and keep the launcher open.';
 }

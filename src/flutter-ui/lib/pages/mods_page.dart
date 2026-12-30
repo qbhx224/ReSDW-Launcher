@@ -11,7 +11,6 @@ import '../models/models.dart';
 import '../theme/palettes.dart';
 import '../widgets/md3_components.dart';
 import '../widgets/mod_profiles_sheet.dart';
-import 'mods/mod_downloads_page.dart';
 
 part 'mods/mod_widgets.dart';
 part 'mods/mod_config_sheet.dart';
@@ -48,6 +47,7 @@ class ModsPage extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final Future<void> Function() onModsChanged;
   final void Function(String msg) onToast;
+  final Key? headerActionsKey;
 
   const ModsPage({
     super.key,
@@ -60,6 +60,7 @@ class ModsPage extends StatefulWidget {
     required this.onRefresh,
     required this.onModsChanged,
     required this.onToast,
+    this.headerActionsKey,
   });
 
   @override
@@ -109,7 +110,6 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
   int _aliasRevision = 0;
   int _activeDownloadCount = 0;
   StreamSubscription<NativeEvent>? _downloadEventSub;
-  bool _downloadsPageOpen = false;
 
   /// Called by the root PopScope on system back gesture.
   /// Returns true if multi-select mode was active and has now been dismissed.
@@ -148,21 +148,12 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
   }
 
   Future<void> _openModDownloadsPage() async {
-    if (_downloadsPageOpen || !mounted) return;
-    _downloadsPageOpen = true;
+    if (!mounted) return;
     LauncherApi.instance.haptic();
     try {
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => ModDownloadsPage(
-            onModsChanged: widget.onModsChanged,
-            onOpenBrowser: _openModBrowserHome,
-            onToast: widget.onToast,
-          ),
-        ),
-      );
-    } finally {
-      _downloadsPageOpen = false;
+      await LauncherApi.instance.system.openModDownloads();
+    } catch (e) {
+      if (mounted) widget.onToast(formatRpcError(e, l10n));
     }
   }
 
@@ -1309,6 +1300,7 @@ class ModsPageState extends State<ModsPage> with SingleTickerProviderStateMixin,
                             onBrowseOnline: _openModBrowserHome,
                             onDownloads: _openModDownloadsPage,
                             onImport: _showImportMenuSheet,
+                            actionsKey: widget.headerActionsKey,
                           ),
                   ),
                 ),

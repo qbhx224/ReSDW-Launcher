@@ -73,7 +73,8 @@ public static class ModCompatService
         ["CustomMuseumFrameworkFix"] = "plugin.CustomMuseumFrameworkFix",
         ["WearMoreRingsFix"] = "plugin.WearMoreRingsFix",
         ["CustomBackpackFix"] = "plugin.CustomBackpackFix",
-        ["VirtualJoypadEnhancer"] = "plugin.VirtualJoypadEnhancer"
+        ["VirtualJoypadEnhancer"] = "plugin.VirtualJoypadEnhancer",
+        ["SdvRadianceFix"] = "plugin.SdvRadianceFix"
     };
     internal static string PluginName(string id) =>
         KnownPluginKeys.TryGetValue(id, out string? key) ? HostStrings.Get(key) : id;

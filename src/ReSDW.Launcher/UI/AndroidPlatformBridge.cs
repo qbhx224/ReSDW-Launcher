@@ -95,6 +95,17 @@ public sealed class AndroidPlatformBridge
         });
     }
 
+    public void OpenModDownloads()
+    {
+        var act = _host.HostActivity;
+        act.RunOnUiThread(() =>
+        {
+            var intent = new Intent();
+            intent.SetClassName(act, "org.qbhx.resdwlauncher.ModDownloadsActivity");
+            act.StartActivity(intent);
+        });
+    }
+
     public Task<bool> TryLaunchAppOrOpenUrlAsync(string packageName, string fallbackUrl)
     {
         var act = _host.HostActivity;

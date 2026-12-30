@@ -137,6 +137,7 @@ class _AboutSubPage extends StatefulWidget {
   final ValueChanged<OnlineLauncherInfo?>? onUpdateChecked;
   final Future<void> Function()? onRefresh;
   final void Function(String msg) onToast;
+  final VoidCallback? onStartGuide;
 
   const _AboutSubPage({
     required this.status,
@@ -144,6 +145,7 @@ class _AboutSubPage extends StatefulWidget {
     this.onUpdateChecked,
     this.onRefresh,
     required this.onToast,
+    this.onStartGuide,
   });
 
   @override
@@ -585,6 +587,21 @@ class _AboutSubPageState extends State<_AboutSubPage> with LocalizedState<_About
                   ],
                 ),
               ),
+              if (widget.onStartGuide != null) ...[
+                const SizedBox(height: 14),
+                HubNavigationTile(
+                  icon: Icons.explore_outlined,
+                  iconBg: cs.primaryContainer,
+                  iconColor: cs.onPrimaryContainer,
+                  title: l10n.starterGuideTitle,
+                  subtitle: l10n.starterGuideSubtitle,
+                  onTap: () {
+                    LauncherApi.instance.haptic();
+                    Navigator.of(context).pop();
+                    widget.onStartGuide?.call();
+                  },
+                ),
+              ],
               const SizedBox(height: 14),
               GlassSurfaceCard(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../api/launcher_api.dart';
 import '../../l10n/l10n.dart';
 import '../../utils/formatters.dart';
@@ -260,6 +261,15 @@ class _ModDownloadsPageState extends State<ModDownloadsPage> with LocalizedState
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
+          leading: BackButton(
+            onPressed: () {
+              if (Navigator.of(context).canPop()) {
+                Navigator.of(context).pop();
+              } else {
+                SystemNavigator.pop();
+              }
+            },
+          ),
           title: AutoMarqueeText(
             l10n.modDownloadsTitle,
             style: const TextStyle(fontWeight: FontWeight.w700),
@@ -299,7 +309,9 @@ class _ModDownloadsPageState extends State<ModDownloadsPage> with LocalizedState
                             Center(
                               child: FilledButton.icon(
                                 onPressed: () {
-                                  Navigator.pop(context);
+                                  if (Navigator.of(context).canPop()) {
+                                    Navigator.pop(context);
+                                  }
                                   widget.onOpenBrowser();
                                 },
                                 icon: const Icon(Icons.travel_explore_rounded, size: 18),

@@ -60,10 +60,28 @@ public sealed class SavesRpcHandler
             {
                 string fileName = payload["fileName"]?.ToString() ?? "";
                 string type = payload["type"]?.ToString() ?? "save";
-                int count = type.Equals("mod", StringComparison.OrdinalIgnoreCase)
-                    ? ModService.RestoreModBackup(fileName)
-                    : SaveService.RestoreSaveBackup(fileName);
-                resultTask = Task.FromResult<object?>(new { ok = true, restoredCount = count });
+                if (type.Equals("mod", StringComparison.OrdinalIgnoreCase))
+                {
+                    resultTask = Task.Run<object?>(() =>
+                    {
+                        try
+                        {
+                            _platform.EmitImportProgress("restore", HostStrings.Get("mod.extracting"), 5, 1, 1, fileName);
+                            int count = ModService.RestoreModBackup(fileName, (msg, pct, done, total) =>
+                                _platform.EmitImportProgress("restore", msg, pct, 1, 1, fileName, done, total));
+                            return new { ok = true, restoredCount = count };
+                        }
+                        finally
+                        {
+                            _platform.EmitImportProgress("restore", string.Empty, 100, 1, 1, fileName, done: true);
+                        }
+                    });
+                }
+                else
+                {
+                    int count = SaveService.RestoreSaveBackup(fileName);
+                    resultTask = Task.FromResult<object?>(new { ok = true, restoredCount = count });
+                }
                 return true;
             }
 

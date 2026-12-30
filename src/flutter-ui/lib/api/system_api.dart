@@ -285,6 +285,10 @@ class SystemApi {
     });
   }
 
+  Future<void> openModDownloads() async {
+    await NativeBridge.instance.call('openModDownloads');
+  }
+
   Future<bool> openAlipayDonate(String qrUrl) async {
     final res = await NativeBridge.instance.call('openAlipayDonate', {'qrUrl': qrUrl});
     return res is Map && res['openedApp'] == true;

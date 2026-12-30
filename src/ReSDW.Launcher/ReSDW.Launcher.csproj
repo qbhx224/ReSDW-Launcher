@@ -8,8 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationId>org.qbhx.resdwlauncher</ApplicationId>
-    <ApplicationVersion>116</ApplicationVersion>
-    <ApplicationDisplayVersion>1.0.2-beta.2</ApplicationDisplayVersion>
+    <ApplicationVersion>117</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.2-beta.3</ApplicationDisplayVersion>
     <SupportedOSPlatformVersion>28</SupportedOSPlatformVersion>
     <TargetPlatformVersion>35.0</TargetPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
@@ -89,6 +89,7 @@
   <ItemGroup>
     <AndroidJavaSource Update="Java\NativeInputGuard.java" Bind="false" />
     <AndroidJavaSource Update="Java\FlutterLauncherActivity.java" Bind="false" />
+    <AndroidJavaSource Update="Java\ModDownloadsActivity.java" Bind="false" />
   </ItemGroup>
 
   <!-- Mono VM GC tuning (read by libmonosgen-2.0.so before any managed code executes) -->

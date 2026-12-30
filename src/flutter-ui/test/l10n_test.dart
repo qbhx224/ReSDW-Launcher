@@ -373,7 +373,10 @@ void main() {
     expect(find.byType(DropdownButton<String>), findsNothing);
     expect(find.byType(PopupMenuButton<String>), findsNothing);
     await _tap(tester, 'Next');
-    expect(find.text('All set!'), findsOneWidget);
+    expect(find.text('Recommended Plugins'), findsOneWidget);
+    await _tap(tester, 'Install & start (6)');
+    expect(find.text('1 / 6'), findsOneWidget);
+    expect(find.text('Launch & Mod Profiles'), findsOneWidget);
   });
 
   testWidgets('Landscape phone rail fits all five tabs and QA accessibility labels exist', (tester) async {

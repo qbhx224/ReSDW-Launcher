@@ -8,6 +8,7 @@ class _ModPageHeader extends StatelessWidget {
   final VoidCallback onBrowseOnline;
   final VoidCallback onDownloads;
   final VoidCallback onImport;
+  final Key? actionsKey;
 
   const _ModPageHeader({
     super.key,
@@ -18,6 +19,7 @@ class _ModPageHeader extends StatelessWidget {
     required this.onBrowseOnline,
     required this.onDownloads,
     required this.onImport,
+    this.actionsKey,
   });
 
   @override
@@ -62,23 +64,29 @@ class _ModPageHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 8),
-        HeaderActionButton(
-          icon: Icons.travel_explore_rounded,
-          tooltip: context.l10n.browseModsOnline,
-          onPressed: onBrowseOnline,
-        ),
-        const SizedBox(width: 8),
-        HeaderActionButton(
-          icon: Icons.download_for_offline_outlined,
-          tooltip: context.l10n.modDownloadsTitle,
-          showBadge: activeDownloadCount > 0,
-          onPressed: onDownloads,
-        ),
-        const SizedBox(width: 8),
-        HeaderActionButton(
-          icon: Icons.add_rounded,
-          tooltip: context.l10n.importModArchives,
-          onPressed: onImport,
+        Row(
+          key: actionsKey,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HeaderActionButton(
+              icon: Icons.travel_explore_rounded,
+              tooltip: context.l10n.browseModsOnline,
+              onPressed: onBrowseOnline,
+            ),
+            const SizedBox(width: 8),
+            HeaderActionButton(
+              icon: Icons.download_for_offline_outlined,
+              tooltip: context.l10n.modDownloadsTitle,
+              showBadge: activeDownloadCount > 0,
+              onPressed: onDownloads,
+            ),
+            const SizedBox(width: 8),
+            HeaderActionButton(
+              icon: Icons.add_rounded,
+              tooltip: context.l10n.importModArchives,
+              onPressed: onImport,
+            ),
+          ],
         ),
       ],
     );

@@ -1545,12 +1545,6 @@ abstract class AppLocalizations {
   /// **'选择文件并覆盖导入'**
   String get importOverlayPickFiles;
 
-  /// No description provided for @closeGuide.
-  ///
-  /// In zh, this message translates to:
-  /// **'关闭引导'**
-  String get closeGuide;
-
   /// No description provided for @launcherTagline.
   ///
   /// In zh, this message translates to:
@@ -1814,48 +1808,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'深色'**
   String get dark;
-
-  /// No description provided for @allSet.
-  ///
-  /// In zh, this message translates to:
-  /// **'准备就绪！'**
-  String get allSet;
-
-  /// No description provided for @onboardingCompleteDetail.
-  ///
-  /// In zh, this message translates to:
-  /// **'开始管理你的星露谷 Mod 与存档吧'**
-  String get onboardingCompleteDetail;
-
-  /// No description provided for @quickTips.
-  ///
-  /// In zh, this message translates to:
-  /// **'快速上手提示'**
-  String get quickTips;
-
-  /// No description provided for @firstLaunchTip.
-  ///
-  /// In zh, this message translates to:
-  /// **'首次在「启动」页点「开始游戏」时，会自动下载 SMAPI 并准备游戏文件，稍候片刻即可进入。'**
-  String get firstLaunchTip;
-
-  /// No description provided for @importModsTip.
-  ///
-  /// In zh, this message translates to:
-  /// **'在「Mod」页点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关、备份或删除。'**
-  String get importModsTip;
-
-  /// No description provided for @shareArchivesTip.
-  ///
-  /// In zh, this message translates to:
-  /// **'也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。'**
-  String get shareArchivesTip;
-
-  /// No description provided for @restoreBackupsTip.
-  ///
-  /// In zh, this message translates to:
-  /// **'备份过的模组和存档都会保存在「设置 → 备份管理」，随时可以一键恢复。'**
-  String get restoreBackupsTip;
 
   /// No description provided for @back.
   ///
@@ -5366,12 +5318,6 @@ abstract class AppLocalizations {
   /// **'轻量文件，只记录模组列表与版本，好友缺模组时自动提醒'**
   String get profileListHint;
 
-  /// No description provided for @packingMods.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在打包 {packModCount} 个模组，请稍候...'**
-  String packingMods(int packModCount);
-
   /// No description provided for @profileMissingCount.
   ///
   /// In zh, this message translates to:
@@ -6979,6 +6925,318 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'仅显示原文'**
   String get showOriginalConfigKeys;
+
+  /// No description provided for @starterGuideTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'新手引导'**
+  String get starterGuideTitle;
+
+  /// No description provided for @starterGuideSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'分步高亮认识启动器的核心功能入口'**
+  String get starterGuideSubtitle;
+
+  /// No description provided for @guideSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'跳过'**
+  String get guideSkip;
+
+  /// No description provided for @guidePrevious.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一步'**
+  String get guidePrevious;
+
+  /// No description provided for @guideNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一步'**
+  String get guideNext;
+
+  /// No description provided for @guideFinish.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始体验'**
+  String get guideFinish;
+
+  /// No description provided for @guideStepProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'{current} / {total}'**
+  String guideStepProgress(int current, int total);
+
+  /// No description provided for @guideStepStartTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'一键启动与方案切换'**
+  String get guideStepStartTitle;
+
+  /// No description provided for @guideStepStartDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'先确认游戏与 SMAPI 已就绪，点这里就能直接启动游戏；点上方的方案栏还能随时切换不同模组组合或纯净原版。'**
+  String get guideStepStartDesc;
+
+  /// No description provided for @guideStepSmapiCoreTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装与更新 SMAPI'**
+  String get guideStepSmapiCoreTitle;
+
+  /// No description provided for @guideStepSmapiCoreDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'在这里可以一键在线下载或更新 SMAPI 内核，也支持从本地导入 SMAPI 压缩包，遇到异常时可在此修复游戏文件。'**
+  String get guideStepSmapiCoreDesc;
+
+  /// No description provided for @guideStepSmapiToolsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'兼容性补丁与日志排查'**
+  String get guideStepSmapiToolsTitle;
+
+  /// No description provided for @guideStepSmapiToolsDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'安卓游玩 PC 模组所需的兼容性补丁都在这里安装和更新；如果游戏闪退或模组报错，可以来「日志与排查」查看原因或用 AI 诊断。'**
+  String get guideStepSmapiToolsDesc;
+
+  /// No description provided for @guideStepModsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'获取与导入 Mod'**
+  String get guideStepModsTitle;
+
+  /// No description provided for @guideStepModsDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'这三个按钮分别对应：内置浏览器逛 Nexus Mods（支持双语翻译与后台下载）、查看下载管理、以及导入本地模组/汉化/肖像压缩包。'**
+  String get guideStepModsDesc;
+
+  /// No description provided for @guideStepSavesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入与管理存档'**
+  String get guideStepSavesTitle;
+
+  /// No description provided for @guideStepSavesDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'点这里可导入外部存档压缩包；展开任意存档卡片即可随时备份、导出分享，或绑定指定模组方案启动。'**
+  String get guideStepSavesDesc;
+
+  /// No description provided for @guideStepSettingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多设置与重看引导'**
+  String get guideStepSettingsTitle;
+
+  /// No description provided for @guideStepSettingsDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'外观字体、下载镜像源、AI 诊断配置、远程联机都在设置页调整；以后忘记功能位置时，可在「关于」页面随时重看新手引导。'**
+  String get guideStepSettingsDesc;
+
+  /// No description provided for @onboardingPluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐兼容性补丁'**
+  String get onboardingPluginsTitle;
+
+  /// No description provided for @onboardingPluginsAdvice.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下补丁独立于游戏本体，勾选后将在进入主界面时从镜像源自动安装，后续可在「SMAPI → 兼容性补丁」随时开关或卸载。特定模组修复补丁会在导入对应 Mod 时自动提示安装。'**
+  String get onboardingPluginsAdvice;
+
+  /// No description provided for @onboardingPluginsRecommendedSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐安装（默认勾选）'**
+  String get onboardingPluginsRecommendedSection;
+
+  /// No description provided for @onboardingPluginsOptionalSection.
+  ///
+  /// In zh, this message translates to:
+  /// **'按需选装'**
+  String get onboardingPluginsOptionalSection;
+
+  /// No description provided for @onboardingPluginInstalledTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装'**
+  String get onboardingPluginInstalledTag;
+
+  /// No description provided for @onboardingPluginScreenKeyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'屏幕快捷键'**
+  String get onboardingPluginScreenKeyTitle;
+
+  /// No description provided for @onboardingPluginScreenKeyDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'在游戏画面添加自定义虚拟按键，适配需要快捷键的 PC 模组。'**
+  String get onboardingPluginScreenKeyDesc;
+
+  /// No description provided for @onboardingPluginMenuAutoFitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'模组界面自动缩放'**
+  String get onboardingPluginMenuAutoFitTitle;
+
+  /// No description provided for @onboardingPluginMenuAutoFitDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动将超出手机屏幕的电脑版模组弹窗等比缩进屏幕居中。'**
+  String get onboardingPluginMenuAutoFitDesc;
+
+  /// No description provided for @onboardingPluginMobileUiTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Mod 界面触控与键盘适配'**
+  String get onboardingPluginMobileUiTitle;
+
+  /// No description provided for @onboardingPluginMobileUiDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'为第三方模组补全软键盘输入、触控滑动、剪贴板与缺失返回键。'**
+  String get onboardingPluginMobileUiDesc;
+
+  /// No description provided for @onboardingPluginTitleExitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'主界面退出按钮'**
+  String get onboardingPluginTitleExitTitle;
+
+  /// No description provided for @onboardingPluginTitleExitDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'在游戏标题页右下角增加退出按钮，一键安全返回启动器。'**
+  String get onboardingPluginTitleExitDesc;
+
+  /// No description provided for @onboardingPluginSmartSaveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'智能存档'**
+  String get onboardingPluginSmartSaveTitle;
+
+  /// No description provided for @onboardingPluginSmartSaveDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'白天探索、下矿随时保存独立快存，不覆盖早 6 点主档。'**
+  String get onboardingPluginSmartSaveDesc;
+
+  /// No description provided for @onboardingPluginHeavyPerfTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重型模组优化'**
+  String get onboardingPluginHeavyPerfTitle;
+
+  /// No description provided for @onboardingPluginHeavyPerfDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'优化大型模组高频计算并自动回收闲置贴图内存，减少闪退。'**
+  String get onboardingPluginHeavyPerfDesc;
+
+  /// No description provided for @onboardingPluginCoopTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'多人联机增强'**
+  String get onboardingPluginCoopTitle;
+
+  /// No description provided for @onboardingPluginCoopDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要局域网或异地多人联机时选装，解锁主界面「合作」入口。'**
+  String get onboardingPluginCoopDesc;
+
+  /// No description provided for @onboardingPluginJoypadTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'虚拟轮盘增强'**
+  String get onboardingPluginJoypadTitle;
+
+  /// No description provided for @onboardingPluginJoypadDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'习惯使用虚拟摇杆与增强轮盘操作（含 360° 弹弓瞄准）时选装。'**
+  String get onboardingPluginJoypadDesc;
+
+  /// No description provided for @onboardingInstallAndStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装并开始 ({count})'**
+  String onboardingInstallAndStart(int count);
+
+  /// No description provided for @onboardingPluginsInstallingToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在后台安装 {count} 个推荐兼容性补丁…'**
+  String onboardingPluginsInstallingToast(int count);
+
+  /// No description provided for @onboardingPluginsInstalledToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已自动安装 {count} 个兼容性补丁'**
+  String onboardingPluginsInstalledToast(int count);
+
+  /// No description provided for @onboardingPluginsPartialToast.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装 {installed} 个补丁，{failed} 个未能下载（可稍后在兼容性补丁页重试）'**
+  String onboardingPluginsPartialToast(int installed, int failed);
+
+  /// No description provided for @backingUpFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在备份{batchPrefix}：{fileName}'**
+  String backingUpFile(Object batchPrefix, Object fileName);
+
+  /// No description provided for @backingUpArchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在备份{batchPrefix}…'**
+  String backingUpArchive(Object batchPrefix);
+
+  /// No description provided for @exportingFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在导出{batchPrefix}：{fileName}'**
+  String exportingFile(Object batchPrefix, Object fileName);
+
+  /// No description provided for @exportingArchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在打包整合包{batchPrefix}…'**
+  String exportingArchive(Object batchPrefix);
+
+  /// No description provided for @restoringFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在恢复：{fileName}'**
+  String restoringFile(Object fileName);
+
+  /// No description provided for @restoringArchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在恢复备份…'**
+  String get restoringArchive;
+
+  /// No description provided for @processingTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在处理文件，请稍候…'**
+  String get processingTask;
+
+  /// No description provided for @largePackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'大型文件压缩打包耗时较长，请耐心等待，期间请勿关闭启动器'**
+  String get largePackHint;
 }
 
 class _AppLocalizationsDelegate

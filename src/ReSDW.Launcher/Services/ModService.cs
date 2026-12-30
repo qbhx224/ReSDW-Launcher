@@ -731,7 +731,11 @@ public static class ModService
         }
     }
 
-    public static string BackupMod(string folderPath)
+    public static string BackupMod(string folderPath) => BackupMod(folderPath, null);
+
+    public static string BackupMod(
+        string folderPath,
+        Action<string, int, int, int>? onProgress)
     {
         EnsureInsideAllowedRoots(folderPath);
         if (!Directory.Exists(folderPath))
@@ -750,6 +754,13 @@ public static class ModService
 
         try
         {
+            onProgress?.Invoke(HostStrings.Get("pack.scanning"), 3, 0, 0);
+            var files = Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories).ToList();
+            int totalFiles = files.Count;
+            int doneFiles = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            long lastEmitMs = -1000;
+
             using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
             {
                 var meta = new BackupMetadataDto
@@ -762,16 +773,24 @@ public static class ModService
                     CreatedAt = DateTime.UtcNow.ToString("O")
                 };
                 var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
-                using (var sw = new StreamWriter(metaEntry.Open()))
-                    sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
+                using (var swMeta = new StreamWriter(metaEntry.Open()))
+                    swMeta.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
 
-                foreach (string file in Directory.EnumerateFiles(folderPath, "*", SearchOption.AllDirectories))
+                foreach (string file in files)
                 {
                     string rel = Path.GetRelativePath(folderPath, file).Replace('\\', '/');
                     archive.CreateEntryFromFile(file, $"{folderName}/{rel}", CompressionLevel.Optimal);
+                    doneFiles++;
+                    if (onProgress != null && (doneFiles == totalFiles || sw.ElapsedMilliseconds - lastEmitMs >= 90))
+                    {
+                        lastEmitMs = sw.ElapsedMilliseconds;
+                        int pct = totalFiles > 0 ? 5 + (int)Math.Round(doneFiles * 87.0 / totalFiles) : 85;
+                        onProgress(HostStrings.Format("pack.packing", doneFiles, totalFiles), Math.Clamp(pct, 5, 92), doneFiles, totalFiles);
+                    }
                 }
             }
 
+            onProgress?.Invoke(HostStrings.Get("pack.verifying"), 96, doneFiles, totalFiles);
             SaveService.VerifyBackupZip(tempZipPath);
             File.Move(tempZipPath, zipPath, overwrite: true);
             return zipName;
@@ -784,6 +803,11 @@ public static class ModService
     }
 
     public static (string zipName, int backedUpCount) BackupMods(IEnumerable<string> folderPaths)
+        => BackupMods(folderPaths, null);
+
+    public static (string zipName, int backedUpCount) BackupMods(
+        IEnumerable<string> folderPaths,
+        Action<string, int, int, int, int, int, string>? onProgress)
     {
         var distinctPaths = (folderPaths ?? Array.Empty<string>())
             .Where(p => !string.IsNullOrWhiteSpace(p))
@@ -794,7 +818,12 @@ public static class ModService
             throw new ArgumentException(HostStrings.Get("mod.select"));
 
         if (distinctPaths.Count == 1)
-            return (BackupMod(distinctPaths[0]), 1);
+        {
+            string singleName = Path.GetFileName(distinctPaths[0]);
+            return (BackupMod(distinctPaths[0], onProgress == null
+                ? null
+                : (msg, pct, done, total) => onProgress(msg, pct, 1, 1, done, total, singleName)), 1);
+        }
 
         var validDirs = new List<(string fullPath, string folderName, string displayName)>();
         var usedFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -821,7 +850,12 @@ public static class ModService
             throw new DirectoryNotFoundException(HostStrings.Get("mod.none"));
 
         if (validDirs.Count == 1)
-            return (BackupMod(validDirs[0].fullPath), 1);
+        {
+            string singleName = validDirs[0].displayName;
+            return (BackupMod(validDirs[0].fullPath, onProgress == null
+                ? null
+                : (msg, pct, done, total) => onProgress(msg, pct, 1, 1, done, total, singleName)), 1);
+        }
 
         Directory.CreateDirectory(PathsConfig.BackupsDir);
         string zipName = $"mods_batch_{validDirs.Count}_{DateTime.Now:yyyyMMdd_HHmmss}.zip";
@@ -830,6 +864,20 @@ public static class ModService
 
         try
         {
+            onProgress?.Invoke(HostStrings.Get("pack.scanning"), 3, 1, validDirs.Count, 0, 0, string.Empty);
+            var perModFiles = new List<(string fullPath, string entryFolder, string displayName, List<string> files)>(validDirs.Count);
+            int totalFiles = 0;
+            foreach (var (fullPath, entryFolder, displayName) in validDirs)
+            {
+                var files = Directory.EnumerateFiles(fullPath, "*", SearchOption.AllDirectories).ToList();
+                totalFiles += files.Count;
+                perModFiles.Add((fullPath, entryFolder, displayName, files));
+            }
+
+            int doneFiles = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            long lastEmitMs = -1000;
+
             using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
             {
                 var meta = new BackupMetadataDto
@@ -842,19 +890,36 @@ public static class ModService
                     CreatedAt = DateTime.UtcNow.ToString("O")
                 };
                 var metaEntry = archive.CreateEntry("resdw-backup.json", CompressionLevel.Optimal);
-                using (var sw = new StreamWriter(metaEntry.Open()))
-                    sw.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
+                using (var swMeta = new StreamWriter(metaEntry.Open()))
+                    swMeta.Write(JsonConvert.SerializeObject(meta, Formatting.Indented));
 
-                foreach (var (fullPath, entryFolder, _) in validDirs)
+                for (int m = 0; m < perModFiles.Count; m++)
                 {
-                    foreach (string file in Directory.EnumerateFiles(fullPath, "*", SearchOption.AllDirectories))
+                    var (fullPath, entryFolder, displayName, files) = perModFiles[m];
+                    int modIdx = m + 1;
+                    foreach (string file in files)
                     {
                         string rel = Path.GetRelativePath(fullPath, file).Replace('\\', '/');
                         archive.CreateEntryFromFile(file, $"{entryFolder}/{rel}", CompressionLevel.Optimal);
+                        doneFiles++;
+                        if (onProgress != null && (doneFiles == totalFiles || sw.ElapsedMilliseconds - lastEmitMs >= 90))
+                        {
+                            lastEmitMs = sw.ElapsedMilliseconds;
+                            int pct = totalFiles > 0 ? 5 + (int)Math.Round(doneFiles * 87.0 / totalFiles) : 85;
+                            onProgress(
+                                HostStrings.Format("pack.packingMod", displayName, doneFiles, totalFiles),
+                                Math.Clamp(pct, 5, 92),
+                                modIdx,
+                                perModFiles.Count,
+                                doneFiles,
+                                totalFiles,
+                                displayName);
+                        }
                     }
                 }
             }
 
+            onProgress?.Invoke(HostStrings.Get("pack.verifying"), 96, validDirs.Count, validDirs.Count, doneFiles, totalFiles, string.Empty);
             SaveService.VerifyBackupZip(tempZipPath);
             File.Move(tempZipPath, zipPath, overwrite: true);
             return (zipName, validDirs.Count);
@@ -866,7 +931,11 @@ public static class ModService
         }
     }
 
-    public static int RestoreModBackup(string backupFileName)
+    public static int RestoreModBackup(string backupFileName) => RestoreModBackup(backupFileName, null);
+
+    public static int RestoreModBackup(
+        string backupFileName,
+        Action<string, int, int, int>? onProgress)
     {
         string zipPath = PathsConfig.ResolveSafeChild(PathsConfig.BackupsDir, backupFileName);
         if (!File.Exists(zipPath))
@@ -876,7 +945,7 @@ public static class ModService
         if (meta != null && !string.Equals(meta.Type, "mod", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException(HostStrings.Format("mod.backupType", meta.Type));
 
-        return InstallModArchive(zipPath);
+        return InstallModArchiveDetailed(zipPath, onProgress).InstalledCount;
     }
 
     public static bool ModDirectoryExists(string folderPath)

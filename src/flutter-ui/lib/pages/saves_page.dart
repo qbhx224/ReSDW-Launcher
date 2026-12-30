@@ -11,6 +11,7 @@ class SavesPage extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final void Function(String profileId, String saveFolderName)? onLaunchWithProfile;
   final void Function(String msg) onToast;
+  final Key? importButtonKey;
 
   const SavesPage({
     super.key,
@@ -19,6 +20,7 @@ class SavesPage extends StatefulWidget {
     required this.onRefresh,
     this.onLaunchWithProfile,
     required this.onToast,
+    this.importButtonKey,
   });
 
   @override
@@ -318,6 +320,7 @@ class _SavesPageState extends State<SavesPage> with LocalizedState<SavesPage> {
                 title: l10n.manageSaves,
                 subtitle: l10n.localSaveCount(widget.saves.length),
                 trailing: HeaderActionButton(
+                  key: widget.importButtonKey,
                   icon: Icons.add_rounded,
                   tooltip: l10n.importSaveArchive,
                   onPressed: () async {

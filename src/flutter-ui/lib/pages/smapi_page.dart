@@ -26,6 +26,8 @@ class SmapiPage extends StatelessWidget {
   final SaveSettings onSaveSettings;
   final void Function(String msg) onToast;
   final ValueChanged<String> onViewMod;
+  final Key? coreCardKey;
+  final Key? hubTilesKey;
 
   const SmapiPage({
     super.key,
@@ -40,6 +42,8 @@ class SmapiPage extends StatelessWidget {
     required this.onSaveSettings,
     required this.onToast,
     required this.onViewMod,
+    this.coreCardKey,
+    this.hubTilesKey,
   });
 
   Future<void> _resetClone(BuildContext context) async {
@@ -87,18 +91,22 @@ class SmapiPage extends StatelessWidget {
     final hPad = Responsive.hPad(context);
     const headerContentHeight = 82.0;
 
-    final heroCard = _SmapiCoreHeroCard(
-      status: status,
-      enabledFixes: enabledFixes,
-      totalFixes: modFixes.length,
-      smapiUpdateAvailable: smapiUpdateAvailable,
-      latestSmapiVersion: latestSmapiVersion,
-      onResetClone: () => _resetClone(context),
-      onRefresh: onRefresh,
-      onToast: onToast,
+    final heroCard = KeyedSubtree(
+      key: coreCardKey,
+      child: _SmapiCoreHeroCard(
+        status: status,
+        enabledFixes: enabledFixes,
+        totalFixes: modFixes.length,
+        smapiUpdateAvailable: smapiUpdateAvailable,
+        latestSmapiVersion: latestSmapiVersion,
+        onResetClone: () => _resetClone(context),
+        onRefresh: onRefresh,
+        onToast: onToast,
+      ),
     );
 
     final hubTiles = Column(
+      key: hubTilesKey,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (screenKeyPlugin != null) ...[

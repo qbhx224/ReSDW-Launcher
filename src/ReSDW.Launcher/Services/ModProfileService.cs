@@ -820,6 +820,12 @@ public static partial class ModProfileService
 
     public static (string filePath, string fileName, int modCount) ExportProfileBundleForShare(
         string profileId, ModProfileExportOptions options)
+        => ExportProfileBundleForShare(profileId, options, null);
+
+    public static (string filePath, string fileName, int modCount) ExportProfileBundleForShare(
+        string profileId,
+        ModProfileExportOptions options,
+        Action<string, int, int, int, int, int, string>? onProgress)
     {
         var store = LoadStore();
         var target = FindProfile(store, profileId);
@@ -847,13 +853,27 @@ public static partial class ModProfileService
         string tempPath = zipPath + $".{Guid.NewGuid():N}.tmp";
         try
         {
+            onProgress?.Invoke(HostStrings.Get("pack.scanning"), 3, 1, Math.Max(1, modsToPack.Count), 0, 0, target.Name);
+            int totalFiles = 0;
+            if (onProgress != null)
+            {
+                foreach (var mod in modsToPack)
+                    totalFiles += BundleFiles(mod.FolderPath, false).Count();
+            }
+
+            int doneFiles = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            long lastEmitMs = -1000;
+
             using (var archive = ZipFile.Open(tempPath, ZipArchiveMode.Create))
             {
                 WriteJsonEntry(archive, ProfilePath, JsonBytes(shareDto));
 
                 var usedFolderNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var mod in modsToPack)
+                for (int m = 0; m < modsToPack.Count; m++)
                 {
+                    var mod = modsToPack[m];
+                    int modIdx = m + 1;
                     string baseFolder = Path.GetFileName(mod.FolderPath);
                     if (string.IsNullOrWhiteSpace(baseFolder))
                         baseFolder = SanitizeFileName(mod.Name);
@@ -862,10 +882,32 @@ public static partial class ModProfileService
                     while (!usedFolderNames.Add(entryFolder))
                         entryFolder = $"{baseFolder}_{suffix++}";
 
-                    AddBundleFiles(archive, mod.FolderPath, $"Mods/{entryFolder}", false);
+                    AddBundleFiles(archive, mod.FolderPath, $"Mods/{entryFolder}", false, onProgress == null
+                        ? null
+                        : () =>
+                        {
+                            doneFiles++;
+                            if (doneFiles == totalFiles || sw.ElapsedMilliseconds - lastEmitMs >= 90)
+                            {
+                                lastEmitMs = sw.ElapsedMilliseconds;
+                                int pct = totalFiles > 0 ? 5 + (int)Math.Round(doneFiles * 85.0 / totalFiles) : 80;
+                                onProgress(
+                                    HostStrings.Format("pack.packingMod", mod.Name, doneFiles, totalFiles),
+                                    Math.Clamp(pct, 5, 90),
+                                    modIdx,
+                                    modsToPack.Count,
+                                    doneFiles,
+                                    totalFiles,
+                                    mod.Name);
+                            }
+                        });
                 }
+
+                onProgress?.Invoke(HostStrings.Get("pack.extras"), 92, Math.Max(1, modsToPack.Count), Math.Max(1, modsToPack.Count), doneFiles, totalFiles, target.Name);
                 WriteExtras(archive, store, target, options);
             }
+
+            onProgress?.Invoke(HostStrings.Get("pack.verifying"), 96, Math.Max(1, modsToPack.Count), Math.Max(1, modsToPack.Count), doneFiles, totalFiles, target.Name);
             using (var check = ZipFile.OpenRead(tempPath))
             {
                 if (check.Entries.Count > MaxFiles || check.Entries.Sum(e => e.Length) > MaxBytes)

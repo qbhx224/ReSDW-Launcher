@@ -19,6 +19,7 @@ class StartPage extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final void Function(String msg)? onToast;
   final void Function(int tabIndex, {String? modFilter}) onNavigate;
+  final Key? heroCardKey;
 
   const StartPage({
     super.key,
@@ -34,6 +35,7 @@ class StartPage extends StatelessWidget {
     required this.onRefresh,
     this.onToast,
     required this.onNavigate,
+    this.heroCardKey,
   });
 
   @override
@@ -66,6 +68,7 @@ class StartPage extends StatelessWidget {
             : context.l10n.stardewValleyNotFound;
 
     final heroCard = GlassSurfaceCard(
+      key: heroCardKey,
       borderRadius: 28,
       padding: const EdgeInsets.all(20),
       tintColor: cs.primaryContainer,

@@ -261,10 +261,23 @@ class _ModProfilesSheetState extends State<_ModProfilesSheet> with LocalizedStat
           builder: (_) => ProfileBundleSheet(info: info),
         );
         if (!mounted || options == null) return;
-        widget.onToast(l10n.packingMods(packModCount));
       }
       LauncherApi.instance.haptic('confirm');
-      await LauncherApi.instance.profiles.exportAndShare(p.id, includeMods: mode == 'bundle', options: options);
+      final toast = widget.onToast;
+      final strings = l10n;
+      final includeMods = mode == 'bundle';
+      if (includeMods && mounted) {
+        Navigator.of(context).pop();
+      }
+      try {
+        await LauncherApi.instance.profiles.exportAndShare(
+          p.id,
+          includeMods: includeMods,
+          options: options,
+        );
+      } catch (e) {
+        toast(strings.couldNotShareBackup(formatRpcError(e, strings)));
+      }
     } catch (e) {
       widget.onToast(l10n.couldNotShareBackup(formatRpcError(e, l10n)));
     } finally {

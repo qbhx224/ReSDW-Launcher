@@ -6,12 +6,14 @@ import 'api/launcher_api.dart';
 import 'l10n/l10n.dart';
 import 'models/models.dart';
 import 'pages/mods_page.dart';
+import 'pages/mods/mod_downloads_page.dart';
 import 'pages/onboarding_page.dart';
 import 'pages/saves_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/smapi_page.dart';
 import 'pages/start_page.dart';
 import 'theme/palettes.dart';
+import 'widgets/launcher_spotlight_guide.dart';
 import 'widgets/launcher_toast.dart';
 import 'widgets/launcher_update_dialog.dart';
 import 'widgets/md3_components.dart';
@@ -62,6 +64,150 @@ Future<void> main() async {
   binding.allowFirstFrame();
 }
 
+@pragma('vm:entry-point')
+Future<void> downloadsMain() async {
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  binding.deferFirstFrame();
+  BootstrapState? initialBootstrap;
+  try {
+    initialBootstrap = await _fetchInitialBootstrap();
+  } catch (_) {}
+  runApp(_StandaloneDownloadsApp(initialBootstrap: initialBootstrap));
+  binding.allowFirstFrame();
+}
+
+class _StandaloneDownloadsApp extends StatefulWidget {
+  final BootstrapState? initialBootstrap;
+
+  const _StandaloneDownloadsApp({this.initialBootstrap});
+
+  @override
+  State<_StandaloneDownloadsApp> createState() => _StandaloneDownloadsAppState();
+}
+
+class _StandaloneDownloadsAppState extends State<_StandaloneDownloadsApp>
+    with WidgetsBindingObserver {
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+  final LauncherToastController _toastController = LauncherToastController();
+  late LauncherSettings _settings;
+  SystemThemeData? _systemTheme;
+  StreamSubscription<NativeEvent>? _eventSub;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _settings = widget.initialBootstrap?.settings ?? const LauncherSettings();
+    _systemTheme = widget.initialBootstrap?.systemTheme;
+    _eventSub = LauncherApi.instance.events.listen((ev) {
+      if (!mounted) return;
+      if (ev.name == 'systemThemeChanged') {
+        setState(() => _systemTheme = SystemThemeData.fromJson(ev.payload));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _eventSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _toastController.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (_settings.darkMode == 'system' && mounted) {
+      setState(() {});
+    }
+  }
+
+  Brightness _resolveBrightness() {
+    if (_settings.darkMode == 'dark') return Brightness.dark;
+    if (_settings.darkMode == 'light') return Brightness.light;
+    if (_systemTheme != null) {
+      return _systemTheme!.systemDark ? Brightness.dark : Brightness.light;
+    }
+    return WidgetsBinding.instance.platformDispatcher.platformBrightness;
+  }
+
+  void _showToast(String msg) {
+    _toastController.show(
+      navigatorState: _navKey.currentState,
+      message: msg,
+      adaptiveBottomMargin: (_) => 24.0,
+    );
+  }
+
+  static String _colorHex(Color c) =>
+      '#${c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = _resolveBrightness();
+    final scheme = resolveColorScheme(
+      theme: _settings.theme,
+      brightness: brightness,
+      sys: _systemTheme,
+    );
+    final l10n = lookupAppLocalizations(
+      resolveLauncherLocale(
+        _settings.language,
+        WidgetsBinding.instance.platformDispatcher.locales.firstOrNull,
+      ),
+    );
+    return MaterialApp(
+      title: 'ReSDW Downloads',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: _navKey,
+      locale: _settings.language == 'system'
+          ? null
+          : resolveLauncherLocale(_settings.language, null),
+      supportedLocales: launcherLocales,
+      localeResolutionCallback: (locale, _) =>
+          resolveLauncherLocale('system', locale),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      theme: buildMd3Theme(scheme),
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        final scale = _settings.fontScale.clamp(0.80, 2.00).toDouble();
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(scale)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
+      home: ModDownloadsPage(
+        onModsChanged: () async {},
+        onOpenBrowser: () async {
+          final isDark = scheme.brightness == Brightness.dark;
+          try {
+            await LauncherApi.instance.system.openModBrowser(
+              'https://www.nexusmods.com/stardewvalley/mods/',
+              title: l10n.browseModsOnline,
+              theme: {
+                'isDark': isDark,
+                'primary': _colorHex(scheme.primary),
+                'onPrimary': _colorHex(scheme.onPrimary),
+                'primaryContainer': _colorHex(scheme.primaryContainer),
+                'onPrimaryContainer': _colorHex(scheme.onPrimaryContainer),
+                'surface': _colorHex(scheme.surface),
+                'surfaceContainer': _colorHex(scheme.surfaceContainer),
+                'surfaceContainerHigh': _colorHex(scheme.surfaceContainerHigh),
+                'onSurface': _colorHex(scheme.onSurface),
+                'onSurfaceVariant': _colorHex(scheme.onSurfaceVariant),
+                'outlineVariant': _colorHex(scheme.outlineVariant),
+                'error': _colorHex(scheme.error),
+              },
+            );
+          } catch (_) {}
+          SystemNavigator.pop();
+        },
+        onToast: _showToast,
+      ),
+    );
+  }
+}
+
 class ReSdwApp extends StatefulWidget {
   final BootstrapState? initialBootstrap;
 
@@ -75,6 +221,9 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   final GlobalKey<ScaffoldMessengerState> _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final GlobalKey<ModsPageState> _modsKey = GlobalKey<ModsPageState>();
+  final GlobalKey<LauncherSpotlightOverlayState> _guideKey =
+      GlobalKey<LauncherSpotlightOverlayState>();
+  final LauncherGuideTargets _guideTargets = LauncherGuideTargets();
   final LauncherToastController _toastController = LauncherToastController();
   StreamSubscription<NativeEvent>? _eventSub;
 
@@ -98,6 +247,7 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
   SystemThemeData? _systemTheme;
 
   int _tabIndex = 2; // Centered on 启动 (Mod | 存档 | 启动 | SMAPI | 设置)
+  bool _showSpotlightGuide = false;
   String _modFilter = 'all';
   bool _launching = false;
   bool _bootstrapped = false;
@@ -880,7 +1030,36 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _installOnboardingPlugins(List<String> pluginIds) async {
+    if (pluginIds.isEmpty) return;
+    _showToast(l10n.onboardingPluginsInstallingToast(pluginIds.length));
+    var installed = 0;
+    var failed = 0;
+    for (final id in pluginIds) {
+      try {
+        await LauncherApi.instance.smapi.installOnlineModFix(id);
+        installed++;
+      } catch (_) {
+        failed++;
+      }
+    }
+    if (!mounted) return;
+    if (installed > 0) {
+      await _refreshPrimary(_refreshGeneration);
+    }
+    if (!mounted) return;
+    if (failed == 0 && installed > 0) {
+      _showToast(l10n.onboardingPluginsInstalledToast(installed));
+    } else if (installed > 0) {
+      _showToast(l10n.onboardingPluginsPartialToast(installed, failed));
+    }
+  }
+
   void _handleRootBack() {
+    // Priority 0: Step back or dismiss interactive spotlight guide if active
+    if (_showSpotlightGuide && (_guideKey.currentState?.handleBack() ?? false)) {
+      return;
+    }
     // Priority 1: Cancel Mod multi-select mode if active
     if (_tabIndex == 0 && (_modsKey.currentState?.handleBack() ?? false)) {
       return;
@@ -969,7 +1148,10 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
         final scale = _settings.fontScale.clamp(0.80, 2.00).toDouble();
         return MediaQuery(
           data: media.copyWith(textScaler: TextScaler.linear(scale)),
-          child: child ?? const SizedBox.shrink(),
+          child: GlobalTaskProgressOverlay(
+            progress: _importProgress,
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
       home: !_bootstrapped
@@ -981,10 +1163,20 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                   key: const ValueKey('onboarding_wizard'),
                   status: _status,
                   settings: _settings,
+                  installedModFixes: _modFixes,
                   onRefreshStatus: _refreshAll,
                   onSaveSettings: _saveSettings,
-                  onComplete: () async {
+                  onComplete: (selectedPluginIds) async {
                     await _saveSettings((s) => s.copyWith(onboardingCompleted: true));
+                    if (mounted) {
+                      setState(() {
+                        _tabIndex = 2;
+                        _showSpotlightGuide = true;
+                      });
+                      if (selectedPluginIds.isNotEmpty) {
+                        unawaited(_installOnboardingPlugins(selectedPluginIds));
+                      }
+                    }
                   },
                 )
               : PopScope(
@@ -992,115 +1184,152 @@ class _ReSdwAppState extends State<ReSdwApp> with WidgetsBindingObserver {
                   onPopInvokedWithResult: (didPop, _) {
                     if (!didPop) _handleRootBack();
                   },
-                  child: LauncherShell(
-                    tabIndex: _tabIndex,
-                    issueCount: issueCount,
-                    hasSmapiUpdates: _smapiUpdateAvailable || _pluginUpdateCount > 0,
-                    hasSettingsUpdates: _launcherUpdateInfo?.hasUpdate == true,
-                    importProgress: _importProgress,
-                    onTabSelected: (idx) {
-                      LauncherApi.instance.haptic();
-                      setState(() => _tabIndex = idx);
-                    },
-                    pages: [
-                      ModsPage(
-                        key: _modsKey,
-                        mods: _mods,
-                        profiles: _profiles,
-                        initialFilter: _modFilter,
-                        modUpdates: modUpdates,
-                        checkingModUpdates: _checkingModUpdates,
-                        onModUpdatesChanged: _onModUpdatesChanged,
-                        onRefresh: _refreshModsAndCompat,
-                        onModsChanged: () => _refreshPrimary(_refreshGeneration),
-                        onToast: _showToast,
-                      ),
-                      SavesPage(
-                        saves: _saves,
-                        profiles: _profiles,
-                        onRefresh: _refreshAll,
-                        onLaunchWithProfile: (pid, saveFolderName) {
-                          setState(() => _tabIndex = 2);
-                          _launchGame(profileId: pid, saveFolderName: saveFolderName);
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      LauncherShell(
+                        tabIndex: _tabIndex,
+                        issueCount: issueCount,
+                        hasSmapiUpdates: _smapiUpdateAvailable || _pluginUpdateCount > 0,
+                        hasSettingsUpdates: _launcherUpdateInfo?.hasUpdate == true,
+                        onTabSelected: (idx) {
+                          LauncherApi.instance.haptic();
+                          setState(() => _tabIndex = idx);
                         },
-                        onToast: _showToast,
+                        pages: [
+                          ModsPage(
+                            key: _modsKey,
+                            mods: _mods,
+                            profiles: _profiles,
+                            initialFilter: _modFilter,
+                            modUpdates: modUpdates,
+                            checkingModUpdates: _checkingModUpdates,
+                            onModUpdatesChanged: _onModUpdatesChanged,
+                            onRefresh: _refreshModsAndCompat,
+                            onModsChanged: () => _refreshPrimary(_refreshGeneration),
+                            onToast: _showToast,
+                            headerActionsKey: _guideTargets.modsActionsKey,
+                          ),
+                          SavesPage(
+                            saves: _saves,
+                            profiles: _profiles,
+                            onRefresh: _refreshAll,
+                            onLaunchWithProfile: (pid, saveFolderName) {
+                              setState(() => _tabIndex = 2);
+                              _launchGame(profileId: pid, saveFolderName: saveFolderName);
+                            },
+                            onToast: _showToast,
+                            importButtonKey: _guideTargets.savesImportKey,
+                          ),
+                          if (_status == null)
+                            Center(
+                              child: _primaryLoadFailed
+                                  ? Padding(
+                                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                                      child: ResponsiveCenter(
+                                        maxWidth: 480,
+                                        child: ErrorBanner(
+                                          title: l10n.couldNotLoadGameStatus,
+                                          subtitle: l10n.retryStatusHint,
+                                          actionLabel: l10n.retry,
+                                          onAction: _refreshAll,
+                                        ),
+                                      ),
+                                    )
+                                  : const CircularProgressIndicator(),
+                            )
+                          else
+                            StartPage(
+                              visible: _tabIndex == 2,
+                              remoteCoopEnabled: _settings.enableRemoteCoop,
+                              status: _status,
+                              mods: _mods,
+                              profiles: _profiles,
+                              modUpdates: modUpdates,
+                              launching: _launching,
+                              progress: _progress,
+                              onLaunch: () => _launchGame(),
+                              onRefresh: _refreshAll,
+                              onToast: _showToast,
+                              onNavigate: (tab, {modFilter}) {
+                                if (tab == 0 && modFilter != null) {
+                                  _modsKey.currentState?.showFilter(modFilter);
+                                }
+                                setState(() {
+                                  if (modFilter != null) _modFilter = modFilter;
+                                  _tabIndex = tab;
+                                });
+                              },
+                              heroCardKey: _guideTargets.startHeroKey,
+                            ),
+                          SmapiPage(
+                            status: _status,
+                            modFixes: _modFixes,
+                            settings: _settings,
+                            diag: _diag,
+                            smapiUpdateAvailable: _smapiUpdateAvailable,
+                            latestSmapiVersion: _latestSmapiVersion,
+                            pluginUpdateCount: _pluginUpdateCount,
+                            onRefresh: _refreshAll,
+                            onSaveSettings: _saveSettings,
+                            onToast: _showToast,
+                            onViewMod: _viewModFromLog,
+                            coreCardKey: _guideTargets.smapiCoreKey,
+                            hubTilesKey: _guideTargets.smapiHubKey,
+                          ),
+                          SettingsPage(
+                            status: _status,
+                            settings: _settings,
+                            storage: _storage,
+                            backups: _backups,
+                            onBackupsChanged: (updated) {
+                              if (!mounted) return;
+                              ++_backupsRequest;
+                              setState(() => _backups = updated);
+                            },
+                            onDataRestored: () async {
+                              if (mounted) await _refreshPrimary(_refreshGeneration);
+                            },
+                            systemTheme: _systemTheme,
+                            launcherUpdateInfo: _launcherUpdateInfo,
+                            onLauncherUpdateChecked: (info) {
+                              if (!mounted) return;
+                              setState(() => _launcherUpdateInfo = info);
+                            },
+                            onSaveSettings: _saveSettings,
+                            onRefresh: _refreshAll,
+                            onToast: _showToast,
+                            guideTileKey: _guideTargets.settingsGuideKey,
+                            onStartGuide: () {
+                              setState(() {
+                                _tabIndex = 2;
+                                _showSpotlightGuide = true;
+                              });
+                            },
+                          ),
+                        ],
                       ),
-                      if (_status == null)
-                        Center(
-                          child: _primaryLoadFailed
-                              ? Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                                  child: ResponsiveCenter(
-                                    maxWidth: 480,
-                                    child: ErrorBanner(
-                                      title: l10n.couldNotLoadGameStatus,
-                                      subtitle: l10n.retryStatusHint,
-                                      actionLabel: l10n.retry,
-                                      onAction: _refreshAll,
-                                    ),
-                                  ),
-                                )
-                              : const CircularProgressIndicator(),
-                        )
-                      else
-                        StartPage(
-                          visible: _tabIndex == 2,
-                          remoteCoopEnabled: _settings.enableRemoteCoop,
-                          status: _status,
-                          mods: _mods,
-                          profiles: _profiles,
-                          modUpdates: modUpdates,
-                          launching: _launching,
-                          progress: _progress,
-                          onLaunch: () => _launchGame(),
-                          onRefresh: _refreshAll,
-                          onToast: _showToast,
-                          onNavigate: (tab, {modFilter}) {
-                            if (tab == 0 && modFilter != null) {
-                              _modsKey.currentState?.showFilter(modFilter);
+                      if (_showSpotlightGuide)
+                        LauncherSpotlightOverlay(
+                          key: _guideKey,
+                          targets: _guideTargets,
+                          onSwitchTab: (idx) {
+                            if (mounted && _tabIndex != idx) {
+                              setState(() => _tabIndex = idx);
                             }
-                            setState(() {
-                              if (modFilter != null) _modFilter = modFilter;
-                              _tabIndex = tab;
-                            });
+                          },
+                          onPrepareModsTab: () {
+                            _modsKey.currentState?.handleBack();
+                          },
+                          onFinish: () {
+                            if (mounted) {
+                              setState(() {
+                                _showSpotlightGuide = false;
+                                _tabIndex = 2;
+                              });
+                            }
                           },
                         ),
-                      SmapiPage(
-                        status: _status,
-                        modFixes: _modFixes,
-                        settings: _settings,
-                        diag: _diag,
-                        smapiUpdateAvailable: _smapiUpdateAvailable,
-                        latestSmapiVersion: _latestSmapiVersion,
-                        pluginUpdateCount: _pluginUpdateCount,
-                        onRefresh: _refreshAll,
-                        onSaveSettings: _saveSettings,
-                        onToast: _showToast,
-                        onViewMod: _viewModFromLog,
-                      ),
-                      SettingsPage(
-                        status: _status,
-                        settings: _settings,
-                        storage: _storage,
-                        backups: _backups,
-                        onBackupsChanged: (updated) {
-                          if (!mounted) return;
-                          ++_backupsRequest;
-                          setState(() => _backups = updated);
-                        },
-                        onDataRestored: () async {
-                          if (mounted) await _refreshPrimary(_refreshGeneration);
-                        },
-                        systemTheme: _systemTheme,
-                        launcherUpdateInfo: _launcherUpdateInfo,
-                        onLauncherUpdateChecked: (info) {
-                          if (!mounted) return;
-                          setState(() => _launcherUpdateInfo = info);
-                        },
-                        onSaveSettings: _saveSettings,
-                        onRefresh: _refreshAll,
-                        onToast: _showToast,
-                      ),
                     ],
                   ),
                 ),
@@ -1305,7 +1534,6 @@ class LauncherShell extends StatelessWidget {
   final int issueCount;
   final bool hasSmapiUpdates;
   final bool hasSettingsUpdates;
-  final ImportProgress? importProgress;
   final ValueChanged<int> onTabSelected;
   final List<Widget> pages;
 
@@ -1315,7 +1543,6 @@ class LauncherShell extends StatelessWidget {
     required this.issueCount,
     required this.hasSmapiUpdates,
     this.hasSettingsUpdates = false,
-    this.importProgress,
     required this.onTabSelected,
     required this.pages,
   });
@@ -1327,8 +1554,6 @@ class LauncherShell extends StatelessWidget {
     final isTablet = Responsive.isTablet(context);
     final sysBottom = MediaQuery.of(context).padding.bottom;
     final navBottom = adaptiveNavBottomMargin(sysBottom);
-    final activeImport =
-        importProgress != null && !importProgress!.done ? importProgress : null;
 
     if (isTablet) {
       return Scaffold(
@@ -1346,25 +1571,7 @@ class LauncherShell extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    IndexedStack(index: tabIndex, children: pages),
-                    if (activeImport != null)
-                      Positioned(
-                        left: 24,
-                        right: 24,
-                        bottom: sysBottom + 18,
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 460),
-                            child: _ImportProgressBanner(progress: activeImport),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                child: IndexedStack(index: tabIndex, children: pages),
               ),
             ],
           ),
@@ -1400,13 +1607,6 @@ class LauncherShell extends StatelessWidget {
                 ),
               ),
             ),
-            if (activeImport != null)
-              Positioned(
-                left: 16,
-                right: 16,
-                bottom: navBottom + kLauncherCapsuleBarHeight + 12,
-                child: _ImportProgressBanner(progress: activeImport),
-              ),
           ],
         ),
       ),
@@ -1424,6 +1624,48 @@ class LauncherShell extends StatelessWidget {
   }
 }
 
+class GlobalTaskProgressOverlay extends StatelessWidget {
+  final ImportProgress? progress;
+  final Widget child;
+
+  const GlobalTaskProgressOverlay({
+    super.key,
+    required this.progress,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final active = progress != null && !progress!.done ? progress : null;
+    if (active == null) return child;
+    final media = MediaQuery.of(context);
+    final isTablet = Responsive.isTablet(context);
+    final navBottom = adaptiveNavBottomMargin(media.padding.bottom);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        child,
+        Positioned(
+          left: isTablet ? 24 : 16,
+          right: isTablet ? 24 : 16,
+          bottom: isTablet
+              ? media.padding.bottom + 18
+              : navBottom + kLauncherCapsuleBarHeight + 12,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: isTablet ? 460 : double.infinity,
+              ),
+              child: _ImportProgressBanner(progress: active),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ImportProgressBanner extends StatelessWidget {
   final ImportProgress progress;
 
@@ -1437,12 +1679,32 @@ class _ImportProgressBanner extends StatelessWidget {
     final batchPrefix = progress.totalFiles > 1
         ? context.l10n.batchSuffix(progress.fileIndex, progress.totalFiles)
         : '';
-    final title = progress.fileName.isNotEmpty
-        ? context.l10n.importingFile(batchPrefix, progress.fileName)
-        : context.l10n.importingArchive(batchPrefix);
-    final detail = progress.message.isNotEmpty
-        ? progress.message
-        : context.l10n.processingArchive;
+    final stage = progress.stage.toLowerCase();
+    final hasName = progress.fileName.isNotEmpty;
+    final String title;
+    final String fallbackDetail;
+    if (stage == 'backup') {
+      title = hasName
+          ? context.l10n.backingUpFile(batchPrefix, progress.fileName)
+          : context.l10n.backingUpArchive(batchPrefix);
+      fallbackDetail = context.l10n.processingTask;
+    } else if (stage == 'export') {
+      title = hasName
+          ? context.l10n.exportingFile(batchPrefix, progress.fileName)
+          : context.l10n.exportingArchive(batchPrefix);
+      fallbackDetail = context.l10n.processingTask;
+    } else if (stage == 'restore') {
+      title = hasName
+          ? context.l10n.restoringFile(progress.fileName)
+          : context.l10n.restoringArchive;
+      fallbackDetail = context.l10n.processingTask;
+    } else {
+      title = hasName
+          ? context.l10n.importingFile(batchPrefix, progress.fileName)
+          : context.l10n.importingArchive(batchPrefix);
+      fallbackDetail = context.l10n.processingArchive;
+    }
+    final detail = progress.message.isNotEmpty ? progress.message : fallbackDetail;
 
     return Material(
       key: const ValueKey('import-progress-banner'),
@@ -1525,7 +1787,9 @@ class _ImportProgressBanner extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              context.l10n.largeArchiveHint,
+              (stage == 'backup' || stage == 'export')
+                  ? context.l10n.largePackHint
+                  : context.l10n.largeArchiveHint,
               style: TextStyle(
                 fontSize: 11,
                 color: cs.onSurfaceVariant.withValues(alpha: 0.85),

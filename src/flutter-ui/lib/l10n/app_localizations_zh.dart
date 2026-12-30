@@ -916,9 +916,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importOverlayPickFiles => '选择文件并覆盖导入';
 
   @override
-  String get closeGuide => '关闭引导';
-
-  @override
   String get launcherTagline => '星露谷物语安卓模组启动器';
 
   @override
@@ -1055,27 +1052,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get dark => '深色';
-
-  @override
-  String get allSet => '准备就绪！';
-
-  @override
-  String get onboardingCompleteDetail => '开始管理你的星露谷 Mod 与存档吧';
-
-  @override
-  String get quickTips => '快速上手提示';
-
-  @override
-  String get firstLaunchTip => '首次在「启动」页点「开始游戏」时，会自动下载 SMAPI 并准备游戏文件，稍候片刻即可进入。';
-
-  @override
-  String get importModsTip => '在「Mod」页点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关、备份或删除。';
-
-  @override
-  String get shareArchivesTip => '也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。';
-
-  @override
-  String get restoreBackupsTip => '备份过的模组和存档都会保存在「设置 → 备份管理」，随时可以一键恢复。';
 
   @override
   String get back => '上一步';
@@ -3134,11 +3110,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profileListHint => '轻量文件，只记录模组列表与版本，好友缺模组时自动提醒';
 
   @override
-  String packingMods(int packModCount) {
-    return '正在打包 $packModCount 个模组，请稍候...';
-  }
-
-  @override
   String profileMissingCount(Object name, int count) {
     return '「$name」缺少 $count 个模组';
   }
@@ -4033,6 +4004,189 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get showOriginalConfigKeys => '仅显示原文';
+
+  @override
+  String get starterGuideTitle => '新手引导';
+
+  @override
+  String get starterGuideSubtitle => '分步高亮认识启动器的核心功能入口';
+
+  @override
+  String get guideSkip => '跳过';
+
+  @override
+  String get guidePrevious => '上一步';
+
+  @override
+  String get guideNext => '下一步';
+
+  @override
+  String get guideFinish => '开始体验';
+
+  @override
+  String guideStepProgress(int current, int total) {
+    return '$current / $total';
+  }
+
+  @override
+  String get guideStepStartTitle => '一键启动与方案切换';
+
+  @override
+  String get guideStepStartDesc =>
+      '先确认游戏与 SMAPI 已就绪，点这里就能直接启动游戏；点上方的方案栏还能随时切换不同模组组合或纯净原版。';
+
+  @override
+  String get guideStepSmapiCoreTitle => '安装与更新 SMAPI';
+
+  @override
+  String get guideStepSmapiCoreDesc =>
+      '在这里可以一键在线下载或更新 SMAPI 内核，也支持从本地导入 SMAPI 压缩包，遇到异常时可在此修复游戏文件。';
+
+  @override
+  String get guideStepSmapiToolsTitle => '兼容性补丁与日志排查';
+
+  @override
+  String get guideStepSmapiToolsDesc =>
+      '安卓游玩 PC 模组所需的兼容性补丁都在这里安装和更新；如果游戏闪退或模组报错，可以来「日志与排查」查看原因或用 AI 诊断。';
+
+  @override
+  String get guideStepModsTitle => '获取与导入 Mod';
+
+  @override
+  String get guideStepModsDesc =>
+      '这三个按钮分别对应：内置浏览器逛 Nexus Mods（支持双语翻译与后台下载）、查看下载管理、以及导入本地模组/汉化/肖像压缩包。';
+
+  @override
+  String get guideStepSavesTitle => '导入与管理存档';
+
+  @override
+  String get guideStepSavesDesc =>
+      '点这里可导入外部存档压缩包；展开任意存档卡片即可随时备份、导出分享，或绑定指定模组方案启动。';
+
+  @override
+  String get guideStepSettingsTitle => '更多设置与重看引导';
+
+  @override
+  String get guideStepSettingsDesc =>
+      '外观字体、下载镜像源、AI 诊断配置、远程联机都在设置页调整；以后忘记功能位置时，可在「关于」页面随时重看新手引导。';
+
+  @override
+  String get onboardingPluginsTitle => '推荐兼容性补丁';
+
+  @override
+  String get onboardingPluginsAdvice =>
+      '以下补丁独立于游戏本体，勾选后将在进入主界面时从镜像源自动安装，后续可在「SMAPI → 兼容性补丁」随时开关或卸载。特定模组修复补丁会在导入对应 Mod 时自动提示安装。';
+
+  @override
+  String get onboardingPluginsRecommendedSection => '推荐安装（默认勾选）';
+
+  @override
+  String get onboardingPluginsOptionalSection => '按需选装';
+
+  @override
+  String get onboardingPluginInstalledTag => '已安装';
+
+  @override
+  String get onboardingPluginScreenKeyTitle => '屏幕快捷键';
+
+  @override
+  String get onboardingPluginScreenKeyDesc => '在游戏画面添加自定义虚拟按键，适配需要快捷键的 PC 模组。';
+
+  @override
+  String get onboardingPluginMenuAutoFitTitle => '模组界面自动缩放';
+
+  @override
+  String get onboardingPluginMenuAutoFitDesc => '自动将超出手机屏幕的电脑版模组弹窗等比缩进屏幕居中。';
+
+  @override
+  String get onboardingPluginMobileUiTitle => 'Mod 界面触控与键盘适配';
+
+  @override
+  String get onboardingPluginMobileUiDesc => '为第三方模组补全软键盘输入、触控滑动、剪贴板与缺失返回键。';
+
+  @override
+  String get onboardingPluginTitleExitTitle => '主界面退出按钮';
+
+  @override
+  String get onboardingPluginTitleExitDesc => '在游戏标题页右下角增加退出按钮，一键安全返回启动器。';
+
+  @override
+  String get onboardingPluginSmartSaveTitle => '智能存档';
+
+  @override
+  String get onboardingPluginSmartSaveDesc => '白天探索、下矿随时保存独立快存，不覆盖早 6 点主档。';
+
+  @override
+  String get onboardingPluginHeavyPerfTitle => '重型模组优化';
+
+  @override
+  String get onboardingPluginHeavyPerfDesc => '优化大型模组高频计算并自动回收闲置贴图内存，减少闪退。';
+
+  @override
+  String get onboardingPluginCoopTitle => '多人联机增强';
+
+  @override
+  String get onboardingPluginCoopDesc => '需要局域网或异地多人联机时选装，解锁主界面「合作」入口。';
+
+  @override
+  String get onboardingPluginJoypadTitle => '虚拟轮盘增强';
+
+  @override
+  String get onboardingPluginJoypadDesc => '习惯使用虚拟摇杆与增强轮盘操作（含 360° 弹弓瞄准）时选装。';
+
+  @override
+  String onboardingInstallAndStart(int count) {
+    return '安装并开始 ($count)';
+  }
+
+  @override
+  String onboardingPluginsInstallingToast(int count) {
+    return '正在后台安装 $count 个推荐兼容性补丁…';
+  }
+
+  @override
+  String onboardingPluginsInstalledToast(int count) {
+    return '已自动安装 $count 个兼容性补丁';
+  }
+
+  @override
+  String onboardingPluginsPartialToast(int installed, int failed) {
+    return '已安装 $installed 个补丁，$failed 个未能下载（可稍后在兼容性补丁页重试）';
+  }
+
+  @override
+  String backingUpFile(Object batchPrefix, Object fileName) {
+    return '正在备份$batchPrefix：$fileName';
+  }
+
+  @override
+  String backingUpArchive(Object batchPrefix) {
+    return '正在备份$batchPrefix…';
+  }
+
+  @override
+  String exportingFile(Object batchPrefix, Object fileName) {
+    return '正在导出$batchPrefix：$fileName';
+  }
+
+  @override
+  String exportingArchive(Object batchPrefix) {
+    return '正在打包整合包$batchPrefix…';
+  }
+
+  @override
+  String restoringFile(Object fileName) {
+    return '正在恢复：$fileName';
+  }
+
+  @override
+  String get restoringArchive => '正在恢复备份…';
+
+  @override
+  String get processingTask => '正在处理文件，请稍候…';
+
+  @override
+  String get largePackHint => '大型文件压缩打包耗时较长，请耐心等待，期间请勿关闭启动器';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4946,9 +5100,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get importOverlayPickFiles => '選擇檔案並覆蓋匯入';
 
   @override
-  String get closeGuide => '關閉引導';
-
-  @override
   String get launcherTagline => '星露谷物語 Android 模組啟動器';
 
   @override
@@ -5085,27 +5236,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get dark => '深色';
-
-  @override
-  String get allSet => '準備就緒！';
-
-  @override
-  String get onboardingCompleteDetail => '開始管理你的星露谷模組與存檔吧';
-
-  @override
-  String get quickTips => '快速上手提示';
-
-  @override
-  String get firstLaunchTip => '首次在「啟動」頁點「開始遊戲」時，會自動下載 SMAPI 並準備遊戲檔案，稍候片刻即可進入。';
-
-  @override
-  String get importModsTip => '在「模組」頁點選右上角的 + 即可匯入壓縮檔。長按任一模組即可批次啟用、停用、備份或刪除。';
-
-  @override
-  String get shareArchivesTip => '也可以直接從 QQ、微信或檔案管理員把模組壓縮檔分享給本應用程式一鍵匯入。';
-
-  @override
-  String get restoreBackupsTip => '備份過的模組和存檔都會儲存在「設定 → 備份管理」，隨時可以一鍵還原。';
 
   @override
   String get back => '上一步';
@@ -7163,11 +7293,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get profileListHint => '僅記錄模組清單與版本，匯入時會提醒好友缺少哪些模組';
 
   @override
-  String packingMods(int packModCount) {
-    return '正在打包 $packModCount 個模組，請稍候...';
-  }
-
-  @override
   String profileMissingCount(Object name, int count) {
     return '「$name」缺少 $count 個模組';
   }
@@ -8062,4 +8187,187 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get showOriginalConfigKeys => '僅顯示原文';
+
+  @override
+  String get starterGuideTitle => '新手引導';
+
+  @override
+  String get starterGuideSubtitle => '分步高光認識啟動器的核心功能入口';
+
+  @override
+  String get guideSkip => '略過';
+
+  @override
+  String get guidePrevious => '上一步';
+
+  @override
+  String get guideNext => '下一步';
+
+  @override
+  String get guideFinish => '開始體驗';
+
+  @override
+  String guideStepProgress(int current, int total) {
+    return '$current / $total';
+  }
+
+  @override
+  String get guideStepStartTitle => '一鍵啟動與方案切換';
+
+  @override
+  String get guideStepStartDesc =>
+      '先確認遊戲與 SMAPI 已就緒，點這裡就能直接啟動遊戲；點上方的方案欄還能隨時切換不同模組組合或純淨原版。';
+
+  @override
+  String get guideStepSmapiCoreTitle => '安裝與更新 SMAPI';
+
+  @override
+  String get guideStepSmapiCoreDesc =>
+      '在這裡可以一鍵線上下載或更新 SMAPI 核心，也支援從本機匯入 SMAPI 壓縮檔，遇到異常時可在此修復遊戲檔案。';
+
+  @override
+  String get guideStepSmapiToolsTitle => '相容性補丁與日誌排查';
+
+  @override
+  String get guideStepSmapiToolsDesc =>
+      'Android 遊玩 PC 模組所需的相容性補丁都在這裡安裝與更新；若遊戲閃退或模組報錯，可前往「日誌與排查」檢視原因或使用 AI 診斷。';
+
+  @override
+  String get guideStepModsTitle => '取得與匯入模組';
+
+  @override
+  String get guideStepModsDesc =>
+      '這三個按鈕分別對應：內建瀏覽器逛 Nexus Mods（支援背景下載）、檢視下載管理，以及匯入本機模組／中文化／高畫質肖像壓縮檔。';
+
+  @override
+  String get guideStepSavesTitle => '匯入與管理存檔';
+
+  @override
+  String get guideStepSavesDesc =>
+      '點這裡可匯入外部存檔壓縮檔；展開任一存檔卡片即可隨時備份、匯出分享，或綁定指定模組方案啟動。';
+
+  @override
+  String get guideStepSettingsTitle => '更多設定與重看引導';
+
+  @override
+  String get guideStepSettingsDesc =>
+      '外觀字體、下載鏡像源、AI 診斷設定與遠端連線都在設定頁調整；日後忘記功能位置時，可在「關於」頁面隨時重看新手引導。';
+
+  @override
+  String get onboardingPluginsTitle => '推薦相容性補丁';
+
+  @override
+  String get onboardingPluginsAdvice =>
+      '以下補丁獨立於遊戲本體，勾選後將在進入主介面時從鏡像源自動安裝，後續可在「SMAPI → 相容性補丁」隨時開關或移除。特定模組修復補丁會在匯入對應模組時自動提示安裝。';
+
+  @override
+  String get onboardingPluginsRecommendedSection => '推薦安裝（預設勾選）';
+
+  @override
+  String get onboardingPluginsOptionalSection => '按需選裝';
+
+  @override
+  String get onboardingPluginInstalledTag => '已安裝';
+
+  @override
+  String get onboardingPluginScreenKeyTitle => '螢幕快捷鍵';
+
+  @override
+  String get onboardingPluginScreenKeyDesc => '在遊戲畫面加入自訂虛擬按鍵，適配需要快捷鍵的 PC 模組。';
+
+  @override
+  String get onboardingPluginMenuAutoFitTitle => '模組介面自動縮放';
+
+  @override
+  String get onboardingPluginMenuAutoFitDesc => '自動將超出手機螢幕的電腦版模組視窗等比縮進螢幕置中。';
+
+  @override
+  String get onboardingPluginMobileUiTitle => 'Mod 介面觸控與鍵盤適配';
+
+  @override
+  String get onboardingPluginMobileUiDesc => '為第三方模組補齊軟鍵盤輸入、觸控捲動、剪貼簿與缺少的返回鍵。';
+
+  @override
+  String get onboardingPluginTitleExitTitle => '主介面退出按鈕';
+
+  @override
+  String get onboardingPluginTitleExitDesc => '在遊戲標題頁右下角增加退出按鈕，一鍵安全返回啟動器。';
+
+  @override
+  String get onboardingPluginSmartSaveTitle => '智慧存檔';
+
+  @override
+  String get onboardingPluginSmartSaveDesc => '白天探索、下礦隨時儲存獨立快存，不覆蓋早上 6 點主檔。';
+
+  @override
+  String get onboardingPluginHeavyPerfTitle => '重型模組最佳化';
+
+  @override
+  String get onboardingPluginHeavyPerfDesc => '最佳化大型模組高頻計算並自動回收閒置貼圖記憶體，減少閃退。';
+
+  @override
+  String get onboardingPluginCoopTitle => '多人連線增強';
+
+  @override
+  String get onboardingPluginCoopDesc => '需要區域網路或異地多人連線時選裝，解鎖主介面「合作」入口。';
+
+  @override
+  String get onboardingPluginJoypadTitle => '虛擬輪盤增強';
+
+  @override
+  String get onboardingPluginJoypadDesc => '習慣使用虛擬搖桿與增強輪盤操作（含 360° 彈弓瞄準）時選裝。';
+
+  @override
+  String onboardingInstallAndStart(int count) {
+    return '安裝並開始 ($count)';
+  }
+
+  @override
+  String onboardingPluginsInstallingToast(int count) {
+    return '正在背景安裝 $count 個推薦相容性補丁…';
+  }
+
+  @override
+  String onboardingPluginsInstalledToast(int count) {
+    return '已自動安裝 $count 個相容性補丁';
+  }
+
+  @override
+  String onboardingPluginsPartialToast(int installed, int failed) {
+    return '已安裝 $installed 個補丁，$failed 個未能下載（可稍後於相容性補丁頁重試）';
+  }
+
+  @override
+  String backingUpFile(Object batchPrefix, Object fileName) {
+    return '正在備份$batchPrefix：$fileName';
+  }
+
+  @override
+  String backingUpArchive(Object batchPrefix) {
+    return '正在備份$batchPrefix…';
+  }
+
+  @override
+  String exportingFile(Object batchPrefix, Object fileName) {
+    return '正在匯出$batchPrefix：$fileName';
+  }
+
+  @override
+  String exportingArchive(Object batchPrefix) {
+    return '正在打包整合包$batchPrefix…';
+  }
+
+  @override
+  String restoringFile(Object fileName) {
+    return '正在還原：$fileName';
+  }
+
+  @override
+  String get restoringArchive => '正在還原備份…';
+
+  @override
+  String get processingTask => '正在處理檔案，請稍候…';
+
+  @override
+  String get largePackHint => '大型檔案壓縮打包耗時較長，請耐心等待，期間請勿關閉啟動器';
 }

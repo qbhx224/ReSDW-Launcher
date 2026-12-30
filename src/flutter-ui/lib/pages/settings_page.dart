@@ -28,6 +28,8 @@ class SettingsPage extends StatelessWidget {
   final SaveSettings onSaveSettings;
   final Future<void> Function() onRefresh;
   final void Function(String msg) onToast;
+  final Key? guideTileKey;
+  final VoidCallback? onStartGuide;
 
   const SettingsPage({
     super.key,
@@ -43,6 +45,8 @@ class SettingsPage extends StatelessWidget {
     required this.onSaveSettings,
     required this.onRefresh,
     required this.onToast,
+    this.guideTileKey,
+    this.onStartGuide,
   });
 
   String _themeName(AppLocalizations l10n) {
@@ -260,6 +264,7 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: 10),
 
             HubNavigationTile(
+              key: guideTileKey,
               icon: Icons.info_outline_rounded,
               iconBg: launcherUpdateInfo?.hasUpdate == true
                   ? cs.primaryContainer
@@ -281,6 +286,7 @@ class SettingsPage extends StatelessWidget {
                       onUpdateChecked: onLauncherUpdateChecked,
                       onRefresh: onRefresh,
                       onToast: onToast,
+                      onStartGuide: onStartGuide,
                     ),
                   ),
                 );

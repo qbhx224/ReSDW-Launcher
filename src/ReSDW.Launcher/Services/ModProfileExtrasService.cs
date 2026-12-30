@@ -198,13 +198,14 @@ public static partial class ModProfileService
         }
     }
 
-    private static void AddBundleFiles(ZipArchive archive, string root, string folder, bool save)
+    private static void AddBundleFiles(ZipArchive archive, string root, string folder, bool save, Action? onFilePacked = null)
     {
         foreach (string file in BundleFiles(root, save))
         {
             string rel = Path.GetRelativePath(root, file).Replace('\\', '/');
             if (!rel.Split('/').All(SafeName)) throw UnsafeBundle();
             archive.CreateEntryFromFile(file, $"{folder}/{rel}", CompressionLevel.Optimal);
+            onFilePacked?.Invoke();
         }
     }
 

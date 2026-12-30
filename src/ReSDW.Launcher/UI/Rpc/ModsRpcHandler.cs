@@ -142,16 +142,43 @@ public sealed class ModsRpcHandler
 
             case "backupMod":
             {
-                string zipName = ModService.BackupMod(payload["folderPath"]?.ToString() ?? "");
-                resultTask = Task.FromResult<object?>(new { ok = true, backupPath = zipName });
+                string folderPath = payload["folderPath"]?.ToString() ?? "";
+                string displayName = Path.GetFileName(folderPath);
+                resultTask = Task.Run<object?>(() =>
+                {
+                    try
+                    {
+                        _platform.EmitImportProgress("backup", HostStrings.Get("pack.scanning"), 2, 1, 1, displayName);
+                        string zipName = ModService.BackupMod(folderPath, (msg, pct, done, total) =>
+                            _platform.EmitImportProgress("backup", msg, pct, 1, 1, displayName, done, total));
+                        return new { ok = true, backupPath = zipName };
+                    }
+                    finally
+                    {
+                        _platform.EmitImportProgress("backup", string.Empty, 100, 1, 1, displayName, done: true);
+                    }
+                });
                 return true;
             }
 
             case "backupMods":
             {
                 var paths = payload["folderPaths"]?.ToObject<List<string>>() ?? new List<string>();
-                var (zipName, count) = ModService.BackupMods(paths);
-                resultTask = Task.FromResult<object?>(new { ok = true, backupPath = zipName, count });
+                int totalSelected = Math.Max(1, paths.Count);
+                resultTask = Task.Run<object?>(() =>
+                {
+                    try
+                    {
+                        _platform.EmitImportProgress("backup", HostStrings.Get("pack.scanning"), 2, 1, totalSelected);
+                        var (zipName, count) = ModService.BackupMods(paths, (msg, pct, idx, total, done, totalEntries, name) =>
+                            _platform.EmitImportProgress("backup", msg, pct, idx, total, name, done, totalEntries));
+                        return new { ok = true, backupPath = zipName, count };
+                    }
+                    finally
+                    {
+                        _platform.EmitImportProgress("backup", string.Empty, 100, totalSelected, totalSelected, done: true);
+                    }
+                });
                 return true;
             }
 
@@ -378,10 +405,25 @@ public sealed class ModsRpcHandler
                 bool includeMods = payload["includeMods"]?.Value<bool>() ?? false;
                 if (includeMods)
                 {
-                    var (zipPath, zipName, _) = ModProfileService.ExportProfileBundleForShare(profileId,
-                        payload["options"]?.ToObject<ModProfileExportOptions>() ?? new());
-                    _platform.ShareFile(zipPath, zipName, "application/zip", HostStrings.Get("rpc.bundle"));
-                    resultTask = Task.FromResult<object?>(new { ok = true, fileName = zipName });
+                    var options = payload["options"]?.ToObject<ModProfileExportOptions>() ?? new();
+                    resultTask = Task.Run<object?>(() =>
+                    {
+                        try
+                        {
+                            _platform.EmitImportProgress("export", HostStrings.Get("pack.scanning"), 2, 1, 1);
+                            var (zipPath, zipName, _) = ModProfileService.ExportProfileBundleForShare(
+                                profileId,
+                                options,
+                                (msg, pct, idx, total, done, totalEntries, name) =>
+                                    _platform.EmitImportProgress("export", msg, pct, idx, total, name, done, totalEntries));
+                            _platform.ShareFile(zipPath, zipName, "application/zip", HostStrings.Get("rpc.bundle"));
+                            return new { ok = true, fileName = zipName };
+                        }
+                        finally
+                        {
+                            _platform.EmitImportProgress("export", string.Empty, 100, 1, 1, done: true);
+                        }
+                    });
                 }
                 else
                 {

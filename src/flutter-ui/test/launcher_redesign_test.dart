@@ -34,7 +34,7 @@ void main() {
             savedModes.add(saved.darkMode);
             return saved;
           },
-          onComplete: () async {},
+          onComplete: (_) async {},
         ),
       ),
     );
@@ -90,7 +90,8 @@ void main() {
 
     await tester.tap(find.text('下一步'));
     await tester.pumpAndSettle();
-    expect(find.text('准备就绪！'), findsOneWidget);
+    expect(find.text('推荐兼容性补丁'), findsOneWidget);
+    expect(find.text('安装并开始 (6)'), findsOneWidget);
     _expectCleanCopy();
   });
 
@@ -700,31 +701,36 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('LauncherShell shows global import progress banner and hides when done', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('zh'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: LauncherShell(
+  testWidgets('GlobalTaskProgressOverlay shows import, backup, export, restore progress and hides when done', (tester) async {
+    Widget buildWith(ImportProgress progress) => MaterialApp(
+      locale: const Locale('zh'),
+      supportedLocales: AppLocalizations.supportedLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: GlobalTaskProgressOverlay(
+        progress: progress,
+        child: LauncherShell(
           tabIndex: 0,
           issueCount: 0,
           hasSmapiUpdates: false,
-          importProgress: const ImportProgress(
-            stage: 'extract',
-            message: '正在解压模组文件（120 / 300）…',
-            percent: 54,
-            fileIndex: 1,
-            totalFiles: 2,
-            fileName: 'SVE_zh.rar',
-          ),
           onTabSelected: (_) {},
           pages: const [SizedBox(), SizedBox(), SizedBox(), SizedBox(), SizedBox()],
         ),
       ),
     );
-    await tester.pump();
 
+    await tester.pumpWidget(
+      buildWith(
+        const ImportProgress(
+          stage: 'extract',
+          message: '正在解压模组文件（120 / 300）…',
+          percent: 54,
+          fileIndex: 1,
+          totalFiles: 2,
+          fileName: 'SVE_zh.rar',
+        ),
+      ),
+    );
+    await tester.pump();
     expect(find.byKey(const ValueKey('import-progress-banner')), findsOneWidget);
     expect(find.textContaining('SVE_zh.rar'), findsOneWidget);
     expect(find.text('正在解压模组文件（120 / 300）…'), findsOneWidget);
@@ -732,22 +738,44 @@ void main() {
     expect(find.textContaining('耐心等待'), findsOneWidget);
 
     await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('zh'),
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        home: LauncherShell(
-          tabIndex: 0,
-          issueCount: 0,
-          hasSmapiUpdates: false,
-          importProgress: const ImportProgress(
-            stage: 'done',
-            message: '',
-            percent: 100,
-            done: true,
-          ),
-          onTabSelected: (_) {},
-          pages: const [SizedBox(), SizedBox(), SizedBox(), SizedBox(), SizedBox()],
+      buildWith(
+        const ImportProgress(
+          stage: 'backup',
+          message: '正在打包「SVE」（40 / 100）…',
+          percent: 40,
+          fileIndex: 2,
+          totalFiles: 5,
+          fileName: 'SVE',
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('正在备份'), findsOneWidget);
+    expect(find.text('40%'), findsOneWidget);
+
+    await tester.pumpWidget(
+      buildWith(
+        const ImportProgress(
+          stage: 'export',
+          message: '正在打包「RSV」（80 / 100）…',
+          percent: 80,
+          fileIndex: 3,
+          totalFiles: 4,
+          fileName: 'RSV',
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('正在导出'), findsOneWidget);
+    expect(find.text('80%'), findsOneWidget);
+
+    await tester.pumpWidget(
+      buildWith(
+        const ImportProgress(
+          stage: 'done',
+          message: '',
+          percent: 100,
+          done: true,
         ),
       ),
     );

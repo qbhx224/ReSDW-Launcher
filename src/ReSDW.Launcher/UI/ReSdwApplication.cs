@@ -56,8 +56,31 @@ public sealed class ReSdwApplication : Application
         PathsConfig.AppendLauncherLog("Attached FlutterLauncherActivity to C# RpcDispatcher");
     }
 
+    [Export("resdwRegisterSecondaryHost")]
+    public void ResdwRegisterSecondaryHost(Activity activity)
+    {
+        _flutterHost?.RegisterSecondaryHost(activity);
+    }
+
+    [Export("resdwUnregisterSecondaryHost")]
+    public void ResdwUnregisterSecondaryHost(Activity activity)
+    {
+        _flutterHost?.UnregisterSecondaryHost(activity);
+    }
+
     [Export("resdwInvoke")]
     public void ResdwInvoke(string id, string method, string payloadJson)
+    {
+        ResdwInvokeInternal(targetActivity: null, id, method, payloadJson);
+    }
+
+    [Export("resdwInvokeFrom")]
+    public void ResdwInvokeFrom(Activity callerActivity, string id, string method, string payloadJson)
+    {
+        ResdwInvokeInternal(callerActivity, id, method, payloadJson);
+    }
+
+    private void ResdwInvokeInternal(Activity? targetActivity, string id, string method, string payloadJson)
     {
         var dispatcher = _dispatcher;
         var host = _flutterHost;
@@ -70,14 +93,14 @@ public sealed class ReSdwApplication : Application
                 var payload = string.IsNullOrWhiteSpace(payloadJson) ? new JObject() : JObject.Parse(payloadJson);
                 object? result = await dispatcher.DispatchAsync(method, payload);
                 string resJson = JsonConvert.SerializeObject(result);
-                host.CompleteRpc(id, ok: true, resJson, "", "");
+                host.CompleteRpcOn(targetActivity, id, ok: true, resJson, "", "");
             }
             catch (Exception ex)
             {
                 if (!method.StartsWith("coop.", StringComparison.Ordinal))
                     PathsConfig.AppendLauncherLog($"Flutter RPC [{method}] failed: {ex}");
                 string code = RpcException.MapErrorCode(ex);
-                host.CompleteRpc(id, ok: false, "null", ex.Message, code);
+                host.CompleteRpcOn(targetActivity, id, ok: false, "null", ex.Message, code);
             }
         });
     }
@@ -125,32 +148,84 @@ public sealed class ReSdwApplication : Application
 
     private sealed class FlutterHostAdapter : ILauncherUiHost
     {
-        private readonly Activity _activity;
-        private readonly Java.Lang.Reflect.Method? _completeRpcMethod;
-        private readonly Java.Lang.Reflect.Method? _emitEventMethod;
+        private sealed record HostBinding(
+            Activity Activity,
+            Java.Lang.Reflect.Method? CompleteRpcMethod,
+            Java.Lang.Reflect.Method? EmitEventMethod);
+
+        private readonly HostBinding _primary;
+        private readonly object _secondaryLock = new();
+        private readonly List<HostBinding> _secondaries = new();
+        private bool _lastIsDark;
+        private string _lastBgHex = string.Empty;
+        private bool _hasSystemBarStyle;
 
         public FlutterHostAdapter(Activity activity)
         {
-            _activity = activity;
+            _primary = CreateBinding(activity);
+        }
+
+        private static HostBinding CreateBinding(Activity activity)
+        {
             var cls = activity.Class;
             var strCls = Java.Lang.Class.FromType(typeof(Java.Lang.String));
             var boolCls = Java.Lang.Boolean.Type!;
+            Java.Lang.Reflect.Method? completeRpc = null;
+            Java.Lang.Reflect.Method? emitEvent = null;
             try
             {
-                _completeRpcMethod = cls.GetMethod("completeRpc", strCls, boolCls, strCls, strCls, strCls);
-                _emitEventMethod = cls.GetMethod("emitEvent", strCls, strCls);
+                completeRpc = cls.GetMethod("completeRpc", strCls, boolCls, strCls, strCls, strCls);
+                emitEvent = cls.GetMethod("emitEvent", strCls, strCls);
             }
             catch (Exception ex)
             {
                 PathsConfig.AppendLauncherLog($"FlutterHostAdapter reflection warning: {ex.Message}");
             }
+            return new HostBinding(activity, completeRpc, emitEvent);
         }
 
-        public Activity HostActivity => _activity;
+        public void RegisterSecondaryHost(Activity activity)
+        {
+            var binding = CreateBinding(activity);
+            lock (_secondaryLock)
+            {
+                _secondaries.RemoveAll(b => ReferenceEquals(b.Activity, activity) || b.Activity.IsDestroyed);
+                _secondaries.Add(binding);
+            }
+            if (_hasSystemBarStyle)
+                ApplySystemBarStyleTo(activity, _lastIsDark);
+        }
+
+        public void UnregisterSecondaryHost(Activity activity)
+        {
+            lock (_secondaryLock)
+            {
+                _secondaries.RemoveAll(b => ReferenceEquals(b.Activity, activity) || b.Activity.IsDestroyed);
+            }
+        }
+
+        public Activity HostActivity => _primary.Activity;
+
+        private Activity GetTopInteractiveActivity()
+        {
+            lock (_secondaryLock)
+            {
+                for (int i = _secondaries.Count - 1; i >= 0; i--)
+                {
+                    var act = _secondaries[i].Activity;
+                    if (!act.IsDestroyed && !act.IsFinishing)
+                        return act;
+                }
+            }
+            return _primary.Activity;
+        }
 
         public void StartSafPicker(int requestCode)
         {
-            _activity.RunOnUiThread(() =>
+            var targetAct = requestCode == AndroidPlatformBridge.RequestPickDownloadDir
+                ? GetTopInteractiveActivity()
+                : _primary.Activity;
+            targetAct.RunOnUiThread(() =>
             {
                 if (requestCode == AndroidPlatformBridge.RequestPickDownloadDir)
                 {
@@ -160,7 +235,7 @@ public sealed class ReSdwApplication : Application
                         | ActivityFlags.GrantWriteUriPermission
                         | ActivityFlags.GrantPersistableUriPermission
                         | ActivityFlags.GrantPrefixUriPermission);
-                    _activity.StartActivityForResult(treeIntent, requestCode);
+                    targetAct.StartActivityForResult(treeIntent, requestCode);
                     return;
                 }
 
@@ -180,17 +255,31 @@ public sealed class ReSdwApplication : Application
                 {
                     intent.PutExtra(Intent.ExtraAllowMultiple, true);
                 }
-                _activity.StartActivityForResult(intent, requestCode);
+                targetAct.StartActivityForResult(intent, requestCode);
             });
         }
 
         public void ApplySystemBarStyle(bool isDark, string backgroundHex)
         {
-            _activity.RunOnUiThread(() =>
+            _lastIsDark = isDark;
+            _lastBgHex = backgroundHex;
+            _hasSystemBarStyle = true;
+            ApplySystemBarStyleTo(_primary.Activity, isDark);
+            List<Activity> extras;
+            lock (_secondaryLock)
+                extras = _secondaries.Select(b => b.Activity).ToList();
+            foreach (var act in extras)
+                ApplySystemBarStyleTo(act, isDark);
+        }
+
+        private static void ApplySystemBarStyleTo(Activity activity, bool isDark)
+        {
+            if (activity.IsDestroyed || activity.IsFinishing) return;
+            activity.RunOnUiThread(() =>
             {
                 try
                 {
-                    var window = _activity.Window;
+                    var window = activity.Window;
                     if (window == null) return;
                     WindowCompat.SetDecorFitsSystemWindows(window, false);
                     window.SetStatusBarColor(Android.Graphics.Color.Transparent);
@@ -212,11 +301,24 @@ public sealed class ReSdwApplication : Application
         }
 
         public void CompleteRpc(string id, bool ok, string dataJson, string error, string errorCode)
+            => CompleteRpcOn(null, id, ok, dataJson, error, errorCode);
+
+        public void CompleteRpcOn(Activity? targetActivity, string id, bool ok, string dataJson, string error, string errorCode)
         {
+            HostBinding binding = _primary;
+            if (targetActivity != null && !ReferenceEquals(targetActivity, _primary.Activity))
+            {
+                lock (_secondaryLock)
+                {
+                    var matched = _secondaries.FirstOrDefault(b => ReferenceEquals(b.Activity, targetActivity));
+                    if (matched != null)
+                        binding = matched;
+                }
+            }
             try
             {
-                _completeRpcMethod?.Invoke(
-                    _activity,
+                binding.CompleteRpcMethod?.Invoke(
+                    binding.Activity,
                     new Java.Lang.String(id),
                     Java.Lang.Boolean.ValueOf(ok),
                     new Java.Lang.String(dataJson ?? "null"),
@@ -231,10 +333,23 @@ public sealed class ReSdwApplication : Application
 
         public void EmitEvent(string eventName, string payloadJson)
         {
+            InvokeEmit(_primary, eventName, payloadJson);
+            List<HostBinding> extras;
+            lock (_secondaryLock)
+                extras = _secondaries.ToList();
+            foreach (var b in extras)
+            {
+                if (!b.Activity.IsDestroyed && !b.Activity.IsFinishing)
+                    InvokeEmit(b, eventName, payloadJson);
+            }
+        }
+
+        private static void InvokeEmit(HostBinding binding, string eventName, string payloadJson)
+        {
             try
             {
-                _emitEventMethod?.Invoke(
-                    _activity,
+                binding.EmitEventMethod?.Invoke(
+                    binding.Activity,
                     new Java.Lang.String(eventName),
                     new Java.Lang.String(payloadJson ?? "{}"));
             }

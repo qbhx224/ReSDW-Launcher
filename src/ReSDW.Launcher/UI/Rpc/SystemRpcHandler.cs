@@ -161,6 +161,11 @@ public sealed class SystemRpcHandler
                 return true;
             }
 
+            case "openModDownloads":
+                _platform.OpenModDownloads();
+                resultTask = Task.FromResult<object?>(new { ok = true });
+                return true;
+
             case "openAlipayDonate":
             {
                 string qrUrl = (payload["qrUrl"]?.ToString() ?? "").Trim();

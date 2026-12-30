@@ -898,7 +898,6 @@
   "importOverlayTargetDir": "解压目标目录",
   "importOverlayModRoot": "模组根目录（自动按包内路径覆盖）",
   "importOverlayPickFiles": "选择文件并覆盖导入",
-  "closeGuide": "关闭引导",
   "launcherTagline": "星露谷物语安卓模组启动器",
   "modsAndProfiles": "模组与方案管理",
   "onboardingModsDetail": "支持压缩包一键导入、可视化编辑配置，并按方案快速切换模组组合",
@@ -960,13 +959,6 @@
   "systemDefault": "跟随系统",
   "light": "浅色",
   "dark": "深色",
-  "allSet": "准备就绪！",
-  "onboardingCompleteDetail": "开始管理你的星露谷 Mod 与存档吧",
-  "quickTips": "快速上手提示",
-  "firstLaunchTip": "首次在「启动」页点「开始游戏」时，会自动下载 SMAPI 并准备游戏文件，稍候片刻即可进入。",
-  "importModsTip": "在「Mod」页点右上角 + 号即可导入模组压缩包，长按任意模组可批量开关、备份或删除。",
-  "shareArchivesTip": "也可以直接从 QQ、微信或文件管理器把模组压缩包分享给本软件一键导入。",
-  "restoreBackupsTip": "备份过的模组和存档都会保存在「设置 → 备份管理」，随时可以一键恢复。",
   "back": "上一步",
   "getStarted": "开始使用",
   "next": "下一步",
@@ -2512,14 +2504,6 @@
   },
   "profileListOnly": "仅分享方案清单",
   "profileListHint": "轻量文件，只记录模组列表与版本，好友缺模组时自动提醒",
-  "packingMods": "正在打包 {packModCount} 个模组，请稍候...",
-  "@packingMods": {
-    "placeholders": {
-      "packModCount": {
-        "type": "int"
-      }
-    }
-  },
   "profileMissingCount": "「{name}」缺少 {count} 个模组",
   "@profileMissingCount": {
     "placeholders": {
@@ -3049,5 +3033,139 @@
   "noPatchesInCategory": "当前分类下暂无补丁",
   "showAllPatches": "查看全部",
   "translateConfigKeys": "翻译选项名",
-  "showOriginalConfigKeys": "仅显示原文"
+  "showOriginalConfigKeys": "仅显示原文",
+  "starterGuideTitle": "新手引导",
+  "starterGuideSubtitle": "分步高亮认识启动器的核心功能入口",
+  "guideSkip": "跳过",
+  "guidePrevious": "上一步",
+  "guideNext": "下一步",
+  "guideFinish": "开始体验",
+  "guideStepProgress": "{current} / {total}",
+  "@guideStepProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "guideStepStartTitle": "一键启动与方案切换",
+  "guideStepStartDesc": "先确认游戏与 SMAPI 已就绪，点这里就能直接启动游戏；点上方的方案栏还能随时切换不同模组组合或纯净原版。",
+  "guideStepSmapiCoreTitle": "安装与更新 SMAPI",
+  "guideStepSmapiCoreDesc": "在这里可以一键在线下载或更新 SMAPI 内核，也支持从本地导入 SMAPI 压缩包，遇到异常时可在此修复游戏文件。",
+  "guideStepSmapiToolsTitle": "兼容性补丁与日志排查",
+  "guideStepSmapiToolsDesc": "安卓游玩 PC 模组所需的兼容性补丁都在这里安装和更新；如果游戏闪退或模组报错，可以来「日志与排查」查看原因或用 AI 诊断。",
+  "guideStepModsTitle": "获取与导入 Mod",
+  "guideStepModsDesc": "这三个按钮分别对应：内置浏览器逛 Nexus Mods（支持双语翻译与后台下载）、查看下载管理、以及导入本地模组/汉化/肖像压缩包。",
+  "guideStepSavesTitle": "导入与管理存档",
+  "guideStepSavesDesc": "点这里可导入外部存档压缩包；展开任意存档卡片即可随时备份、导出分享，或绑定指定模组方案启动。",
+  "guideStepSettingsTitle": "更多设置与重看引导",
+  "guideStepSettingsDesc": "外观字体、下载镜像源、AI 诊断配置、远程联机都在设置页调整；以后忘记功能位置时，可在「关于」页面随时重看新手引导。",
+  "onboardingPluginsTitle": "推荐兼容性补丁",
+  "onboardingPluginsAdvice": "以下补丁独立于游戏本体，勾选后将在进入主界面时从镜像源自动安装，后续可在「SMAPI → 兼容性补丁」随时开关或卸载。特定模组修复补丁会在导入对应 Mod 时自动提示安装。",
+  "onboardingPluginsRecommendedSection": "推荐安装（默认勾选）",
+  "onboardingPluginsOptionalSection": "按需选装",
+  "onboardingPluginInstalledTag": "已安装",
+  "onboardingPluginScreenKeyTitle": "屏幕快捷键",
+  "onboardingPluginScreenKeyDesc": "在游戏画面添加自定义虚拟按键，适配需要快捷键的 PC 模组。",
+  "onboardingPluginMenuAutoFitTitle": "模组界面自动缩放",
+  "onboardingPluginMenuAutoFitDesc": "自动将超出手机屏幕的电脑版模组弹窗等比缩进屏幕居中。",
+  "onboardingPluginMobileUiTitle": "Mod 界面触控与键盘适配",
+  "onboardingPluginMobileUiDesc": "为第三方模组补全软键盘输入、触控滑动、剪贴板与缺失返回键。",
+  "onboardingPluginTitleExitTitle": "主界面退出按钮",
+  "onboardingPluginTitleExitDesc": "在游戏标题页右下角增加退出按钮，一键安全返回启动器。",
+  "onboardingPluginSmartSaveTitle": "智能存档",
+  "onboardingPluginSmartSaveDesc": "白天探索、下矿随时保存独立快存，不覆盖早 6 点主档。",
+  "onboardingPluginHeavyPerfTitle": "重型模组优化",
+  "onboardingPluginHeavyPerfDesc": "优化大型模组高频计算并自动回收闲置贴图内存，减少闪退。",
+  "onboardingPluginCoopTitle": "多人联机增强",
+  "onboardingPluginCoopDesc": "需要局域网或异地多人联机时选装，解锁主界面「合作」入口。",
+  "onboardingPluginJoypadTitle": "虚拟轮盘增强",
+  "onboardingPluginJoypadDesc": "习惯使用虚拟摇杆与增强轮盘操作（含 360° 弹弓瞄准）时选装。",
+  "onboardingInstallAndStart": "安装并开始 ({count})",
+  "@onboardingInstallAndStart": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPluginsInstallingToast": "正在后台安装 {count} 个推荐兼容性补丁…",
+  "@onboardingPluginsInstallingToast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPluginsInstalledToast": "已自动安装 {count} 个兼容性补丁",
+  "@onboardingPluginsInstalledToast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingPluginsPartialToast": "已安装 {installed} 个补丁，{failed} 个未能下载（可稍后在兼容性补丁页重试）",
+  "@onboardingPluginsPartialToast": {
+    "placeholders": {
+      "installed": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "backingUpFile": "正在备份{batchPrefix}：{fileName}",
+  "@backingUpFile": {
+    "placeholders": {
+      "batchPrefix": {
+        "type": "Object"
+      },
+      "fileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "backingUpArchive": "正在备份{batchPrefix}…",
+  "@backingUpArchive": {
+    "placeholders": {
+      "batchPrefix": {
+        "type": "Object"
+      }
+    }
+  },
+  "exportingFile": "正在导出{batchPrefix}：{fileName}",
+  "@exportingFile": {
+    "placeholders": {
+      "batchPrefix": {
+        "type": "Object"
+      },
+      "fileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "exportingArchive": "正在打包整合包{batchPrefix}…",
+  "@exportingArchive": {
+    "placeholders": {
+      "batchPrefix": {
+        "type": "Object"
+      }
+    }
+  },
+  "restoringFile": "正在恢复：{fileName}",
+  "@restoringFile": {
+    "placeholders": {
+      "fileName": {
+        "type": "Object"
+      }
+    }
+  },
+  "restoringArchive": "正在恢复备份…",
+  "processingTask": "正在处理文件，请稍候…",
+  "largePackHint": "大型文件压缩打包耗时较长，请耐心等待，期间请勿关闭启动器"
 }

@@ -68,6 +68,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Layer 3: Independent Flutter Activity for Mod Downloads (pushed over Layer 1 Mod Page or Layer 2 Mod Browser) -->
+        <activity
+            android:name="org.qbhx.resdwlauncher.ModDownloadsActivity"
+            android:exported="false"
+            android:hardwareAccelerated="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/AppTheme" />
+
         <!-- External share/open handler for .zip / .7z mod or save archives -->
         <activity
             android:name="org.qbhx.resdwlauncher.SharedArchiveImportActivity"

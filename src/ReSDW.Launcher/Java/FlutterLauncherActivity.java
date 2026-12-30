@@ -2,6 +2,7 @@ package org.qbhx.resdwlauncher;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.net.Uri;
@@ -11,6 +12,7 @@ import android.os.Looper;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.view.WindowCompat;
 
 import org.json.JSONArray;
@@ -22,8 +24,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import io.flutter.FlutterInjector;
 import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
+import io.flutter.embedding.engine.FlutterEngineGroup;
+import io.flutter.embedding.engine.dart.DartExecutor;
 import io.flutter.plugin.common.EventChannel;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
@@ -48,6 +53,28 @@ public class FlutterLauncherActivity extends FlutterActivity {
     public static final int REQUEST_PICK_DOWNLOAD_DIR = 4009;
 
     private static final String EXTRA_OPEN_MOD_DOWNLOADS = "resdw_open_mod_downloads";
+    private static volatile FlutterEngineGroup sharedEngineGroup;
+
+    public static synchronized FlutterEngineGroup getOrCreateEngineGroup(@NonNull Context context) {
+        if (sharedEngineGroup == null) {
+            sharedEngineGroup = new FlutterEngineGroup(context.getApplicationContext());
+        }
+        return sharedEngineGroup;
+    }
+
+    @NonNull
+    public static FlutterEngine createSecondaryEngine(@NonNull Context context, @NonNull String dartEntrypoint) {
+        FlutterEngineGroup group = getOrCreateEngineGroup(context);
+        String bundlePath = FlutterInjector.instance().flutterLoader().findAppBundlePath();
+        DartExecutor.DartEntrypoint entrypoint = new DartExecutor.DartEntrypoint(bundlePath, dartEntrypoint);
+        return group.createAndRunEngine(context, entrypoint);
+    }
+
+    @Nullable
+    @Override
+    public FlutterEngine provideFlutterEngine(@NonNull Context context) {
+        return getOrCreateEngineGroup(context).createAndRunDefaultEngine(context);
+    }
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final ConcurrentHashMap<String, MethodChannel.Result> pendingResults = new ConcurrentHashMap<>();
@@ -257,11 +284,7 @@ public class FlutterLauncherActivity extends FlutterActivity {
         if (intent == null) return;
         if (intent.getBooleanExtra(EXTRA_OPEN_MOD_DOWNLOADS, false)) {
             intent.removeExtra(EXTRA_OPEN_MOD_DOWNLOADS);
-            if (eventSink != null) {
-                emitEvent("openModDownloads", "{}");
-            } else {
-                pendingOpenModDownloads = true;
-            }
+            startActivity(new Intent(this, ModDownloadsActivity.class));
         }
         ArrayList<String> multi = intent.getStringArrayListExtra("shared_archive_uris");
         if (multi != null && !multi.isEmpty()) {
