@@ -248,6 +248,8 @@ public sealed class ModsRpcHandler
             {
                 string id = payload["id"]?.ToString() ?? "";
                 var retried = ModDownloadService.RetryTask(id);
+                if (retried != null)
+                    DownloadKeepAliveService.EnsureNotificationPermissionRequested(_platform.HostActivity);
                 resultTask = Task.FromResult<object?>(new { ok = retried != null, task = retried });
                 return true;
             }

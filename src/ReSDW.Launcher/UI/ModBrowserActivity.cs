@@ -1165,6 +1165,7 @@ public sealed class ModBrowserActivity : Activity
 
     private void StartInterceptedDownload(string url, string fileName, string cookies, string userAgent, string referer, long expectedBytes)
     {
+        DownloadKeepAliveService.EnsureNotificationPermissionRequested(this);
         var (task, alreadyQueued) = ModDownloadService.EnqueueDownload(url, fileName, cookies, userAgent, referer, expectedBytes);
         RunOnUiThread(() =>
         {
@@ -1174,6 +1175,17 @@ public sealed class ModBrowserActivity : Activity
                 : HostStrings.Format("download.queuedToast", task.FileName, ModDownloadService.GetCurrentDirectoryDisplay());
             Toast.MakeText(this, msg, ToastLength.Long)?.Show();
         });
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == DownloadKeepAliveService.NotificationPermissionRequestCode
+            && grantResults.Length > 0
+            && grantResults[0] == Permission.Granted)
+        {
+            DownloadKeepAliveService.RefreshActiveNotification();
+        }
     }
 
     private void ShowTrackedDialog(Dialog dialog)

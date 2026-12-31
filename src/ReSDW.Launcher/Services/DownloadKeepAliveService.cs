@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Content;
+using Android.Content.PM;
 using Android.OS;
 using ReSDW.Launcher.Localization;
 
@@ -10,11 +11,13 @@ public sealed class DownloadKeepAliveService : Service
 {
     private const int ProgressNotificationId = 24701;
     private const int DoneNotificationId = 24702;
+    internal const int NotificationPermissionRequestCode = 4011;
     private const string ChannelId = "mod-downloads";
     private const string LiveChannelId = "mod-downloads-live";
     private const string ActionCancelAll = "org.qbhx.resdwlauncher.CANCEL_DOWNLOADS";
     private const string ActionDismissDone = "org.qbhx.resdwlauncher.DISMISS_DOWNLOAD_DONE";
     private const string ExtraOpenModDownloads = "resdw_open_mod_downloads";
+    private static int _permissionRequestedThisSession;
 
     private static PendingIntent? BuildOpenDownloadsPendingIntent(int requestCode)
     {
@@ -58,6 +61,41 @@ public sealed class DownloadKeepAliveService : Service
                 Manager.CreateNotificationChannel(liveChannel);
             }
         }
+    }
+
+    internal static void EnsureNotificationPermissionRequested(Activity? activity)
+    {
+        if (activity == null || !OperatingSystem.IsAndroidVersionAtLeast(33))
+            return;
+        try
+        {
+            if (activity.CheckSelfPermission(Android.Manifest.Permission.PostNotifications) == Permission.Granted)
+                return;
+            if (Interlocked.CompareExchange(ref _permissionRequestedThisSession, 1, 0) != 0)
+                return;
+            activity.RunOnUiThread(() =>
+            {
+                if (activity.IsDestroyed || activity.IsFinishing) return;
+                try
+                {
+                    activity.RequestPermissions([Android.Manifest.Permission.PostNotifications], NotificationPermissionRequestCode);
+                }
+                catch { }
+            });
+        }
+        catch { }
+    }
+
+    internal static void RefreshActiveNotification()
+    {
+        var state = _current;
+        if (state == null) return;
+        try
+        {
+            EnsureChannel();
+            Manager.Notify(ProgressNotificationId, BuildProgressNotification(state));
+        }
+        catch { }
     }
 
     internal static void UpdateProgress(int activeCount, string currentFileName, int progressPercent)
