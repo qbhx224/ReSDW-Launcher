@@ -6,7 +6,7 @@
 
 基於 **.NET 9 for Android + Flutter Impeller（Material 3）+ Rust + SMAPI-Android + SDWModFixes** 建構
 
-[![Version](https://img.shields.io/badge/version-v1.0.1-2f6f4e?style=flat-square)](https://github.com/qbhx224/ReSDW-Launcher/releases)
+[![Version](https://img.shields.io/badge/version-v1.0.2-2f6f4e?style=flat-square)](https://github.com/qbhx224/ReSDW-Launcher/releases)
 [![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028%2B)%20%7C%20arm64--v8a-3ddc84?style=flat-square)](#執行環境需求與首次啟動)
 [![Game](https://img.shields.io/badge/Stardew%20Valley-1.6.15.3%2B-f4a261?style=flat-square)](#執行環境需求與首次啟動)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](./LICENSE)
@@ -31,16 +31,17 @@
 ## 核心功能
 
 ### 1. 模組與方案管理
-- **多格式一鍵匯入**：內建 Rust 原生解壓核心，支援 `.zip` / `.7z` / `.rar` 壓縮檔匯入，自動辨識巢狀目錄與平鋪結構，支援 GBK / GB18030 等非 UTF-8 編碼漢化模組 `manifest.json` 解析，並自動攔截不相容的 XNB 替換包且給予明確提示。
-- **視覺化設定編輯**：內建 `config.json` 圖形化設定編輯器與原始碼編輯模式，無需手動翻找目錄修改 JSON。
-- **模組方案（Profiles）**：支援多套獨立模組組合一鍵切換，並與螢幕快捷鍵配置 1:1 連動。
-- **方案打包與分享**：支援將目前模組方案匯出為 `.zip` 分享包，可選附帶關聯存檔（預設不勾選）、螢幕按鍵方案與白名單相容性補丁設定；匯入前提供容量估算，匯入時隔離 `Mods/` 與 `Extras/`、自動略過同名衝突存檔並支援異常回滾。
+- **內建瀏覽器與背景下載管理**：內建 Nexus Mods 瀏覽器（支援編號直達與簡體中文沉浸式雙語網頁翻譯），攔截下載自動進入背景佇列（支援去重、自訂目錄、Android 16+ 即時進度膠囊通知、已安裝自動比對與原生 3 層返回堆疊）。
+- **多格式分類匯入與語系保護**：內建 Rust 原生解壓核心，支援 `.zip` / `.7z` / `.rar` 依「模組 / 中文化 / 高畫質肖像 / 資源覆蓋」分類匯入，支援 GBK / GB18030 編碼、SVE 等多元件合集中文化自動拆分，升級模組時自動保留設定與手動中文語系檔，並自動攔截不相容 XNB 包。
+- **視覺化設定編輯**：內建 `config.json` 圖形化設定編輯器與原始碼編輯模式，支援字串布林開關、本機 `i18n` 選項名讀取與一鍵雙語翻譯英文鍵名。
+- **模組方案與大型檔案即時進度**：支援多套模組方案一鍵切換與螢幕按鍵 1:1 連動；批次備份、匯出整合包（可選附帶存檔、按鍵與補丁設定）與還原備份均支援全域頂層即時進度條。
 - **線上更新與相容性檢查**：支援檢查模組更新（含批次忽略）與離線／線上模組相容性基線檢查，提前標出衝突模組或缺少的相容性補丁。
 
 ### 2. SMAPI 核心與 Android 相容性補丁
-- **官方三線路線上分發**：透過 [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) 提供 Cloudflare R2 + 騰訊 CNB + GitHub Raw 三線路測速與容災下載，全量封包均提供 SHA-256 完整性校驗。
-- **相容性補丁外掛化管理**：透過線上倉庫持續提供**可按需下載**的行動端相容性補丁（詳見 [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes)，不會預設全部預裝），基於 `info.json` Schema 自動渲染設定表單，涵蓋：
-  - `LookupAnything` 手機適配、`GenericModConfigMenu` / `CjbItemSpawner` / `FashionSense` / `SpaceCore` / `FarmTypeManager` / `SVE` / `Sunberry Village` / `MobilePhone` 等熱門大型模組修復；
+- **官方三線路線上分發**：透過 [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) 提供 Cloudflare R2 + 騰訊 CNB + GitHub Raw 三線路測速與容災下載，全量封包均提供 SHA-256 完整性校驗；配套 **SMAPI Android 4.5.2.7** 通用 PC→Android IL 重寫管線與桌面端墊片。
+- **相容性補丁外掛化管理**：透過線上倉庫持續提供**可按需下載**的行動端相容性補丁（支援分類篩選，詳見 [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes)，首次嚮導亦可按需勾選推薦基礎補丁），基於 `info.json` Schema 自動渲染設定表單，涵蓋：
+  - `SDV-Radiance` 光影行動最佳化、`LookupAnything`、`GenericModConfigMenu` / `CjbItemSpawner` / `FashionSense` / `SpaceCore` / `FarmTypeManager` / `SVE` / `Sunberry Village` / `WearMoreRings` / `CustomBackpackFramework` / `MobilePhone` 等熱門大型模組適配；
+  - **虛擬輪盤增強與虛擬滑鼠游標**：重製搖桿與 A/B 鍵（含 360° 彈弓瞄準與智慧切工具），內建可一鍵切換的搖桿共存虛擬滑鼠游標；
   - **智慧存檔**：日間獨立即時存檔與每日清晨原子防損備份；
   - **螢幕快捷鍵**：橫螢幕 1:1 視覺化按鍵編輯器，支援掃描模組熱鍵點選增刪；
   - **重型模組最佳化**：針對行動端大模組包的記憶體與影格率最佳化；
@@ -65,7 +66,7 @@
 
 ### 6. 全棧三語與自適應介面
 - 啟動器介面、引導頁、系統提示、AI 排錯提示詞、螢幕按鍵預設方案、遊戲載入畫面及全部相容性補丁全面支援 **简体中文 / 繁體中文 / English**，預設跟隨系統語言並可隨時切換。
-- 基於 Material 3 與自適應排版，適配手機直向／橫向與平板雙欄顯示，支援跟隨系統深淺色與多套主題配色。
+- 基於 Material 3 與自適應排版，適配手機直向／橫向與平板雙欄顯示，支援 `0.8x–2.0x` 全域字體縮放、6 步跨分頁聚光燈新手引導、跟隨系統深淺色與多套主題配色。
 
 ---
 

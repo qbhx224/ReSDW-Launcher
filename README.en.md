@@ -6,7 +6,7 @@
 
 Built with **.NET 9 for Android + Flutter Impeller (Material 3) + Rust + SMAPI-Android + SDWModFixes**
 
-[![Version](https://img.shields.io/badge/version-v1.0.1-2f6f4e?style=flat-square)](https://github.com/qbhx224/ReSDW-Launcher/releases)
+[![Version](https://img.shields.io/badge/version-v1.0.2-2f6f4e?style=flat-square)](https://github.com/qbhx224/ReSDW-Launcher/releases)
 [![Android](https://img.shields.io/badge/Android-9.0%2B%20(API%2028%2B)%20%7C%20arm64--v8a-3ddc84?style=flat-square)](#requirements--first-launch)
 [![Game](https://img.shields.io/badge/Stardew%20Valley-1.6.15.3%2B-f4a261?style=flat-square)](#requirements--first-launch)
 [![License](https://img.shields.io/badge/License-GPLv3-blue?style=flat-square)](./LICENSE)
@@ -31,16 +31,17 @@ Built with **.NET 9 for Android + Flutter Impeller (Material 3) + Rust + SMAPI-A
 ## Key Features
 
 ### 1. Mods & Profiles Management
-- **Multi-format Archive Import**: Powered by a native Rust core supporting `.zip`, `.7z`, and `.rar` archives, nested and flat folder layouts, non-UTF-8 (`GBK` / `GB18030`) `manifest.json` encodings, and automatic detection of unsupported XNB replacement packs.
-- **Visual Config Editor**: Edit mod `config.json` files visually or switch to raw JSON editing directly inside the launcher.
-- **Mod Profiles**: Switch cleanly between independent mod sets, linked 1:1 with on-screen key layouts.
-- **Profile Sharing & Bundle Extras**: Export a mod profile as a `.zip` archive with optional linked saves (unchecked by default), screen-key preset, and allowlisted Compatibility Plugin settings, complete with pre-export size estimation, `Mods/` vs `Extras/` isolation, conflict skipping for existing saves, and rollback on failure.
+- **Built-in Mod Browser & Background Downloads**: Browse Nexus Mods directly (with quick Mod ID jump and Simplified Chinese immersive dual-language translation), queuing downloads in the background with dedup, custom save folder, Android 16+ Live Updates progress capsules, automatic Installed matching, and a native 3-layer back stack.
+- **Categorized Multi-format Import & Translation Preservation**: Powered by a native Rust core supporting `.zip`, `.7z`, and `.rar` across Mod / Translation / HD Portraits / Resource Overlay flows, non-UTF-8 (`GBK` / `GB18030`) `manifest.json` encodings, multi-component bundle splitting (such as SVE), fallback manual Chinese `i18n` preservation on mod upgrades, and unsupported XNB rejection.
+- **Visual Config Editor**: Edit mod `config.json` files visually or in raw JSON, with string `"true"`/`"false"` switches, local `i18n` option labels, and one-tap bilingual key translation.
+- **Mod Profiles & Global Pack Progress**: Switch cleanly between independent mod sets linked 1:1 with on-screen key layouts; batch/single mod backups, mod pack exports (with optional saves, keys, and plugin settings), and restores show a global top-level real-time progress overlay.
 - **Update & Compatibility Checks**: Check mods for updates (including batch ignore) and flag known incompatible mods or missing Compatibility Plugins against offline and online baselines.
 
 ### 2. SMAPI Core & Android Compatibility Plugins
-- **Multi-Mirror Online Registry**: [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) distributes updates across Tencent CNB, Cloudflare R2, and GitHub Raw with SHA-256 verification.
-- **On-Demand Compatibility Plugins**: Provides **downloadable Android Compatibility Plugins** via [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) (installed on demand rather than pre-bundled), with schema-driven config forms rendered from each plugin's `info.json`:
-  - Mobile fixes for `LookupAnything`, `GenericModConfigMenu`, `CjbItemSpawner`, `FashionSense`, `SpaceCore`, `FarmTypeManager`, `Stardew Valley Expanded (SVE)`, `Sunberry Village`, `MobilePhone`, `Harvest With Scythe`, `Unlockable Bundles`, `ExtraMachineConfig` / `ExtraAnimalConfig`, and more;
+- **Multi-Mirror Online Registry**: [`qbhx224/resdw-registry`](https://github.com/qbhx224/resdw-registry) distributes updates across Tencent CNB, Cloudflare R2, and GitHub Raw with SHA-256 verification, shipping **SMAPI Android 4.5.2.7** with universal PC-to-Android IL rewriting and desktop shims.
+- **On-Demand Compatibility Plugins**: Provides **downloadable Android Compatibility Plugins** with category filtering via [`qbhx224/SDWModFixes`](https://github.com/qbhx224/SDWModFixes) (plus an optional Recommended Plugins picker during first-launch onboarding), with schema-driven config forms rendered from each plugin's `info.json`:
+  - Mobile fixes for `SDV-Radiance` (mobile shader & GPU optimizer), `LookupAnything`, `GenericModConfigMenu`, `CjbItemSpawner`, `FashionSense`, `SpaceCore`, `FarmTypeManager`, `Stardew Valley Expanded (SVE)`, `Sunberry Village`, `WearMoreRings`, `CustomBackpackFramework`, `MobilePhone`, `Harvest With Scythe`, `Unlockable Bundles`, `ExtraMachineConfig` / `ExtraAnimalConfig`, and more;
+  - **Virtual Joypad Enhancer & Virtual Cursor**: Overhauled joystick and A/B controls (360° slingshot aiming, smart context tools) with a toggleable coexisting virtual mouse cursor;
   - **Smart Save**: Mid-day quick saves isolated from your 6:00 AM morning save plus atomic daily morning backups;
   - **On-Screen Keys**: 1:1 landscape virtual key editor with scanned mod hotkey selection;
   - **Heavy Mod Performance**: Frame-pacing and texture memory cleanup optimizations for large modpacks;
@@ -65,7 +66,7 @@ Built with **.NET 9 for Android + Flutter Impeller (Material 3) + Rust + SMAPI-A
 
 ### 6. Full Trilingual Support & Adaptive UI
 - Complete **Simplified Chinese, Traditional Chinese, and English** localization across the launcher UI, onboarding, system dialogs, AI diagnosis prompts, screen-key defaults, startup loading overlay, and all Compatibility Plugins (follows system locale by default).
-- Material 3 adaptive layout supporting portrait/landscape phones, two-column tablets, system dark/light mode, and multiple themes.
+- Material 3 adaptive layout supporting portrait/landscape phones, two-column tablets, `0.8x–2.0x` global font scaling, a 6-step cross-tab spotlight starter guide, system dark/light mode, and multiple themes.
 
 ---
 
