@@ -103,6 +103,10 @@ public static class ModTranslationService
         @"^(default|zh|zh-cn|zh_cn|zh-tw|zh_tw|zh-hk|en|ja|ko|fr|de|es|pt|pt-br|ru|tr|hu|it|pl|uk|th|vi)\.json$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    private static readonly Regex ChineseI18nFileRegex = new(
+        @"^zh([-_](cn|tw|hk))?\.json$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private static readonly Regex NexusSuffixRegex = new(
         @"-\d{1,7}-\d+[-.\d]*-\d{9,}$",
         RegexOptions.Compiled);
@@ -143,7 +147,9 @@ public static class ModTranslationService
 
     /// <summary>
     /// Preserves user-imported translation files recorded in <see cref="InlineMetaFileName"/>
-    /// when upgrading an installed Mod in-place (mirrors <c>config.json</c> preservation).
+    /// when upgrading an installed Mod in-place (mirrors <c>config.json</c> preservation),
+    /// and falls back to preserving untracked <c>i18n/zh*.json</c> files when the upgraded
+    /// Mod version does not ship them.
     /// Returns the number of restored translation files.
     /// </summary>
     public static int PreserveTranslationAcrossUpgrade(string backupModDir, string targetModDir)
@@ -156,42 +162,100 @@ public static class ModTranslationService
 
         try
         {
-            var meta = TryReadInlineMeta(backupModDir);
-            if (meta?.Files == null || meta.Files.Count == 0)
-                return restoredPortraits;
-
             var restored = new List<string>();
-            foreach (string rawRel in meta.Files.Distinct(StringComparer.OrdinalIgnoreCase))
+            var restoredSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var meta = TryReadInlineMeta(backupModDir);
+            if (meta?.Files != null && meta.Files.Count > 0)
             {
-                string rel = rawRel.Replace('\\', '/').TrimStart('/');
-                if (IsBlockedRelativePath(rel))
-                    continue;
-                string srcFile = PathsConfig.ResolveSafeChild(backupModDir, rel);
-                if (!File.Exists(srcFile))
-                    continue;
-                string destFile = PathsConfig.ResolveSafeChild(targetModDir, rel);
-                string? parent = Path.GetDirectoryName(destFile);
-                if (!string.IsNullOrEmpty(parent))
-                    Directory.CreateDirectory(parent);
-                File.Copy(srcFile, destFile, overwrite: true);
-                restored.Add(rel);
+                foreach (string rawRel in meta.Files.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    string rel = rawRel.Replace('\\', '/').TrimStart('/');
+                    if (IsBlockedRelativePath(rel))
+                        continue;
+                    string srcFile = PathsConfig.ResolveSafeChild(backupModDir, rel);
+                    if (!File.Exists(srcFile))
+                        continue;
+                    string destFile = PathsConfig.ResolveSafeChild(targetModDir, rel);
+                    string? parent = Path.GetDirectoryName(destFile);
+                    if (!string.IsNullOrEmpty(parent))
+                        Directory.CreateDirectory(parent);
+                    File.Copy(srcFile, destFile, overwrite: true);
+                    restored.Add(rel);
+                    restoredSet.Add(rel);
+                }
+
+                if (restored.Count > 0)
+                {
+                    WriteInlineMeta(targetModDir, new InlineTranslationMeta
+                    {
+                        SourceName = meta.SourceName,
+                        AppliedAtUtc = meta.AppliedAtUtc,
+                        Files = restored.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
+                    });
+                }
             }
 
-            if (restored.Count == 0)
-                return restoredPortraits;
-
-            WriteInlineMeta(targetModDir, new InlineTranslationMeta
-            {
-                SourceName = meta.SourceName,
-                AppliedAtUtc = meta.AppliedAtUtc,
-                Files = restored.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()
-            });
-            return restored.Count + restoredPortraits;
+            int fallbackRestored = PreserveUntrackedChineseI18nFiles(backupModDir, targetModDir, restoredSet);
+            return restored.Count + fallbackRestored + restoredPortraits;
         }
         catch (Exception ex)
         {
             PathsConfig.AppendLauncherLog($"Preserve inline translation across upgrade failed: {ex.Message}");
             return restoredPortraits;
+        }
+    }
+
+    private static int PreserveUntrackedChineseI18nFiles(
+        string backupModDir,
+        string targetModDir,
+        HashSet<string> alreadyRestored)
+    {
+        string? backupI18nDir = FindSubdirectoryIgnoreCase(backupModDir, "i18n");
+        if (backupI18nDir == null)
+            return 0;
+
+        string? existingTargetI18nDir = FindSubdirectoryIgnoreCase(targetModDir, "i18n");
+        string targetI18nDir = existingTargetI18nDir ?? Path.Combine(targetModDir, "i18n");
+        var existingTargetFiles = existingTargetI18nDir != null
+            ? new HashSet<string>(
+                Directory.EnumerateFiles(existingTargetI18nDir).Select(Path.GetFileName).Where(n => !string.IsNullOrEmpty(n))!,
+                StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        int copied = 0;
+        foreach (string srcFile in Directory.EnumerateFiles(backupI18nDir))
+        {
+            string fileName = Path.GetFileName(srcFile);
+            if (string.IsNullOrEmpty(fileName) || !ChineseI18nFileRegex.IsMatch(fileName))
+                continue;
+
+            string rel = $"i18n/{fileName}";
+            if (alreadyRestored.Contains(rel) || existingTargetFiles.Contains(fileName))
+                continue;
+
+            Directory.CreateDirectory(targetI18nDir);
+            string destFile = Path.Combine(targetI18nDir, fileName);
+            File.Copy(srcFile, destFile, overwrite: false);
+            existingTargetFiles.Add(fileName);
+            copied++;
+        }
+
+        return copied;
+    }
+
+    private static string? FindSubdirectoryIgnoreCase(string parentDir, string dirName)
+    {
+        string exact = Path.Combine(parentDir, dirName);
+        if (Directory.Exists(exact))
+            return exact;
+        try
+        {
+            return Directory.EnumerateDirectories(parentDir)
+                .FirstOrDefault(d => Path.GetFileName(d).Equals(dirName, StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return null;
         }
     }
 

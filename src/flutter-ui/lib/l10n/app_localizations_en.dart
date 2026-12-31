@@ -4434,4 +4434,36 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get largePackHint =>
       'Large archives take longer to compress and pack. Please wait and keep the launcher open.';
+
+  @override
+  String get v102DownloadsTitle =>
+      'Background Mod Downloads, 3-Layer Stack & Immersive Translation';
+
+  @override
+  String get v102DownloadsNotes =>
+      'Built-in browser downloads now run in a background queue with dedup, custom folder, Installed UniqueID matching, and Android 16+ Live Updates progress capsules; Mod Downloads uses an independent 3-layer native back stack; Simplified Chinese UI adds immersive dual-language Nexus translation.';
+
+  @override
+  String get v102GuideProgressTitle =>
+      'Starter Spotlight Guide, Global Pack Progress & Config Upgrades';
+
+  @override
+  String get v102GuideProgressNotes =>
+      'Added a Recommended Compatibility Plugins picker to onboarding and a 6-step cross-tab spotlight tour (replayable under About); added a global real-time progress overlay for mod backups, bundle exports, and restores; config editor adds string-bool switches, bilingual keys, and fallback i18n preservation on mod upgrades.';
+
+  @override
+  String get v102SmapiTitle =>
+      'SMAPI 4.5.2.7 Universal PC-to-Android Rewriter & Host Hardening';
+
+  @override
+  String get v102SmapiNotes =>
+      'Upgraded SMAPI to 4.5.2.7 with universal PC-to-Android IL rewrite rules, desktop shims, and public shim visibility for higher PC mod compatibility; hardened plugin rewriter timing and save archive ordering.';
+
+  @override
+  String get v102PluginsTitle =>
+      'SDV-Radiance Optimizer, Virtual Cursor & Compatibility Plugins Update';
+
+  @override
+  String get v102PluginsNotes =>
+      'Shipped SDV-Radiance mobile optimizer and Virtual Joypad Enhancer (with coexisting virtual mouse cursor); added long-press emote customization and full AT touch support in MobileModUiFix; hardened Shared and 9 core Compatibility Plugins.';
 }

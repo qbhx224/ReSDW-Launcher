@@ -7237,6 +7237,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'大型文件压缩打包耗时较长，请耐心等待，期间请勿关闭启动器'**
   String get largePackHint;
+
+  /// No description provided for @v102DownloadsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'后台 Mod 下载管理、3 层原生栈与沉浸式双语翻译'**
+  String get v102DownloadsTitle;
+
+  /// No description provided for @v102DownloadsNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置浏览器下载升级为后台队列（支持去重、取消、重试、自定义目录与已安装自动比对），Android 16+ 支持实时进度胶囊通知；下载管理重构为独立 3 层原生返回栈；简体中文界面新增 Nexus 网页沉浸式双语翻译。'**
+  String get v102DownloadsNotes;
+
+  /// No description provided for @v102GuideProgressTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全新新手引导、大包实时进度条与配置编辑器升级'**
+  String get v102GuideProgressTitle;
+
+  /// No description provided for @v102GuideProgressNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'首次向导新增推荐兼容性补丁勾选页与 6 步跨页面聚光灯高亮引导（可在关于页重看）；批量备份、整合包导出与恢复备份均支持全局顶层实时进度条；配置编辑器支持字符串布尔开关与双语选项名，Mod 升级自动兜底保留手动中文汉化。'**
+  String get v102GuideProgressNotes;
+
+  /// No description provided for @v102SmapiTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'SMAPI 4.5.2.7 通用 PC→Android 重写管线与宿主加固'**
+  String get v102SmapiTitle;
+
+  /// No description provided for @v102SmapiNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'升级 SMAPI 内核至 4.5.2.7，新增通用 PC→Android IL 重写规则与全套桌面垫片并公开垫片类可见性，大幅提升原版 PC Mod 直装兼容率；同步优化补丁重写时机与存档归档竞态。'**
+  String get v102SmapiNotes;
+
+  /// No description provided for @v102PluginsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'光影移动优化、虚拟轮盘光标与全量兼容性补丁升级'**
+  String get v102PluginsTitle;
+
+  /// No description provided for @v102PluginsNotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'正式上线光影模组移动优化（SDV-Radiance）与虚拟轮盘增强（含摇杆共存虚拟鼠标光标）；MobileModUiFix 新增表情轮盘长按自定义与 AT 工具全触控适配；公共库 Shared 与 9 项核心补丁同步加固。'**
+  String get v102PluginsNotes;
 }
 
 class _AppLocalizationsDelegate

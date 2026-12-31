@@ -9,8 +9,8 @@ const String kQqGroupInviteUrl = 'https://qm.qq.com/q/gxDHxZ8mE8';
 const String kAuthorGithubUrl = 'https://github.com/qbhx224/ReSDW-Launcher';
 const String kAlipayDonateQrUrl = 'https://qr.alipay.com/fkx16197prisiqogiooyhf9';
 
-const String kCurrentReleaseVersion = '1.0.1';
-const String kCurrentReleaseDate = '2026-12-27';
+const String kCurrentReleaseVersion = '1.0.2';
+const String kCurrentReleaseDate = '2027-01-01';
 
 class ReleaseChangelogItem {
   final String? title;
@@ -36,6 +36,29 @@ class ReleaseChangelogEntry {
 }
 
 List<ReleaseChangelogEntry> _releaseChangelogs(AppLocalizations l10n) => [
+  ReleaseChangelogEntry(
+    version: '1.0.2',
+    date: '2027-01-01',
+    sectionTitle: l10n.releaseHighlights,
+    items: [
+      ReleaseChangelogItem(
+        title: l10n.v102DownloadsTitle,
+        detail: l10n.v102DownloadsNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v102GuideProgressTitle,
+        detail: l10n.v102GuideProgressNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v102SmapiTitle,
+        detail: l10n.v102SmapiNotes,
+      ),
+      ReleaseChangelogItem(
+        title: l10n.v102PluginsTitle,
+        detail: l10n.v102PluginsNotes,
+      ),
+    ],
+  ),
   ReleaseChangelogEntry(
     version: '1.0.1',
     date: '2026-12-27',

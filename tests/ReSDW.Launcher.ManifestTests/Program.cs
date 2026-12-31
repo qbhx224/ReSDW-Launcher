@@ -856,6 +856,50 @@ static void TestModTranslationLifecycle(DirectoryInfo root)
         "SVE Code mod should NOT contain nested sibling mod folders.");
     Directory.Delete(sveCpDir, recursive: true);
     Directory.Delete(sveCodeDir, recursive: true);
+
+    // 9. Fallback preservation of untracked i18n/zh*.json across Mod upgrade without .resdw-i18n.json
+    string fallbackV1Zip = Path.Combine(root.FullName, "FallbackMod-1.0.0-cn.zip");
+    string fallbackV2EnZip = Path.Combine(root.FullName, "FallbackMod-2.0.0-en.zip");
+    string fallbackV3OfficialCnZip = Path.Combine(root.FullName, "FallbackMod-3.0.0-official-cn.zip");
+    using (var zip = ZipFile.Open(fallbackV1Zip, ZipArchiveMode.Create))
+    {
+        WriteEntry(zip, "FallbackMod/manifest.json", """{ "Name": "FallbackMod", "Author": "Test", "Version": "1.0.0", "UniqueID": "Test.FallbackI18n", "EntryDll": "FallbackMod.dll" }""");
+        WriteEntry(zip, "FallbackMod/FallbackMod.dll", "v1");
+        WriteEntry(zip, "FallbackMod/i18n/default.json", """{ "hello": "Hello" }""");
+        WriteEntry(zip, "FallbackMod/i18n/zh.json", """{ "hello": "旧版汉化" }""");
+    }
+    using (var zip = ZipFile.Open(fallbackV2EnZip, ZipArchiveMode.Create))
+    {
+        WriteEntry(zip, "FallbackMod/manifest.json", """{ "Name": "FallbackMod", "Author": "Test", "Version": "2.0.0", "UniqueID": "Test.FallbackI18n", "EntryDll": "FallbackMod.dll" }""");
+        WriteEntry(zip, "FallbackMod/FallbackMod.dll", "v2");
+        WriteEntry(zip, "FallbackMod/i18n/default.json", """{ "hello": "Hello", "world": "World" }""");
+    }
+    using (var zip = ZipFile.Open(fallbackV3OfficialCnZip, ZipArchiveMode.Create))
+    {
+        WriteEntry(zip, "FallbackMod/manifest.json", """{ "Name": "FallbackMod", "Author": "Test", "Version": "3.0.0", "UniqueID": "Test.FallbackI18n", "EntryDll": "FallbackMod.dll" }""");
+        WriteEntry(zip, "FallbackMod/FallbackMod.dll", "v3");
+        WriteEntry(zip, "FallbackMod/i18n/default.json", """{ "hello": "Hello", "world": "World" }""");
+        WriteEntry(zip, "FallbackMod/i18n/zh.json", """{ "hello": "官方新版中文", "world": "世界" }""");
+    }
+
+    var fbInstall1 = ModService.InstallModArchiveDetailed(fallbackV1Zip);
+    Assert(fbInstall1.InstalledCount == 1 && fbInstall1.TranslationReappliedCount == 0, "Install untracked Chinese mod v1.");
+    var fbInstall2 = ModService.InstallModArchiveDetailed(fallbackV2EnZip);
+    Assert(fbInstall2.UpgradedCount == 1 && fbInstall2.TranslationReappliedCount == 1,
+        "Upgrading to English-only v2 should preserve untracked i18n/zh.json.");
+    var fbModV2 = ModService.ScanInstalledMods(ensureDirectories: true).Mods.Single(m => m.UniqueId == "Test.FallbackI18n");
+    Assert(File.ReadAllText(Path.Combine(fbModV2.FolderPath, "i18n", "zh.json")).Contains("旧版汉化"),
+        "Fallback-preserved i18n/zh.json should keep user's Chinese translation.");
+    Assert(!ModTranslationService.HasInlineTranslation(fbModV2.FolderPath),
+        "Fallback preservation should not lock .resdw-i18n.json so future official zh.json can take precedence.");
+
+    var fbInstall3 = ModService.InstallModArchiveDetailed(fallbackV3OfficialCnZip);
+    Assert(fbInstall3.UpgradedCount == 1 && fbInstall3.TranslationReappliedCount == 0,
+        "Upgrading to v3 shipping official i18n/zh.json should not overwrite with old fallback.");
+    var fbModV3 = ModService.ScanInstalledMods(ensureDirectories: true).Mods.Single(m => m.UniqueId == "Test.FallbackI18n");
+    Assert(File.ReadAllText(Path.Combine(fbModV3.FolderPath, "i18n", "zh.json")).Contains("官方新版中文"),
+        "Official v3 i18n/zh.json should take precedence over untracked fallback.");
+    ModService.DeleteModsSafely([fbModV3.FolderPath]);
 }
 
 static void TestLegacyXnbModRejection(DirectoryInfo root)

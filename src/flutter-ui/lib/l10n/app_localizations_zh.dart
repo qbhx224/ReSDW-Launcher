@@ -4187,6 +4187,34 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get largePackHint => '大型文件压缩打包耗时较长，请耐心等待，期间请勿关闭启动器';
+
+  @override
+  String get v102DownloadsTitle => '后台 Mod 下载管理、3 层原生栈与沉浸式双语翻译';
+
+  @override
+  String get v102DownloadsNotes =>
+      '内置浏览器下载升级为后台队列（支持去重、取消、重试、自定义目录与已安装自动比对），Android 16+ 支持实时进度胶囊通知；下载管理重构为独立 3 层原生返回栈；简体中文界面新增 Nexus 网页沉浸式双语翻译。';
+
+  @override
+  String get v102GuideProgressTitle => '全新新手引导、大包实时进度条与配置编辑器升级';
+
+  @override
+  String get v102GuideProgressNotes =>
+      '首次向导新增推荐兼容性补丁勾选页与 6 步跨页面聚光灯高亮引导（可在关于页重看）；批量备份、整合包导出与恢复备份均支持全局顶层实时进度条；配置编辑器支持字符串布尔开关与双语选项名，Mod 升级自动兜底保留手动中文汉化。';
+
+  @override
+  String get v102SmapiTitle => 'SMAPI 4.5.2.7 通用 PC→Android 重写管线与宿主加固';
+
+  @override
+  String get v102SmapiNotes =>
+      '升级 SMAPI 内核至 4.5.2.7，新增通用 PC→Android IL 重写规则与全套桌面垫片并公开垫片类可见性，大幅提升原版 PC Mod 直装兼容率；同步优化补丁重写时机与存档归档竞态。';
+
+  @override
+  String get v102PluginsTitle => '光影移动优化、虚拟轮盘光标与全量兼容性补丁升级';
+
+  @override
+  String get v102PluginsNotes =>
+      '正式上线光影模组移动优化（SDV-Radiance）与虚拟轮盘增强（含摇杆共存虚拟鼠标光标）；MobileModUiFix 新增表情轮盘长按自定义与 AT 工具全触控适配；公共库 Shared 与 9 项核心补丁同步加固。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -8370,4 +8398,32 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get largePackHint => '大型檔案壓縮打包耗時較長，請耐心等待，期間請勿關閉啟動器';
+
+  @override
+  String get v102DownloadsTitle => '背景模組下載管理、3 層原生堆疊與沉浸式雙語翻譯';
+
+  @override
+  String get v102DownloadsNotes =>
+      '內建瀏覽器下載升級為背景佇列（支援去重、取消、重試、自訂目錄與已安裝自動比對），Android 16+ 支援即時進度膠囊通知；下載管理重構為獨立 3 層原生返回堆疊；簡體中文介面新增 Nexus 網頁沉浸式雙語翻譯。';
+
+  @override
+  String get v102GuideProgressTitle => '全新新手引導、大型檔案即時進度條與設定編輯器升級';
+
+  @override
+  String get v102GuideProgressNotes =>
+      '首次嚮導新增推薦相容性補丁勾選頁與 6 步跨分頁聚光燈高光引導（可於關於頁重看）；批次備份、整合包匯出與還原備份均支援全域頂層即時進度條；設定編輯器支援字串布林開關與雙語選項名，模組升級自動保留手動中文語系檔。';
+
+  @override
+  String get v102SmapiTitle => 'SMAPI 4.5.2.7 通用 PC→Android 重寫管線與宿主加固';
+
+  @override
+  String get v102SmapiNotes =>
+      '升級 SMAPI 核心至 4.5.2.7，新增通用 PC→Android IL 重寫規則與全套桌面端墊片並公開墊片類別可見性，大幅提升原版 PC 模組直裝相容率；同步最佳化補丁重寫時機與存檔歸檔競態。';
+
+  @override
+  String get v102PluginsTitle => '光影行動最佳化、虛擬輪盤游標與全量相容性補丁升級';
+
+  @override
+  String get v102PluginsNotes =>
+      '正式上線光影模組行動最佳化（SDV-Radiance）與虛擬輪盤增強（含搖桿共存虛擬滑鼠游標）；MobileModUiFix 新增表情輪盤長按自訂與 AT 工具全觸控適配；公共庫 Shared 與 9 項核心補丁同步加固。';
 }
